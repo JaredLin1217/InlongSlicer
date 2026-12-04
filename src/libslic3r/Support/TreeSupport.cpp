@@ -13,6 +13,7 @@
 #include "TreeSupportCommon.hpp"
 #include "TreeSupport.hpp"
 #include "TreeSupport3D.hpp"
+#include "OrganicSupportPathGeometry.hpp"
 #include "TreeSupportUtils.hpp"
 #include "BeltFloorContext.hpp"
 #include "libslic3r/libslic3r.h"
@@ -55,6 +56,72 @@
 
 namespace Slic3r
 {
+size_t TreeSupport::coalesce_organic_output_layers(PrintObject &object, bool emitted_planes)
+{
+    return coalesce_organic_output_layers(object.support_layers(), emitted_planes);
+}
+
+size_t TreeSupport::coalesce_organic_output_layers(std::vector<SupportLayer *> &layers, bool emitted_planes)
+{
+    for (const SupportLayer *layer : layers)
+        if (!layer->area_groups.empty())
+            throw std::runtime_error("Cannot coalesce working legacy support regions");
+    std::stable_sort(layers.begin(), layers.end(), [](const auto *a, const auto *b) { return a->print_z < b->print_z; });
+    std::unordered_map<Layer *, Layer *> replaced;
+    std::vector<SupportLayer *> canonical;
+    canonical.reserve(layers.size());
+    auto merge = [](ExPolygons &into, ExPolygons &from) {
+        if (from.empty()) return;
+        if (into.empty()) into = std::move(from);
+        else into = union_ex(into, from);
+    };
+    for (size_t read = 0; read < layers.size();) {
+        SupportLayer *owner = layers[read++];
+        // Source lookup retains its native EPS identity. Once all paths have
+        // been generated, certification must instead visit each real machine
+        // plane once. Two raw slots on the same writer lattice point cannot
+        // form a printable intermediate height or be future foundations.
+        while (read < layers.size() && (emitted_planes ?
+            TreeSupport3D::organic_support_emitted_z(layers[read]->print_z) ==
+                TreeSupport3D::organic_support_emitted_z(owner->print_z) :
+            std::abs(layers[read]->print_z - owner->print_z) <= EPSILON)) {
+            SupportLayer *extra = layers[read++];
+            // AreaGroup contains pointers into the legacy tree's working
+            // regions. This API is for the finalized organic output records.
+            owner->support_fills.no_sort |= extra->support_fills.no_sort;
+            owner->support_fills.append(std::move(extra->support_fills.entities));
+            merge(owner->support_islands, extra->support_islands);
+            merge(owner->lslices, extra->lslices);
+            merge(owner->lslices_extrudable, extra->lslices_extrudable);
+            merge(owner->base_areas, extra->base_areas);
+            merge(owner->roof_areas, extra->roof_areas);
+            merge(owner->roof_1st_layer, extra->roof_1st_layer);
+            merge(owner->manual_contact_regions, extra->manual_contact_regions);
+            merge(owner->manual_roof_regions, extra->manual_roof_regions);
+            merge(owner->floor_areas, extra->floor_areas);
+            merge(owner->roof_gap_areas, extra->roof_gap_areas);
+            replaced.emplace(extra, owner);
+        }
+        canonical.push_back(owner);
+    }
+    if (replaced.empty()) return 0;
+    layers.swap(canonical);
+    for (size_t index = 0; index < layers.size(); ++index) {
+        SupportLayer &layer = *layers[index];
+        layer.set_id(index);
+        if (auto found = replaced.find(layer.lower_layer); found != replaced.end())
+            layer.lower_layer = found->second == &layer ? (index > 0 ? layers[index - 1] : nullptr) : found->second;
+        if (auto found = replaced.find(layer.upper_layer); found != replaced.end())
+            layer.upper_layer = found->second == &layer ? (index + 1 < layers.size() ? layers[index + 1] : nullptr) : found->second;
+    }
+    for (const auto &[discarded, owner] : replaced) delete static_cast<SupportLayer *>(discarded);
+    for (SupportLayer *layer : layers) {
+        layer->lslices_bboxes.clear();
+        for (const auto &slice : layer->lslices) layer->lslices_bboxes.push_back(get_extents(slice));
+    }
+    return replaced.size();
+}
+
 #define unscale_(val) ((val) * SCALING_FACTOR)
 
 inline double dot_with_unscale(const Point a, const Point b)
@@ -780,7 +847,11 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
     // main part of overhang detection can be parallel
     tbb::concurrent_vector<ExPolygons> overhangs_all_layers(m_object->layer_count());
     std::vector<Points> model_tip_points(m_object->layer_count());
-    if (config.support_tip_turn_angle.value < 180. - EPSILON) {
+    const bool use_tip_clearances = m_support_params.support_style == smsTreeOrganic &&
+        config.support_tip_turn_angle.value > EPSILON &&
+        (config.support_tip_xy_distance_percent.value < 100. - EPSILON ||
+         config.support_tip_z_distance_percent.value < 100. - EPSILON);
+    if (use_tip_clearances) {
         const double turn_angle = std::max(0., M_PI - Geometry::deg2rad(config.support_tip_turn_angle.value) - 1e-6);
         tbb::parallel_for(tbb::blocked_range<size_t>(0, m_object->layer_count()),
             [&](const tbb::blocked_range<size_t> &range) {
@@ -836,10 +907,10 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
                 // conditioned on the nearest point of the *union* of the cross-section,
                 // let one contacting island silence a separate floating one.
                 ExPolygons shifted_lower;
+                Point tilt_shift(0, 0);
                 if (belt_ovh_active || has_tilt) {
                     shifted_lower = lower_polys; // copy
                     const double lh = lower_layer->height;
-                    Point tilt_shift(0, 0);
                     if (belt_ovh_active) {
                         // Advance the lower layer along the belt by exactly the amount a
                         // world-vertical wall moves per layer, so such a wall stops reading
@@ -888,13 +959,15 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
                     // difference. The support-angle offset can legitimately
                     // cover a tiny tip that still needs a local contact roof.
                     // These areas are never added to ordinary support regions.
-                    ExPolygons direct_overhangs = diff_ex(layer->lslices, effective_lower);
-                    const Polygons proximity = to_polygons(offset_ex(direct_overhangs, extrusion_width_scaled,
-                        SUPPORT_SURFACES_OFFSET_PARAMETERS));
-                    const bool retain = std::any_of(model_tip_points[layer_nr].begin(), model_tip_points[layer_nr].end(),
-                        [&](const Point &tip) { return contains(proximity, tip); });
-                    if (retain)
-                        m_tip_contact_masks[layer_nr] = std::move(direct_overhangs);
+                    // Both sides must be real slice contours. Subtracting an
+                    // extrudable (inset) predecessor from the raw current slice
+                    // creates a perimeter-wide artificial overhang. Retain
+                    // only components associated with an actual model tip.
+                    ExPolygons direct_lower=lower_layer->lslices;
+                    if (belt_ovh_active || has_tilt) translate(direct_lower,tilt_shift);
+                    if (belt_ovh_active) direct_lower=union_ex(direct_lower,effective_lower);
+                    m_tip_contact_masks[layer_nr] = support_tip_contact_regions(layer->lslices, direct_lower,
+                        model_tip_points[layer_nr], scale_(0.5 * config.tree_support_tip_diameter.value) + extrusion_width_scaled);
                 }
 
                 double duration{ std::chrono::duration_cast<second_>(clock_::now() - t0).count() };
@@ -1312,6 +1385,32 @@ static void make_perimeter_and_inner_brim(ExtrusionEntitiesPtr &dst, const ExPol
     Polygons   loops;
     ExPolygons support_area_new = offset_ex(support_area, -0.5f * float(flow.scaled_spacing()), jtSquare);
     _make_loops(dst, support_area_new, role, wall_count, flow);
+}
+
+ExPolygons TreeSupportInternal::overhang_interface_envelope(const ExPolygon &overhang, coord_t xy_distance)
+{
+    if (overhang.contour.size() > 100 || overhang.holes.size() > 1)
+        return {overhang};
+    return offset_ex(ExPolygons{overhang}, float(xy_distance));
+}
+
+ExPolygons TreeSupportInternal::interface_collision(const PrintObject &object, size_t model_layer,
+    coordf_t xy_distance, coordf_t top_gap, const std::vector<ExPolygons> *layer_outlines)
+{
+    auto outline = [&](size_t index) -> const ExPolygons & {
+        return layer_outlines ? (*layer_outlines)[index] : object.get_layer(index)->lslices;
+    };
+    ExPolygons collision = offset_ex(outline(model_layer), scale_(xy_distance));
+    if (top_gap > EPSILON) {
+        float accumulated_height = 0;
+        for (size_t above = model_layer + 1; above < object.layer_count(); ++above) {
+            accumulated_height += object.get_layer(above)->height;
+            if (accumulated_height > top_gap)
+                break;
+            collision = union_ex(collision, offset_ex(outline(above), scale_(top_gap)));
+        }
+    }
+    return collision;
 }
 
 bool TreeSupportInternal::should_discard_manual_roof_fragment(
@@ -2188,20 +2287,11 @@ void TreeSupport::draw_circles()
                 ExPolygons collision_base;
                 auto             get_collision = [&](bool sharp_tail) -> ExPolygons             &{
                     ExPolygons &collision = sharp_tail ? collision_sharp_tails : collision_base;
-                    if (collision.empty()) {
-                        collision = offset_ex(m_ts_data->m_layer_outlines[obj_layer_nr],
-                                              sharp_tail ? scale_(top_z_distance) :
-                                                           scale_((obj_layer_nr == 0) ? config.support_object_first_layer_gap : m_ts_data->m_xy_distance));
-                        // the top layers may be too close to interface with adaptive layer heights and very small overhang angle
-                        if (top_z_distance > EPSILON) {
-                            float accum_height = 0;
-                            for (size_t layer_id = obj_layer_nr + 1;
-                                 layer_id < m_ts_data->m_layer_outlines.size() && (accum_height += m_object->get_layer(layer_id)->height) && accum_height <= top_z_distance;
-                                 layer_id++) {
-                                collision = union_ex(collision, offset_ex(m_ts_data->m_layer_outlines[layer_id], scale_(top_z_distance)));
-                            }
-                        }
-                    }
+                    if (collision.empty())
+                        collision = TreeSupportInternal::interface_collision(*m_object, obj_layer_nr,
+                            sharp_tail ? top_z_distance :
+                                (obj_layer_nr == 0 ? config.support_object_first_layer_gap.value : m_ts_data->m_xy_distance),
+                            top_z_distance, &m_ts_data->m_layer_outlines);
                     return collision;
                 };
 
@@ -2272,13 +2362,8 @@ void TreeSupport::draw_circles()
                             !on_buildplate_only &&
                             (node.dist_mm_to_top - this->top_z_distance) < top_interface_height + EPSILON &&
                             !node.is_sharp_tail) {
-                            ExPolygons overhang_expanded;
-                            if (node.overhang.contour.size() > 100 || node.overhang.holes.size()>1)
-                                overhang_expanded.emplace_back(node.overhang);
-                            else {
-                                overhang_expanded = offset_ex({ node.overhang }, scale_(m_ts_data->m_xy_distance));
-                            }
-                            append(area, overhang_expanded);
+                            append(area, TreeSupportInternal::overhang_interface_envelope(
+                                node.overhang, scale_(m_ts_data->m_xy_distance)));
                         }
                     }
 

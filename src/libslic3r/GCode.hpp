@@ -417,7 +417,6 @@ protected:
 
         bool is_open() const { return f; }
         bool is_error() const;
-        size_t process_batches() const { return m_process_batches; }
 
         void flush();
         void close();
@@ -439,7 +438,6 @@ protected:
         FILE *f = nullptr;
         GCodeProcessor &m_processor;
         std::string m_processing_buffer;
-        size_t m_process_batches{0};
         void flush_processing();
     };
 
@@ -766,6 +764,8 @@ protected:
     Wipe                                m_wipe;
     AvoidCrossingPerimeters             m_avoid_crossing_perimeters;
     RetractWhenCrossingPerimeters       m_retract_when_crossing_perimeters;
+    class SupportTravelCache;
+    std::shared_ptr<SupportTravelCache> m_support_travel_cache;
     TimelapsePosPicker                  m_timelapse_pos_picker;
 
     // Farthest-point timelapse context. Corexy-only refinement layered on top of the existing

@@ -9,7 +9,7 @@
 #include <numeric>
 #include <unordered_map>
 
-#include "ClipperUtils.hpp"
+#include "ClipperUnionOffset.hpp"
 #include "BoundingBox.hpp"
 #include "ExPolygon.hpp"
 #include "Point.hpp"
@@ -374,6 +374,8 @@ void c2_offset_setup(C2::ClipperOffset &co, float delta, JoinType joinType, doub
 // A single group offsets like Clipper1's path by path offset only if every CW path is a hole of a CCW path.
 bool c2_offset_as_group(const C2::Paths64 &paths, const std::vector<double> &areas)
 {
+    if (std::none_of(areas.begin(), areas.end(), [](double area) { return area < 0.; }))
+        return true;
     std::vector<C2::Rect64> contours;
     for (size_t i = 0; i < paths.size(); ++ i)
         if (areas[i] > 0.)
@@ -726,6 +728,61 @@ Slic3r::Polygons intersection(const Slic3r::Polygons& subject, const Slic3r::Pol
 
 Slic3r::Polygons union_(const Slic3r::Polygons &subject)
     { return _clipper(ctUnion, ClipperUtils::PolygonsProvider(subject), ClipperUtils::EmptyPathsProvider(), ApplySafetyOffset::No); }
+
+Slic3r::Polygons offset_union(const Slic3r::Polygons &subject, float delta, JoinType join_type, double limit)
+{
+    if constexpr (sizeof(coord_t) < sizeof(int64_t))
+        return offset(union_(subject), delta, join_type, limit);
+    C2::Paths64 normalized, out;
+    c2_clip(C2::ClipType::Union, to_paths64(ClipperUtils::PolygonsProvider(subject)), {}, C2::FillRule::NonZero, normalized);
+    c2_offset_closed(normalized, delta, join_type, limit, out);
+    return c2_to_polygons(out);
+}
+std::pair<Polylines, bool> diff_pl_with_intersection(const Polyline &subject, const Polygons &mask)
+{
+    C2::Clipper64 clipper;
+    clipper.PreserveCollinear(false);
+    clipper.AddOpenSubject(to_paths64(ClipperUtils::SinglePathProvider(subject.points)));
+    clipper.AddClip(to_paths64(ClipperUtils::PolygonsProvider(mask)));
+    C2::Paths64 inside, outside;
+#ifndef USINGZ
+    if (clipper.ExecuteOpenSplit(inside, outside))
+        return {c2_to_polylines(outside), !inside.empty()};
+#endif
+    // Coincident boundaries can require the two original classifications.
+    // Reuse the initialized operands when the combined sweep declines them.
+    C2::Paths64 closed;
+    clipper.Execute(C2::ClipType::Difference, C2::FillRule::NonZero, closed, outside);
+    clipper.Execute(C2::ClipType::Intersection, C2::FillRule::NonZero, closed, inside);
+    return {c2_to_polylines(outside), !inside.empty()};
+}
+
+PreparedPolygonUnion::PreparedPolygonUnion(const Polygons &subject)
+{
+    c2_clip(C2::ClipType::Union, to_paths64(ClipperUtils::PolygonsProvider(subject)), {}, C2::FillRule::NonZero, m_paths);
+}
+
+Polygons PreparedPolygonUnion::polygons() const
+{
+    return c2_to_polygons(m_paths);
+}
+
+Polygons PreparedPolygonUnion::offset(float delta, JoinType join_type, double limit) const
+{
+    if constexpr (sizeof(coord_t) < sizeof(int64_t))
+        return Slic3r::offset(this->polygons(), delta, join_type, limit);
+    C2::Paths64 out;
+    c2_offset_closed(m_paths, delta, join_type, limit, out);
+    return c2_to_polygons(out);
+}
+
+size_t PreparedPolygonUnion::allocated_bytes() const
+{
+    size_t bytes = m_paths.capacity() * sizeof(C2::Path64);
+    for (const auto &path : m_paths) bytes += path.capacity() * sizeof(C2::Point64);
+    return bytes;
+}
+
 Slic3r::Polygons union_(const Slic3r::Polygons::const_iterator &begin, const Slic3r::Polygons::const_iterator &end)
     { return _clipper(ctUnion, PolygonRangeProvider(begin, end), ClipperUtils::EmptyPathsProvider(), ApplySafetyOffset::No); }
 Slic3r::Polygons union_(const Slic3r::ExPolygons &subject)

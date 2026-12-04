@@ -15,12 +15,24 @@ namespace Slic3r {
 namespace { std::atomic<size_t> batch_reserved{0}; }
 
 SupportBatchBudget::SupportBatchBudget(size_t requested, SupportMemorySnapshot memory)
+    : SupportBatchBudget(requested, memory, 0)
 {
+}
+
+SupportBatchBudget::SupportBatchBudget(size_t requested, SupportMemorySnapshot memory, size_t working_set)
+{
+    const size_t cache_limit = support_cache_budget(memory.physical, memory.available).cache_limit;
+    constexpr size_t mib = size_t(1) << 20;
+    // A rolling set prevents immediate retries of geometry already consumed
+    // by this operation. Draw from the same shared reservation as the cache.
+    const size_t working_limit = working_set > 0 && memory.physical > 0 && memory.available > 512 * mib ?
+        std::min(size_t(96) * mib, (memory.available - 512 * mib) / 64) : 0;
     size_t reserved = batch_reserved.load();
     do {
-        // Every active tree draws from one allowance based on live availability.
-        const size_t limit = support_cache_budget(memory.physical, memory.available).cache_limit;
-        m_bytes = reserved >= limit ? 0 : std::min(requested, limit - reserved);
+        const size_t cache_bytes = reserved < cache_limit ? std::min(requested, cache_limit - reserved) : 0;
+        const size_t working_bytes = reserved < working_limit ?
+            std::min({requested, working_set, working_limit - reserved}) : 0;
+        m_bytes = std::max(cache_bytes, working_bytes);
         if (m_bytes == 0)
             return;
     } while (!batch_reserved.compare_exchange_weak(reserved, reserved + m_bytes));

@@ -722,7 +722,11 @@ public:
     {
         layer_initializer = std::move(initializer);
     }
-    void use_legacy_contact_layers() { allow_independent_contact_adjustment = false; }
+    void use_topology_grid()
+    {
+        allow_independent_contact_adjustment = false;
+        defer_interfaces = false;
+    }
 
     struct PendingInterface {
         Polygons polygons;

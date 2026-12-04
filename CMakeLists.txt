@@ -73,6 +73,7 @@ endif ()
 # project() reads this, so set it first.
 set(CMAKE_USER_MAKE_RULES_OVERRIDE "${CMAKE_CURRENT_LIST_DIR}/cmake/modules/ClangClShowIncludes.cmake")
 project(InlongSlicer)
+include(cmake/modules/MsvcShowIncludes.cmake)
 
 # Backward compatibility for old CMake versions
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_VERSION VERSION_LESS "3.25")

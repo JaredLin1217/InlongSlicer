@@ -96,6 +96,7 @@ struct SupportElementStateBits {
         to_model_gracious(false),
         use_min_xy_dist(false),
         supports_roof(false),
+        clipped_profile(false),
         can_use_safe_radius(false),
         skip_ovalisation(false),
 #ifdef TREE_SUPPORTS_TRACK_LOST
@@ -125,6 +126,10 @@ struct SupportElementStateBits {
      * \brief True if this Element or any parent (element above) provides support to a support roof.
      */
     bool supports_roof : 1;
+
+    // Only unresolved canonical model roots may route a clipped profile by
+    // a complete printable bead. The physical mesh keeps its nominal radius.
+    bool clipped_profile : 1;
 
     /*!
      * \brief An influence area is considered safe when it can use the holefree avoidance <=> It will not have to encounter holes on its way downward.
@@ -233,6 +238,7 @@ struct SupportElementState : public SupportElementStateBits
     {
         SupportElementState dst{ src };
         ++ dst.distance_to_top;
+        if (dst.clipped_profile) ++dst.effective_radius_height;
         -- dst.layer_idx;
         if (dst.has_pending_roof_recovery()) {
             -- dst.missing_roof_layers;
@@ -277,7 +283,18 @@ struct SupportElementState : public SupportElementStateBits
  */
 [[nodiscard]] inline coord_t support_element_collision_radius(const TreeSupportSettings &settings, const SupportElementState &elem)
 {
-    return settings.getRadius(elem.effective_radius_height, elem.elephant_foot_increases);
+    const coord_t radius=settings.getRadius(elem.effective_radius_height, elem.elephant_foot_increases);
+    return elem.clipped_profile && settings.support_line_width>0 ?
+        std::min(radius,(settings.support_line_width+1)/2) : radius;
+}
+
+// Radius growth and lateral movement concern the same nominal tube profile.
+// A clipped branch uses a smaller clearance probe, but that probe is not the
+// previous tube radius and must not become extra lateral travel on every layer.
+[[nodiscard]] inline coord_t support_element_radius_growth(const TreeSupportSettings &settings,const SupportElementState &elem)
+{
+    return settings.getRadius(elem.effective_radius_height+1,elem.elephant_foot_increases)-
+        settings.getRadius(elem.effective_radius_height,elem.elephant_foot_increases);
 }
 
 struct SupportElement
@@ -340,7 +357,9 @@ OrganicSupportLayerPlan organic_draw_branches(
 
     std::function<void()> throw_on_cancel,
     bool                         *source_repaired = nullptr,
-    const std::vector<std::pair<double, Polygons>> *ordinary_interface_footprints = nullptr);
+    const std::vector<std::pair<double, Polygons>> *ordinary_interface_footprints = nullptr,
+    SupportGeneratorLayersPtr *terminal_heads = nullptr,
+    SupportGeneratorLayersPtr *contact_necks = nullptr);
 
 } // namespace TreeSupport3D
 

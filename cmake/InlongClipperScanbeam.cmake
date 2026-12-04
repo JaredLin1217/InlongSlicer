@@ -5,7 +5,7 @@ function(inlong_prepare_clipper_scanbeam source output result)
     string(REPLACE "\r\n" "\n" engine "${engine}")
     string(SHA256 engine_sha "${engine}")
     # Reviewed Clipper2 2.0.1 engine with the existing Orca node allocator.
-    if(NOT engine_sha STREQUAL "f48b00ee684a3d852fd9b9543f195d23f3c8c9a0563b2280ff1c75928653839a")
+    if(NOT engine_sha STREQUAL "3122c49b4d85b717e2ac970d181c7b5d64a71fe348a2c4af400ca2c1a676a5a1")
         set(${result} FALSE PARENT_SCOPE)
         return()
     endif()
@@ -21,21 +21,164 @@ function(inlong_prepare_clipper_scanbeam source output result)
         message(FATAL_ERROR "Reviewed Clipper scanbeam anchor is missing")
     endif()
     set(fast_path [=[
-    // Inlong: a stable merge sort cannot generate an intersection when its
-    // current-X keys are already ordered. Keep ties in their original order.
-    // DoTopOfScanbeam resets SEL before it is reused for horizontal edges;
-    // the next AdjustCurrXAndCopyToSEL also rebuilds every jump pointer.
-    bool already_ordered = true;
-    for (Active* edge = sel_; edge->next_in_sel; edge = edge->next_in_sel)
-      if (edge->next_in_sel->curr_x < edge->curr_x)
+    // Project in AEL order and collect edges that end on this scanline.
+    // SEL links are scratch here and are rebuilt if any edges cross.
+    Active* first_ending = nullptr;
+    Active** ending_tail = &first_ending;
+    bool has_maximum = false;
+    const auto project = [&](Active& edge) -> int64_t
+    {
+      if (edge.top.y != top_y) return TopX(edge, top_y);
+      if (!has_maximum)
       {
-        already_ordered = false;
-        break;
+        *ending_tail = &edge;
+        if (IsMaxima(edge))
+          has_maximum = true;
+        else
+          ending_tail = &edge.jump;
       }
-    if (already_ordered) return false;
+      return edge.top.x;
+    };
+    Active* first_unordered = actives_->next_in_ael;
+    int64_t previous_x = actives_->curr_x = project(*actives_);
+    while (first_unordered)
+    {
+      const int64_t x = first_unordered->curr_x = project(*first_unordered);
+      if (x < previous_x)
+        break;
+      previous_x = x;
+      first_unordered = first_unordered->next_in_ael;
+    }
+    if (!first_unordered)
+    {
+      if (!has_maximum) *ending_tail = nullptr;
+      // A non-ending head represents an ordered beam with no endpoints.
+      sel_ = first_ending ? first_ending : actives_;
+      if (first_ending)
+        first_ending->prev_in_sel = has_maximum ? nullptr : first_ending;
+      return false;
+    }
+
+    // The ordered prefix may have only one out-of-order adjacent pair.
+    // Prove that swapping this pair orders the whole beam before skipping the
+    // merge. The stable merge would create the exact same single intersection.
+    Active* left_of_crossing = first_unordered->prev_in_ael;
+    Active* first_unprojected = first_unordered->next_in_ael;
+    if (!left_of_crossing->prev_in_ael ||
+        left_of_crossing->prev_in_ael->curr_x <= first_unordered->curr_x)
+    {
+      int64_t previous = left_of_crossing->curr_x;
+      while (first_unprojected)
+      {
+        const int64_t x = first_unprojected->curr_x = TopX(*first_unprojected, top_y);
+        first_unprojected = first_unprojected->next_in_ael;
+        if (x < previous)
+        {
+          // A final-edge inversion also needs the stable merge.
+          left_of_crossing = nullptr;
+          break;
+        }
+        previous = x;
+      }
+      if (left_of_crossing && !first_unprojected)
+      {
+        AddNewIntersectNode(*left_of_crossing, *first_unordered, top_y);
+        return true;
+      }
+    }
+
+    // Restore ordinary SEL links and reuse every projection already made.
+    sel_ = actives_;
+    const auto copy_links = [](Active* edge)
+    {
+      edge->prev_in_sel = edge->prev_in_ael;
+      edge->next_in_sel = edge->next_in_ael;
+      edge->jump = edge->next_in_sel;
+    };
+    for (Active* edge = sel_; edge != first_unprojected; edge = edge->next_in_ael)
+      copy_links(edge);
+    for (Active* edge = first_unprojected; edge; edge = edge->next_in_ael)
+    {
+      copy_links(edge);
+      edge->curr_x = TopX(*edge, top_y);
+    }
 
 ]=])
-    string(REPLACE "${anchor}" "${anchor}${fast_path}" optimized "${engine}")
+    string(REPLACE "${anchor}" "${fast_path}" optimized "${engine}")
+
+    # DoIntersections and DoTopOfScanbeam are consecutive in this engine.
+    # SEL is scratch at this boundary and is reset before horizontal use.
+    set(intersections_anchor [=[
+  void ClipperBase::DoIntersections(const int64_t top_y)
+  {
+    if (BuildIntersectList(top_y))
+    {
+      ProcessIntersectList();
+      intersect_nodes_.clear();
+    }
+  }
+]=])
+    set(intersections_patch [=[
+  void ClipperBase::DoIntersections(const int64_t top_y)
+  {
+    sel_ = nullptr;
+    if (BuildIntersectList(top_y))
+    {
+      ProcessIntersectList();
+      intersect_nodes_.clear();
+      // Intersection processing writes intersection X into curr_x.
+      sel_ = nullptr;
+    }
+  }
+]=])
+    set(top_anchor [=[
+    sel_ = nullptr;  // sel_ is reused to flag horizontals (see PushHorz below)
+    Active* e = actives_;
+]=])
+    set(top_patch [=[
+    Active* first_ending = sel_;
+    const bool projected = first_ending != nullptr;
+    sel_ = nullptr;  // sel_ is reused to flag horizontals (see PushHorz below)
+    if (projected)
+    {
+      if (first_ending->top.y != y) return;
+      if (first_ending->prev_in_sel == first_ending)
+      {
+        // Intermediate edges stay in AEL order. PushHorz only uses next_in_sel,
+        // so it cannot interfere with the endpoint links stored in jump.
+        for (Active* edge = first_ending; edge;)
+        {
+          Active* next = edge->jump;
+          if (IsHotEdge(*edge)) AddOutPt(*edge, edge->top);
+          if (edge->outside_outrec) AddOutsidePoint(*edge, edge->top);
+          UpdateEdgeIntoAEL(edge);
+          if (IsHorizontal(*edge)) PushHorz(*edge);
+          edge = next;
+        }
+        return;
+      }
+    }
+    // Maxima can remove and reorder active edges. Preserve the original
+    // traversal from the first endpoint on those beams.
+    Active* e = projected ? first_ending : actives_;
+]=])
+    set(project_again [=[
+      else // i.e. not the top of the edge
+        e->curr_x = TopX(*e, y);
+]=])
+    set(restore_projection [=[
+      else if (!projected)
+        e->curr_x = TopX(*e, y);
+]=])
+    foreach(fragment IN ITEMS intersections_anchor top_anchor project_again)
+        string(FIND "${optimized}" "${${fragment}}" fragment_position)
+        if(fragment_position LESS 0)
+            message(FATAL_ERROR "Reviewed Clipper projection anchor is missing: ${fragment}")
+        endif()
+    endforeach()
+    string(REPLACE "${intersections_anchor}" "${intersections_patch}" optimized "${optimized}")
+    string(REPLACE "${top_anchor}" "${top_patch}" optimized "${optimized}")
+    string(REPLACE "${project_again}" "${restore_projection}" optimized "${optimized}")
 
     # Upstream Clipper2 #1115: local minima are already sorted by descending
     # Y, so merge them with the dynamic scanline queue instead of pushing all

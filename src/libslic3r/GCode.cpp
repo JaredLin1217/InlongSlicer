@@ -1,3 +1,4 @@
+#include "AABBTreeIndirect.hpp"
 #include "ArcFitter.hpp"
 #include "BoundingBox.hpp"
 #include "Circle.hpp"
@@ -31,6 +32,7 @@
 #include "I18N.hpp"
 #include "IMEXHelpers.hpp"
 #include "GCode.hpp"
+#include "Support/OrganicSupportPathGeometry.hpp"
 #include <cstdio>
 #include "Exception.hpp"
 #include "LifecycleEvents.hpp"
@@ -55,6 +57,7 @@
 #include "GCode/ExtrusionProcessor.hpp"
 #include "Support/SupportCommon.hpp"
 #include "Support/SupportCacheBudget.hpp"
+#include <clipper2/clipper.h>
 #include <Eigen/Geometry>
 #include <Shiny/ShinyMacros.h>
 #include <algorithm>
@@ -2812,6 +2815,7 @@ void GCode::do_export(Print* print, const char* path, GCodeProcessorResult* resu
 
     // BBS
     m_curr_print = print;
+    m_support_travel_cache.reset();
     warp_prevention_adapter().reset_print();
     m_skirt_group_done.clear();
 
@@ -2921,8 +2925,6 @@ void GCode::do_export(Print* print, const char* path, GCodeProcessorResult* resu
         throw;
     }
     file.close();
-    if (file.process_batches() > 0)
-        BOOST_LOG_TRIVIAL(info) << "G-code processor batches: " << file.process_batches();
 
     check_placeholder_parser_failed();
 
@@ -5019,9 +5021,6 @@ static GCodeExportMemoryPlan gcode_export_memory_plan()
     // output order and geometry unchanged while preventing all support layers
     // from competing with the processor buffers.
     plan.release_support_geometry = budget.cache_limit == 0 || tokens < 12;
-    BOOST_LOG_TRIVIAL(info) << "G-code export memory plan: available=" << memory.available
-        << ", physical=" << memory.physical << ", pipeline_tokens=" << plan.pipeline_tokens
-        << ", release_support_geometry=" << plan.release_support_geometry;
     return plan;
 }
 
@@ -8834,7 +8833,8 @@ std::string GCode::extrude_path(const ExtrusionPath& path, const std::string& de
     //    description += ExtrusionEntity::role_to_string(path.role());
     std::string gcode;
     if (m_config.support_style == smsTreeOrganic && path.role() == erSupportMaterialInterface &&
-        path.width > 0.f && path.polyline.points.size() >= 2) {
+        path.width > 0.f && path.polyline.points.size() >= 2 &&
+        !TreeSupport3D::organic_support_export_has_arc(path.polyline)) {
         const double maximum_segment = scaled<double>(4. * double(path.width));
         if (maximum_segment > 0.) {
             // Keep the organic-interface segment limit, but subdivide every
@@ -9058,7 +9058,6 @@ void GCode::GCodeOutputStream::flush_processing()
         return;
     m_processor.process_buffer(m_processing_buffer);
     m_processing_buffer.clear();
-    ++m_process_batches;
 }
 
 void GCode::GCodeOutputStream::flush()
@@ -9218,7 +9217,15 @@ void GCode::emit_support_to_xy(std::string &out, const Vec2d &point, double dE, 
         return;
     }
     dE += take_support_pending_e();
-    if (m_support_position_valid && (quantized_point - m_last_support_point).norm() < 0.010000001) {
+    const bool organic = is_tree(this->config().support_type) && this->config().support_style == smsTreeOrganic;
+    const Vec2d current{GCodeFormatter::quantize_xyzf(m_writer.get_position().x()),
+        GCodeFormatter::quantize_xyzf(m_writer.get_position().y())};
+    // A travel or layer change invalidates the last extrusion endpoint as a
+    // motion origin. Compare with the real writer cursor, and suppress only
+    // a genuinely zero-length quantized move, never a complete returning road.
+    const bool duplicate = organic ? quantized_point == current :
+        m_support_position_valid && (quantized_point - m_last_support_point).norm() < 0.010000001;
+    if (duplicate) {
         m_support_pending_e += dE;
         return;
     }
@@ -9238,7 +9245,11 @@ void GCode::emit_support_arc_to_xy(std::string &out, const Vec2d &point, const V
         return;
     }
     dE += take_support_pending_e();
-    const bool near_duplicate = m_support_position_valid && (quantized_point - m_last_support_point).norm() < 0.010000001;
+    const bool organic = is_tree(this->config().support_type) && this->config().support_style == smsTreeOrganic;
+    const Vec2d current{GCodeFormatter::quantize_xyzf(m_writer.get_position().x()),
+        GCodeFormatter::quantize_xyzf(m_writer.get_position().y())};
+    const bool near_duplicate = organic ? (quantized_point - current).norm() < 0.010000001 :
+        m_support_position_valid && (quantized_point - m_last_support_point).norm() < 0.010000001;
     if (near_duplicate || !m_writer.kinematics().supports_arc_moves()) {
         const Vec2d start = m_writer.get_position().head<2>();
         const Vec2d center = start + center_offset;
@@ -9249,14 +9260,15 @@ void GCode::emit_support_arc_to_xy(std::string &out, const Vec2d &point, const V
         if (is_ccw) { while (sweep <= 0.) sweep += 2. * PI; }
         else        { while (sweep >= 0.) sweep -= 2. * PI; }
         if (near_duplicate && (radius < EPSILON || std::abs(sweep) * radius < 0.01)) {
-            m_support_pending_e += dE;
+            if (organic) emit_support_to_xy(out, point, dE, comment, force_no_extrusion);
+            else m_support_pending_e += dE;
             return;
         }
         if (radius < EPSILON) {
             emit_support_to_xy(out, point, dE, comment, force_no_extrusion);
             return;
         }
-        constexpr double tolerance = 0.005;
+        const double tolerance = organic ? 0.001 : 0.005;
         const double max_angle = tolerance >= radius ? PI : 2. * std::acos(1. - tolerance / radius);
         const int segments = std::max(2, int(std::ceil(std::abs(sweep) / std::max(max_angle, EPSILON))));
         for (int i = 1; i <= segments; ++i) {
@@ -9891,7 +9903,17 @@ std::string GCode::_extrude(const ExtrusionPath &path, const std::string &path_d
         gcode += buf;
     }
 
-    if (last_was_wipe_tower || std::abs(m_last_height - effective_height) > EPSILON) {
+    const float height_delta = std::abs(m_last_height - effective_height);
+    bool report_height = last_was_wipe_tower || height_delta > EPSILON;
+    if (!report_height && height_delta > 0.f && is_support(path.role())) {
+        // The layer header records the gap between print planes. When that
+        // rounded gap crosses a nozzle limit, record the actual bead height.
+        const float minimum_height = float(NOZZLE_CONFIG(min_layer_height));
+        const float maximum_height = float(NOZZLE_CONFIG(max_layer_height));
+        report_height = (m_last_height < minimum_height) != (effective_height < minimum_height) ||
+            (maximum_height > 0.f && (m_last_height > maximum_height) != (effective_height > maximum_height));
+    }
+    if (report_height) {
         m_last_height = effective_height;
         sprintf(buf, ";%s%g\n", GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Height).c_str(), m_last_height);
         gcode += buf;
@@ -10549,6 +10571,10 @@ std::string GCode::_extrude(const ExtrusionPath &path, const std::string &path_d
       m_last_notgapfill_extrusion_role = path.role();
     }
 
+    // Sub-quantum volume belongs to this road, before any travel or new
+    // layer's G92/HEIGHT tags. It must never migrate to the next layer.
+    if (is_support(path.role()) && is_tree(this->config().support_type) && this->config().support_style == smsTreeOrganic)
+        flush_support_pending_e(gcode);
     this->set_last_pos(path.last_point());
     return gcode;
 }
@@ -10829,6 +10855,150 @@ LiftType GCode::to_lift_type(ZHopType z_hop_types) {
     }
 };
 
+class GCode::SupportTravelCache {
+    using Tree = AABBTreeIndirect::Tree<2, coord_t>;
+    using Box = AABBTreeIndirect::BoundingBoxWrapper;
+
+    struct Island {
+        const ExPolygon *polygon;
+        BoundingBox bounds;
+        std::optional<Tree> boundary;
+        std::unique_ptr<Clipper2Lib::ReuseableDataContainer64> prepared_clip;
+        bool can_certify;
+
+        Island(const ExPolygon &shape, bool certify)
+            : polygon(&shape), bounds(get_extents(shape)), can_certify(certify && bounds.defined)
+        {
+            // Keep the fast interior decision in the integer kernel's safe range.
+            constexpr auto limit = std::min(int64_t(1) << 40, int64_t(std::numeric_limits<coord_t>::max()) / 8);
+            can_certify = can_certify && (bounds.min.array() > -limit).all() && (bounds.max.array() < limit).all();
+        }
+
+        bool contains(const Polyline &travel, const BoundingBox &window)
+        {
+            if (!bounds.overlap(window)) return false;
+            if (can_certify && travel.size() >= 2) {
+                const BoundingBox guarded = window.inflated(4 * SCALED_EPSILON);
+                if (bounds.contains(guarded.min) && bounds.contains(guarded.max)) {
+                    if (!boundary) build_boundary();
+                    if (boundary && !boundary->empty()) {
+                        const Tree::BoundingBox query(guarded.min, guarded.max);
+                        bool near_boundary = false;
+                        AABBTreeIndirect::traverse(*boundary,
+                            [&](const Tree::Node &node) { return node.bbox.intersects(query); },
+                            [&](const Tree::Node &) { near_boundary = true; return false; });
+                        // A connected polyline starting inside cannot leave the
+                        // same filled region without crossing an outer or hole edge.
+                        if (!near_boundary && polygon->contains(travel.first_point(), false)) return true;
+                    }
+                }
+            }
+            if (!prepared_clip) {
+                Clipper2Lib::Paths64 rings;
+                rings.reserve(polygon->holes.size() + 1);
+                rings.push_back(clipper_path(polygon->contour.points));
+                for (const Polygon &hole : polygon->holes) rings.push_back(clipper_path(hole.points));
+                prepared_clip = std::make_unique<Clipper2Lib::ReuseableDataContainer64>();
+                prepared_clip->AddPaths(rings, Clipper2Lib::PathType::Clip, false);
+            }
+            Clipper2Lib::Clipper64 clipper;
+            clipper.PreserveCollinear(false);
+            clipper.AddOpenSubject(Clipper2Lib::Paths64{clipper_path(travel.points)});
+            clipper.AddReuseableData(*prepared_clip);
+            Clipper2Lib::Paths64 closed, outside;
+            clipper.Execute(Clipper2Lib::ClipType::Difference, Clipper2Lib::FillRule::NonZero, closed, outside);
+            return outside.empty();
+        }
+
+    private:
+        static Clipper2Lib::Path64 clipper_path(const Points &points)
+        {
+            Clipper2Lib::Path64 path;
+            path.reserve(points.size());
+            for (const Point &point : points) path.emplace_back(point.x(), point.y());
+            return path;
+        }
+
+        void build_boundary()
+        {
+            size_t edges = polygon->contour.size();
+            for (const Polygon &hole : polygon->holes) edges += hole.size();
+            // This index lives for the current layer. Large contours keep the exact clip.
+            if (edges < 3 || edges > 32768) {
+                can_certify = false;
+                return;
+            }
+            std::vector<Box> boxes;
+            boxes.reserve(edges);
+            auto add = [&](const Polygon &ring) {
+                if (ring.size() < 2) return;
+                const Point *previous = &ring.points.back();
+                for (const Point &point : ring.points) {
+                    if (*previous != point)
+                        boxes.emplace_back(boxes.size(), BoundingBox(previous->cwiseMin(point), previous->cwiseMax(point)));
+                    previous = &point;
+                }
+            };
+            add(polygon->contour);
+            for (const Polygon &hole : polygon->holes) add(hole);
+            boundary.emplace().build_modify_input(boxes);
+        }
+    };
+
+    struct Islands {
+        std::vector<Island> islands;
+        Tree index;
+
+        Islands(const ExPolygons &source, bool certify)
+        {
+            islands.reserve(source.size());
+            std::vector<Box> boxes;
+            if (source.size() >= 16) boxes.reserve(source.size());
+            for (const ExPolygon &polygon : source) {
+                Island &island = islands.emplace_back(polygon, certify);
+                if (source.size() >= 16 && island.bounds.defined) boxes.emplace_back(islands.size() - 1, island.bounds);
+            }
+            if (!boxes.empty()) index.build_modify_input(boxes);
+        }
+
+        bool contains(const Polyline &travel, const BoundingBox &window)
+        {
+            if (index.empty())
+                return std::any_of(islands.begin(), islands.end(), [&](Island &island) { return island.contains(travel, window); });
+            const Tree::BoundingBox query(window.min, window.max);
+            bool found = false;
+            AABBTreeIndirect::traverse(index,
+                [&](const Tree::Node &node) { return node.bbox.intersects(query); },
+                [&](const Tree::Node &node) {
+                    found = islands[node.idx].contains(travel, window);
+                    return !found;
+                });
+            return found;
+        }
+    };
+
+    const SupportLayer *m_layer;
+    Islands m_support;
+    std::optional<Islands> m_base;
+
+public:
+    explicit SupportTravelCache(const SupportLayer &layer)
+        : m_layer(&layer), m_support(layer.support_islands, true)
+    {
+        if (layer.support_type == stInnerTree) m_base.emplace(layer.base_areas, false);
+    }
+
+    bool for_layer(const SupportLayer &layer) const { return m_layer == &layer; }
+
+    bool contains(const Polyline &travel)
+    {
+        // A horizontal/vertical travel still has real bounds and was tested
+        // by ExPolygon::contains, even with zero area in one dimension.
+        const BoundingBox window = get_extents<true>(travel.points);
+        return window.defined && (m_support.contains(travel, window) || (m_base && m_base->contains(travel, window)));
+    }
+};
+
 bool GCode::needs_retraction(const Polyline &travel, ExtrusionRole role, LiftType& lift_type)
 {
     if (travel.length() < scale_(FILAMENT_CONFIG(retraction_minimum_travel))) {
@@ -10920,20 +11090,11 @@ bool GCode::needs_retraction(const Polyline &travel, ExtrusionRole role, LiftTyp
     }
 
     if (role == erSupportMaterial || role == erSupportTransition) {
-        const SupportLayer* support_layer = dynamic_cast<const SupportLayer*>(m_layer);
-        //FIXME support_layer->support_islands.contains should use some search structure!
-        if (support_layer != NULL)
-            // skip retraction if this is a travel move inside a support material island
-            //FIXME not retracting over a long path may cause oozing, which in turn may result in missing material
-            // at the end of the extrusion path!
-            for (const ExPolygon& support_island : support_layer->support_islands)
-                if (support_island.contains(travel))
-                    return false;
-        //reduce the retractions in lightning infills for tree support
-        if (support_layer != NULL && support_layer->support_type==stInnerTree)
-            for (auto &area : support_layer->base_areas)
-                if (area.contains(travel))
-                    return false;
+        if (const auto *support_layer = dynamic_cast<const SupportLayer *>(m_layer)) {
+            if (!m_support_travel_cache || !m_support_travel_cache->for_layer(*support_layer))
+                m_support_travel_cache = std::make_shared<SupportTravelCache>(*support_layer);
+            if (m_support_travel_cache->contains(travel)) return false;
+        }
     }
     //BBS: need retract when long moving to print perimeter to avoid dropping of material
     if (!is_perimeter(role) && m_config.reduce_infill_retraction && m_layer != nullptr &&

@@ -13,13 +13,16 @@
 #include <algorithm>
 #include <vector>
 #include <set>
+#include <functional>
 
 #include <memory>
+#include <optional>
 
 namespace Slic3r { class Fill; }
 namespace Slic3r { class Flow; }
 namespace Slic3r { struct FillParams; }
 namespace Slic3r { struct SlicingParameters; }
+namespace Slic3r::TreeSupport3D { class OrganicSupportContactDomain; }
 
 namespace Slic3r {
 
@@ -27,6 +30,37 @@ Polygons organic_bounded_union(const Polygons &polygons);
 
 class PrintObject;
 class SupportLayer;
+
+// Preserve interface ownership while a normal support plan is captured for
+// organic roofs. The calling-thread scope is copied into worker jobs; an
+// unrelated print never observes it. Ordinary generation is unchanged.
+struct SupportContactSourceRegion {
+    double print_z,bottom_z,height;
+    size_t model_above;
+    bool bridging;
+    Polygons polygons;
+};
+class SupportInterfaceSourceCapture {
+public:
+    explicit SupportInterfaceSourceCapture(bool include_base_material = false);
+    ~SupportInterfaceSourceCapture();
+    SupportInterfaceSourceCapture(const SupportInterfaceSourceCapture &)=delete;
+    SupportInterfaceSourceCapture &operator=(const SupportInterfaceSourceCapture &)=delete;
+    const std::vector<SupportContactSourceRegion> &regions() const { return captured_regions; }
+    void add_region(SupportContactSourceRegion region) { captured_regions.push_back(std::move(region)); }
+    const std::vector<SupportContactSourceRegion> &transitions() const { return transition_regions; }
+    void add_transition(SupportContactSourceRegion region) { transition_regions.push_back(std::move(region)); }
+    bool includes_base_material() const { return capture_base_material; }
+private:
+    bool previous;
+    bool capture_base_material;
+    SupportInterfaceSourceCapture *previous_capture;
+    std::vector<SupportContactSourceRegion> captured_regions;
+    std::vector<SupportContactSourceRegion> transition_regions;
+};
+std::optional<SupporLayerType> captured_support_interface_type(const ExtrusionPath &path);
+ExPolygons support_tip_contact_regions(const ExPolygons &current, const ExPolygons &lower,
+    const Points &tips, coord_t reach);
 
 // Follow a bounded native center domain without crossing holes or collisions.
 bool route_support_path(const Point &from, const Point &to, const ExPolygons &centers,
@@ -40,8 +74,12 @@ size_t connect_support_interface_paths(ExtrusionEntityCollection &collection,
 
 // Recompute the physical height of joined interface roads over printed planes.
 // XY geometry and process width remain intact; unmodified entities are retained.
+// An optional maximum height and collision callback also close small gaps to
+// actual predecessors. The caller supplies full-road-width clearance masks.
 size_t modulate_joined_support_paths(SupportLayerPtrs &layers, float minimum_height,
-    const std::set<const ExtrusionEntity *> &changed, std::vector<coordf_t> *affected_print_zs = nullptr);
+    const std::set<const ExtrusionEntity *> &changed, std::vector<coordf_t> *affected_print_zs = nullptr,
+    float maximum_height = 0.f,
+    const std::function<const Polygons &(coordf_t, coordf_t, float)> &gap_collisions = {});
 
 // Build the common first-layer raft footprint. Box mode takes precedence over
 // filling internal contours so legacy presets with both options enabled remain
@@ -172,6 +210,17 @@ size_t generate_support_toolpaths(
     SupportGeneratorLayerPager         *pager = nullptr,
     const Point                        &support_offset = Point(),
     std::vector<coordf_t>              *affected_print_zs = nullptr);
+
+size_t generate_support_toolpaths(
+    SupportLayerPtrs &support_layers, const PrintObjectConfig &config,
+    const SupportParameters &support_params, const SlicingParameters &slicing_params,
+    const SupportGeneratorLayersPtr &raft_layers, const SupportGeneratorLayersPtr &bottom_contacts,
+    const SupportGeneratorLayersPtr &top_contacts, const SupportGeneratorLayersPtr &intermediate_layers,
+    const SupportGeneratorLayersPtr &interface_layers, const SupportGeneratorLayersPtr &base_interface_layers,
+    SupportGeneratorLayerPager *pager, const Point &support_offset, std::vector<coordf_t> *affected_print_zs,
+    const TreeSupport3D::OrganicSupportContactDomain *contact_domain,
+    const std::function<void()> &admit_generated_candidates = {},
+    bool native_model_contacts = false);
 
 // FN_HIGHER_EQUAL: the provided object pointer has a Z value >= of an internal threshold.
 // Find the first item with Z value >= of an internal threshold of fn_higher_equal.

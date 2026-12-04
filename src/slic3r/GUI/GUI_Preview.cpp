@@ -715,17 +715,13 @@ void Preview::load_print_as_fff(bool keep_z_range, bool only_gcode)
             m_canvas->load_gcode_preview(*m_gcode_result, tool_colors, color_print_colors, only_gcode);
             // the view type may have been changed by the call m_canvas->load_gcode_preview()
             gcode_view_type = m_canvas->get_gcode_view_type();
-            //BBS show sliders
-            show_moves_sliders();
-
-            //Inlong: keep shell preview on but make it more transparent
-            m_canvas->set_shells_on_previewing(true);
+            zs = m_canvas->get_gcode_layers_zs();
+            const bool preview_loaded = !zs.empty();
+            show_moves_sliders(preview_loaded);
+            m_canvas->set_shells_on_previewing(preview_loaded);
             m_canvas->set_shell_transparence();
             Refresh();
-            zs = m_canvas->get_gcode_layers_zs();
-            //BBS: add m_loaded_print logic
-            //m_loaded = true;
-            m_loaded_print = print;
+            m_loaded_print = preview_loaded ? print : nullptr;
         }
         else if (is_pregcode_preview) {
             // Load the initial preview based on slices, not the final G-code.

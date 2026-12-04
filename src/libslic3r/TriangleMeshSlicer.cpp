@@ -574,7 +574,7 @@ void slice_facet_at_zs(
     // Scaled or unscaled zs. If vertices have their zs scaled or transform_vertex_fn scales them, then zs have to be scaled as well.
     const std::vector<float>                         &zs,
     std::vector<IntersectionLines>                   &lines,
-    std::array<std::mutex, 64>                       &lines_mutex)
+    std::array<std::mutex, 64>                       *lines_mutex)
 {
     stl_vertex vertices[3] { transform_vertex_fn(mesh_vertices[indices(0)]), transform_vertex_fn(mesh_vertices[indices(1)]), transform_vertex_fn(mesh_vertices[indices(2)]) };
 
@@ -593,8 +593,12 @@ void slice_facet_at_zs(
         if (min_z != max_z && slice_facet(*it, vertices, indices, edge_ids, idx_vertex_lowest, false, il) == FacetSliceType::Slicing) {
             assert(il.edge_type != IntersectionLine::FacetEdgeType::Horizontal);
             size_t slice_id = it - zs.begin();
-            boost::lock_guard<std::mutex> l(lines_mutex[slice_id % lines_mutex.size()]);
-            lines[slice_id].emplace_back(il);
+            if (lines_mutex) {
+                boost::lock_guard<std::mutex> lock((*lines_mutex)[slice_id % lines_mutex->size()]);
+                lines[slice_id].emplace_back(il);
+            } else {
+                lines[slice_id].emplace_back(il);
+            }
         }
     }
 }
@@ -609,28 +613,37 @@ static inline std::vector<IntersectionLines> slice_make_lines(
     const ThrowOnCancel                              throw_on_cancel_fn)
 {
     std::vector<IntersectionLines>  lines(zs.size(), IntersectionLines());
-    std::array<std::mutex, 64>      lines_mutex;
-    tbb::parallel_for(
-        tbb::blocked_range<int>(0, int(indices.size())),
-        [&vertices, &transform_vertex_fn, &indices, &face_edge_ids, &zs, &lines, &lines_mutex, throw_on_cancel_fn](const tbb::blocked_range<int> &range) {
-            for (int face_idx = range.begin(); face_idx < range.end(); ++ face_idx) {
-                if ((face_idx & 0x0ffff) == 0)
-                    throw_on_cancel_fn();
-                slice_facet_at_zs(vertices, transform_vertex_fn, indices[face_idx], face_edge_ids[face_idx], zs, lines, lines_mutex);
-            }
+    const auto slice_faces = [&](const tbb::blocked_range<int> &range, std::array<std::mutex, 64> *locks) {
+        for (int face_idx = range.begin(); face_idx < range.end(); ++face_idx) {
+            if ((face_idx & 0x0ffff) == 0)
+                throw_on_cancel_fn();
+            slice_facet_at_zs(vertices, transform_vertex_fn, indices[face_idx], face_edge_ids[face_idx], zs, lines, locks);
         }
-    );
-    // Facet processing above is parallel, so per-layer line order depends on thread scheduling,
-    // and make_loops() derives island order and loop start vertices from it. Sort canonically;
-    // edge_type and flags only break ties, std::sort being unstable.
-    tbb::parallel_for(tbb::blocked_range<size_t>(0, lines.size()),
-        [&lines](const tbb::blocked_range<size_t> &range) {
-            for (size_t i = range.begin(); i < range.end(); ++ i)
-                std::sort(lines[i].begin(), lines[i].end(), [](const IntersectionLine &l, const IntersectionLine &r) {
-                    return std::make_tuple(l.edge_a_id, l.edge_b_id, l.a_id, l.b_id, l.a.x(), l.a.y(), l.b.x(), l.b.y(), l.edge_type, l.flags) <
-                           std::make_tuple(r.edge_a_id, r.edge_b_id, r.a_id, r.b_id, r.a.x(), r.a.y(), r.b.x(), r.b.y(), r.edge_type, r.flags);
-                });
+    };
+    const tbb::blocked_range<int> faces(0, int(indices.size()));
+    // Short branch meshes already run in parallel with other branches.
+    if (indices.size() < 1024) {
+        slice_faces(faces, nullptr);
+    } else {
+        std::array<std::mutex, 64> lines_mutex;
+        tbb::parallel_for(faces, [&](const tbb::blocked_range<int> &range) {
+            slice_faces(range, &lines_mutex);
         });
+    }
+    // Loop construction derives island order and start vertices from the
+    // canonical line order, regardless of how the faces were processed.
+    const auto sort_lines = [&lines](const tbb::blocked_range<size_t> &range) {
+        for (size_t i = range.begin(); i < range.end(); ++i)
+            std::sort(lines[i].begin(), lines[i].end(), [](const IntersectionLine &l, const IntersectionLine &r) {
+                return std::make_tuple(l.edge_a_id, l.edge_b_id, l.a_id, l.b_id, l.a.x(), l.a.y(), l.b.x(), l.b.y(), l.edge_type, l.flags) <
+                       std::make_tuple(r.edge_a_id, r.edge_b_id, r.a_id, r.b_id, r.a.x(), r.a.y(), r.b.x(), r.b.y(), r.edge_type, r.flags);
+            });
+    };
+    const tbb::blocked_range<size_t> layers(0, lines.size());
+    if (lines.size() < 16)
+        sort_lines(layers);
+    else
+        tbb::parallel_for(layers, sort_lines);
     return lines;
 }
 
@@ -1622,8 +1635,7 @@ static std::vector<Polygons> make_loops(
 {
     std::vector<Polygons> layers;
     layers.resize(lines.size());
-    tbb::parallel_for(
-        tbb::blocked_range<size_t>(0, lines.size()),
+    const auto build_loops =
         [&lines, &layers, &coplanar_edges, &params, throw_on_cancel](const tbb::blocked_range<size_t> &range) {
             for (size_t line_idx = range.begin(); line_idx < range.end(); ++ line_idx) {
                 if ((line_idx & 0x0ffff) == 0)
@@ -1659,9 +1671,12 @@ static std::vector<Polygons> make_loops(
                     }
                 }
             }
-        }
-    );
-
+        };
+    const tbb::blocked_range<size_t> planes(0, lines.size());
+    if (lines.size() < 16)
+        build_loops(planes);
+    else
+        tbb::parallel_for(planes, build_loops);
     return layers;
 }
 

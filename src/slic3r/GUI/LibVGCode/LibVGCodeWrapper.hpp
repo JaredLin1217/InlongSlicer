@@ -10,6 +10,7 @@
 #include <../../src/libvgcode/include/GCodeInputData.hpp>
 #include <../../src/libvgcode/include/ColorRange.hpp>
 #include <stddef.h>
+#include <optional>
 #include <string>
 #include <vector>
 #include <cstddef>
@@ -68,9 +69,10 @@ extern ETimeMode convert(const Slic3r::PrintEstimatedStatistics::ETimeMode& mode
 // mapping from libvgcode::ETimeMode to Slic3r::PrintEstimatedStatistics::ETimeMode
 extern Slic3r::PrintEstimatedStatistics::ETimeMode convert(const ETimeMode& mode);
 
-// mapping from Slic3r::GCodeProcessorResult to libvgcode::GCodeInputData
-extern GCodeInputData convert(const Slic3r::GCodeProcessorResult& result, const std::vector<std::string>& str_tool_colors,
-    const std::vector<std::string>& str_color_print_colors, const Viewer& viewer,
+// Convert the parsed moves if their preview vertices fit the limit. The compact
+// preview keeps every path endpoint and may omit synthetic speed samples.
+extern std::optional<GCodeInputData> convert(const Slic3r::GCodeProcessorResult& result, const std::vector<std::string>& str_tool_colors,
+    const std::vector<std::string>& str_color_print_colors, size_t max_vertices, bool include_speed_samples,
     const Slic3r::Transform3d* belt_xform = nullptr);
 
 // mapping from Slic3r::Print to libvgcode::GCodeInputData

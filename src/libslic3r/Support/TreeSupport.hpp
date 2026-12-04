@@ -379,6 +379,10 @@ public:
      */
     TreeSupport(PrintObject& object, const SlicingParameters &slicing_params);
 
+    // Source lookup uses native Z; generated roads use one owner per writer Z.
+    static size_t coalesce_organic_output_layers(PrintObject &object, bool emitted_planes = false);
+    static size_t coalesce_organic_output_layers(std::vector<SupportLayer *> &layers, bool emitted_planes = false);
+
     void move_bounds_to_contact_nodes(std::vector<TreeSupport3D::SupportElements> &move_bounds,
                                       PrintObject                                 &print_object,
                                       const TreeSupport3D::TreeSupportSettings    &config);

@@ -28,6 +28,32 @@ struct OrganicSupportLayerPlanEntry
 class OrganicSupportLayerPlan
 {
 public:
+    static double model_landing_limit(const SlicingParameters &sp,double source_top)
+    {
+        return source_top-sp.min_layer_height-sp.gap_object_support;
+    }
+
+    static double model_landing_top(const SlicingParameters &sp,double source_top,double model_top)
+    {
+        const double bottom=model_top+sp.gap_object_support;
+        return bottom+std::clamp(source_top-bottom,double(sp.min_layer_height),double(sp.max_suport_layer_height));
+    }
+
+    // A physical head BETWEEN topology planes occupies the upper node slot.
+    // Its first child is then the native plane immediately below the head.
+    // A floor slot silently skips that child and its merge opportunity.
+    static LayerIndex contact_tip_layer(const SlicingParameters &sp,const TreeSupportSettings &config,double cap)
+    {
+        return layer_idx_ceil(sp,config,cap-EPSILON);
+    }
+
+    static double contact_step_scale(const SlicingParameters &sp,const TreeSupportSettings &config,
+        LayerIndex slot,double cap)
+    {
+        if (slot<=0 || cap<=0. || std::abs(cap-layer_z(sp,config,slot))<=EPSILON) return 1.;
+        return std::clamp((cap-layer_z(sp,config,slot-1))/std::max(EPSILON,sp.layer_height),0.,1.);
+    }
+
     static OrganicSupportLayerPlan legacy(
         const SlicingParameters &slicing_params,
         const TreeSupportSettings &config,
@@ -54,7 +80,8 @@ public:
         const SlicingParameters &slicing_params,
         const TreeSupportSettings &config,
         const std::vector<SupportLayer *> &support_layers,
-        size_t source_layer_count)
+        size_t source_layer_count,
+        bool include_empty_layers = false)
     {
         OrganicSupportLayerPlan result;
         if (support_layers.empty() || source_layer_count == 0)
@@ -62,7 +89,7 @@ public:
         std::vector<const SupportLayer *> sorted;
         sorted.reserve(support_layers.size());
         for (const SupportLayer *layer : support_layers)
-            if (layer != nullptr && layer->has_extrusions())
+            if (layer != nullptr && (include_empty_layers || layer->has_extrusions()))
                 sorted.push_back(layer);
         std::sort(sorted.begin(), sorted.end(), [](const SupportLayer *lhs, const SupportLayer *rhs) {
             return lhs->print_z < rhs->print_z;
@@ -90,7 +117,7 @@ public:
         const SlicingParameters              &slicing_params,
         const TreeSupportSettings            &config,
         size_t                                source_layer_count,
-        const SupportGeneratorLayersPtr      &top_contacts,
+        const std::vector<coordf_t>           &top_contact_planes,
         const std::vector<LayerIndex>         &mandatory_source_layers,
         bool                                  preserve_source_grid,
         std::string                           &failure_reason,
@@ -119,16 +146,16 @@ public:
         const size_t raft_count = std::min(config.raft_layers.size(), source_layer_count);
         std::vector<Anchor> anchors;
         anchors.reserve((preserve_source_grid ? source_layer_count : mandatory_source_layers.size() + 2) +
-                        top_contacts.size() + raft_count + bottom_clearance_planes.size());
+                        top_contact_planes.size() + raft_count + bottom_clearance_planes.size());
         for (size_t layer_idx = 0; layer_idx < raft_count; ++layer_idx)
             anchors.push_back({layer_z(slicing_params, config, layer_idx), true});
 
         if (raft_count == 0) {
             const coordf_t first_source_z = layer_z(slicing_params, config, 0);
             coordf_t first_contact_z = std::numeric_limits<coordf_t>::infinity();
-            for (const SupportGeneratorLayer *contact : top_contacts)
-                if (contact != nullptr && !contact->polygons.empty() && contact->print_z > EPSILON)
-                    first_contact_z = std::min(first_contact_z, contact->print_z);
+            for (coordf_t z : top_contact_planes)
+                if (z > EPSILON)
+                    first_contact_z = std::min(first_contact_z, z);
             if (first_contact_z > first_source_z + EPSILON) {
                 // Never discard bed support to make room for a nearby exact
                 // contact. Lower only the independent support first layer so
@@ -154,12 +181,9 @@ public:
             if (source_layer >= LayerIndex(raft_count) && source_layer < LayerIndex(source_layer_count))
                 anchors.push_back({layer_z(slicing_params, config, size_t(source_layer)), false});
         }
-        for (const SupportGeneratorLayer *contact : top_contacts) {
-            if (contact == nullptr || contact->polygons.empty())
-                continue;
-            if (contact->print_z > EPSILON)
-                anchors.push_back({contact->print_z, true});
-        }
+        for (coordf_t z : top_contact_planes)
+            if (z > EPSILON)
+                anchors.push_back({z, true});
         // Keep model-contact clearance planes on the independent output grid.
         // Without these anchors, a configured bottom Z gap is rounded back to
         // the 0.20 mm source grid and the support root becomes too close.

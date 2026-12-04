@@ -217,10 +217,31 @@ static bool starts_path(const Slic3r::GCodeProcessorResult::MoveVertex& prev,
         || prev.bed_temperature != curr.bed_temperature || prev.chamber_temperature != curr.chamber_temperature;
 }
 
-GCodeInputData convert(const Slic3r::GCodeProcessorResult& result, const std::vector<std::string>& str_tool_colors,
-    const std::vector<std::string>& str_color_print_colors, const Viewer& viewer,
+std::optional<GCodeInputData> convert(const Slic3r::GCodeProcessorResult& result, const std::vector<std::string>& str_tool_colors,
+    const std::vector<std::string>& str_color_print_colors, size_t max_vertices, bool include_speed_samples,
     const Slic3r::Transform3d* belt_xform)
 {
+    const std::vector<Slic3r::GCodeProcessorResult::MoveVertex>& moves = result.moves;
+    const auto visit_moves = [&](auto&& visit) {
+        size_t previous = 0;
+        for (size_t i = 1; i < moves.size(); ++i) {
+            // These are collinear acceleration/deceleration samples inserted
+            // by the time estimator. Arc subdivision endpoints are retained.
+            if (!include_speed_samples && moves[i].internal_only)
+                continue;
+            visit(moves[previous], moves[i], previous == 0);
+            previous = i;
+        }
+    };
+    // Each move after the first contributes a vertex. Only the start of each
+    // path needs a second vertex to carry the previous move's position.
+    size_t vertices_count = 0;
+    visit_moves([&](const auto& prev, const auto& curr, bool first) {
+        vertices_count += starts_path(prev, curr, first) ? 2 : 1;
+    });
+    if (vertices_count > max_vertices)
+        return std::nullopt;
+
     GCodeInputData ret;
 
     // Belt printers: optionally map each vertex DISPLAY position from machine
@@ -247,14 +268,6 @@ GCodeInputData convert(const Slic3r::GCodeProcessorResult& result, const std::ve
         ret.color_print_colors.emplace_back(convert(color));
     }
 
-    const std::vector<Slic3r::GCodeProcessorResult::MoveVertex>& moves = result.moves;
-    // One vertex per move after the first, plus a phantom in front of every path start. Reserving
-    // the exact count leaves nothing to shrink afterwards, and shrinking would copy the whole array
-    // while both copies are alive.
-    size_t vertices_count = moves.empty() ? 0 : moves.size() - 1;
-    for (size_t i = 1; i < moves.size(); ++i)
-        if (starts_path(moves[i - 1], moves[i], i == 1))
-            ++vertices_count;
     ret.vertices.reserve(vertices_count);
     // libvgcode numbers its layers from the vertices it is given and expects them to
     // arrive one layer after the other with consecutive ids: a layer without any move
@@ -263,16 +276,14 @@ GCodeInputData convert(const Slic3r::GCodeProcessorResult& result, const std::ve
     // the ids consecutively over the moves that exist.
     uint32_t src_layer_id = std::numeric_limits<uint32_t>::max();
     uint32_t layer_id     = 0;
-    for (size_t i = 1; i < moves.size(); ++i) {
-        const Slic3r::GCodeProcessorResult::MoveVertex& curr = moves[i];
-        const Slic3r::GCodeProcessorResult::MoveVertex& prev = moves[i - 1];
+    visit_moves([&](const auto& prev, const auto& curr, bool first) {
         const EMoveType curr_type = convert(curr.type);
         if (curr.layer_id != src_layer_id) {
             if (src_layer_id != std::numeric_limits<uint32_t>::max())
                 ++ layer_id;
             src_layer_id = curr.layer_id;
         }
-        if (starts_path(prev, curr, i == 1)) {
+        if (starts_path(prev, curr, first)) {
             // to allow libvgcode to properly detect the start/end of a path we need to add a 'phantom' vertex
             // equal to the current one with the exception of the position, which should match the previous move position,
             // and the times, which are set to zero
@@ -319,10 +330,8 @@ GCodeInputData convert(const Slic3r::GCodeProcessorResult& result, const std::ve
         vertex.bed_temperature = curr.bed_temperature;
         vertex.chamber_temperature = curr.chamber_temperature;
         ret.vertices.emplace_back(vertex);
-    }
+    });
     assert(ret.vertices.size() == vertices_count);
-    // A no-op when the count above is exact; restores the exact fit if the count ever drifts.
-    ret.vertices.shrink_to_fit();
 
     // Note: the belt designed-view anchoring (recovering the per-object placement/
     // lift translation the linear back-transform cannot) is folded into belt_xform

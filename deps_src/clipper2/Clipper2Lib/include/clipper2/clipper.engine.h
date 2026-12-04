@@ -102,6 +102,7 @@ namespace Clipper2Lib {
 		Rect64 bounds = {};
 		Path64 path;
 		bool is_open = false;
+		bool outside_open_split = false;
 
 		~OutRec() {
 			if (splits) delete splits;
@@ -125,6 +126,7 @@ namespace Clipper2Lib {
 		int wind_cnt = 0;
 		int wind_cnt2 = 0;		//winding count of the opposite polytype
 		OutRec* outrec = nullptr;
+		OutRec* outside_outrec = nullptr;
 		//AEL: 'active edge list' (Vatti's AET - active edge table)
 		//     a linked list of all edges (from left to right) that are present
 		//     (or 'active') within the current scanbeam (a horizontal 'beam' that
@@ -213,6 +215,8 @@ namespace Clipper2Lib {
 		int64_t bot_y_ = 0;
 		bool minima_list_sorted_ = false;
 		bool using_polytree_ = false;
+		bool split_open_ = false;
+		bool writing_outside_ = false;
 		Active* actives_ = nullptr;
 		Active *sel_ = nullptr;
 		LocalMinimaList minima_list_;		//pointers in case of memory reallocs
@@ -239,6 +243,12 @@ namespace Clipper2Lib {
 		inline void PushHorz(Active &e);
 		inline bool PopHorz(Active *&e);
 		inline OutPt* StartOpenPath(Active &e, const Point64& pt);
+		OutPt* StopOpenPath(Active& e, const Point64& pt);
+		OutPt* ToggleOpenPath(Active& e, const Point64& pt);
+		template<class Emit> void WithOutsideEdge(Active& first, Active* second, Emit emit);
+		void CloseOutsidePair(Active& first, Active& second, const Point64& pt);
+		void AddOutsidePoint(Active& e, const Point64& pt);
+		void EndOutsidePath(Active& e, const Point64& pt);
 		inline void UpdateEdgeIntoAEL(Active *e);
 		void IntersectEdges(Active &e1, Active &e2, const Point64& pt);
 		inline void DeleteFromAEL(Active &e);
@@ -279,6 +289,7 @@ namespace Clipper2Lib {
 		bool succeeded_ = true;
 		OutRecList outrec_list_; //pointers in case list memory reallocated
 		bool ExecuteInternal(ClipType ct, FillRule ft, bool use_polytrees);
+		bool ExecuteOpenSplitInternal();
 		void CleanCollinear(OutRec* outrec);
 		bool CheckBounds(OutRec* outrec);
 		bool CheckSplitOwner(OutRec* outrec, OutRecList* splits);
@@ -489,6 +500,11 @@ namespace Clipper2Lib {
 		void BuildPaths64(Paths64& solutionClosed, Paths64* solutionOpen);
 		void BuildTree64(PolyPath64& polytree, Paths64& open_paths);
 	public:
+#ifndef USINGZ
+		// One NonZero sweep for open subjects and closed clips. A false return
+		// leaves both outputs empty and the inputs available for separate clips.
+		bool ExecuteOpenSplit(Paths64& inside, Paths64& outside);
+#endif
 #ifdef USINGZ
 		void SetZCallback(ZCallback64 cb) { zCallback_ = cb; }
 #endif

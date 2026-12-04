@@ -1311,6 +1311,11 @@ namespace Clipper2Lib {
             CheckJoinLeft(*left_bound, left_bound->bot);
         }
 
+        if (split_open_ && !contributing && IsOpen(*left_bound))
+          WithOutsideEdge(*left_bound, right_bound, [&] {
+            AddLocalMinPoly(*left_bound, *right_bound, left_bound->bot, true);
+          });
+
         while (right_bound->next_in_ael &&
           IsValidAelOrder(*right_bound->next_in_ael, *right_bound))
         {
@@ -1330,6 +1335,8 @@ namespace Clipper2Lib {
       {
         StartOpenPath(*left_bound, left_bound->bot);
       }
+      else if (split_open_ && IsOpen(*left_bound))
+        WithOutsideEdge(*left_bound, nullptr, [&] { StartOpenPath(*left_bound, left_bound->bot); });
 
       if (IsHorizontal(*left_bound))
         PushHorz(*left_bound);
@@ -1475,7 +1482,7 @@ namespace Clipper2Lib {
       e1.outrec->pts = p2_st;
       e1.outrec->front_edge = e2.outrec->front_edge;
       if (e1.outrec->front_edge)
-        e1.outrec->front_edge->outrec = e1.outrec;
+        (writing_outside_ ? e1.outrec->front_edge->outside_outrec : e1.outrec->front_edge->outrec) = e1.outrec;
     }
     else
     {
@@ -1485,7 +1492,7 @@ namespace Clipper2Lib {
       p2_end->prev = p1_st;
       e1.outrec->back_edge = e2.outrec->back_edge;
       if (e1.outrec->back_edge)
-        e1.outrec->back_edge->outrec = e1.outrec;
+        (writing_outside_ ? e1.outrec->back_edge->outside_outrec : e1.outrec->back_edge->outrec) = e1.outrec;
     }
 
     //after joining, the e2.OutRec must contains no vertices ...
@@ -1515,6 +1522,7 @@ namespace Clipper2Lib {
     result->owner = nullptr;
     result->polypath = nullptr;
     result->is_open = false;
+    result->outside_open_split = writing_outside_;
     result->splits = nullptr;
     return result;
   }
@@ -1806,6 +1814,65 @@ namespace Clipper2Lib {
   }
 
 
+  template<class Emit>
+  void ClipperBase::WithOutsideEdge(Active& first, Active* second, Emit emit)
+  {
+    // Reuse the native output routines while keeping the shared active edge
+    // and the other open output unchanged.
+    std::swap(first.outrec, first.outside_outrec);
+    if (second) std::swap(second->outrec, second->outside_outrec);
+    writing_outside_ = true;
+    emit();
+    writing_outside_ = false;
+    if (second) std::swap(second->outrec, second->outside_outrec);
+    std::swap(first.outrec, first.outside_outrec);
+  }
+
+  OutPt* ClipperBase::StopOpenPath(Active& e, const Point64& pt)
+  {
+    OutPt* point = AddOutPt(e, pt);
+    if (IsFront(e)) e.outrec->front_edge = nullptr;
+    else e.outrec->back_edge = nullptr;
+    e.outrec = nullptr;
+    return point;
+  }
+
+  OutPt* ClipperBase::ToggleOpenPath(Active& e, const Point64& pt)
+  {
+    if (IsHotEdge(e)) return StopOpenPath(e, pt);
+
+    // At a minimum a horizontal boundary may connect the other bound of
+    // the same input. Each output has its own connection state.
+    if (pt == e.local_min->vertex->pt && !IsOpenEnd(*e.local_min->vertex))
+      if (Active* other = FindEdgeWithMatchingLocMin(&e))
+        if (OutRec* rec = writing_outside_ ? other->outside_outrec : other->outrec)
+        {
+          e.outrec = rec;
+          if (e.wind_dx > 0) SetSides(*rec, e, *other);
+          else SetSides(*rec, *other, e);
+          return nullptr;
+        }
+    return StartOpenPath(e, pt);
+  }
+
+  void ClipperBase::CloseOutsidePair(Active& first, Active& second, const Point64& pt)
+  {
+    if (bool(first.outside_outrec) != bool(second.outside_outrec))
+      succeeded_ = false;
+    else if (first.outside_outrec)
+      WithOutsideEdge(first, &second, [&] { AddLocalMaxPoly(first, second, pt); });
+  }
+
+  void ClipperBase::AddOutsidePoint(Active& e, const Point64& pt)
+  {
+    WithOutsideEdge(e, nullptr, [&] { AddOutPt(e, pt); });
+  }
+
+  void ClipperBase::EndOutsidePath(Active& e, const Point64& pt)
+  {
+    WithOutsideEdge(e, nullptr, [&] { StopOpenPath(e, pt); });
+  }
+
   void ClipperBase::IntersectEdges(Active& e1, Active& e2, const Point64& pt)
   {
     //MANAGE OPEN PATH INTERSECTIONS SEPARATELY ...
@@ -1848,55 +1915,14 @@ namespace Clipper2Lib {
         if (std::abs(edge_c->wind_cnt) != 1) return; 
       }
 
+      OutPt* result = ToggleOpenPath(*edge_o, pt);
 #ifdef USINGZ
-      OutPt* resultOp;
-#endif
-      //toggle contribution ...
-      if (IsHotEdge(*edge_o))
-      {
-#ifdef USINGZ
-        resultOp = AddOutPt(*edge_o, pt);
+      if (result && zCallback_) SetZ(*edge_o, *edge_c, result->pt);
 #else
-        AddOutPt(*edge_o, pt);
+      (void)result;
 #endif
-        if (IsFront(*edge_o)) edge_o->outrec->front_edge = nullptr;
-        else edge_o->outrec->back_edge = nullptr;
-        edge_o->outrec = nullptr;
-      }
-
-      //horizontal edges can pass under open paths at a LocMins
-      else if (pt == edge_o->local_min->vertex->pt &&
-        !IsOpenEnd(*edge_o->local_min->vertex))
-      {
-        //find the other side of the LocMin and
-        //if it's 'hot' join up with it ...
-        Active* e3 = FindEdgeWithMatchingLocMin(edge_o);
-        if (e3 && IsHotEdge(*e3))
-        {
-          edge_o->outrec = e3->outrec;
-          if (edge_o->wind_dx > 0)
-            SetSides(*e3->outrec, *edge_o, *e3);
-          else
-            SetSides(*e3->outrec, *e3, *edge_o);
-          return;
-        }
-        else
-#ifdef USINGZ
-          resultOp = StartOpenPath(*edge_o, pt);
-#else
-          StartOpenPath(*edge_o, pt);
-#endif
-      }
-      else
-#ifdef USINGZ
-        resultOp = StartOpenPath(*edge_o, pt);
-#else
-        StartOpenPath(*edge_o, pt);
-#endif
-
-#ifdef USINGZ
-      if (zCallback_) SetZ(*edge_o, *edge_c, resultOp->pt);
-#endif
+      if (split_open_)
+        WithOutsideEdge(*edge_o, nullptr, [&] { ToggleOpenPath(*edge_o, pt); });
       return;
     } // end of an open path intersection
 
@@ -2165,7 +2191,8 @@ namespace Clipper2Lib {
     {
       InsertLocalMinimaIntoAEL(y);
       Active* e;
-      while (PopHorz(e)) DoHorizontal(*e);
+      while (succeeded_ && PopHorz(e)) DoHorizontal(*e);
+      if (!succeeded_) break;
       if (horz_seg_list_.size() > 0)
       {
         ConvertHorzSegsToJoins();
@@ -2175,7 +2202,7 @@ namespace Clipper2Lib {
       if (!PopScanline(y)) break;  // y new top of scanbeam
       DoIntersections(y);
       DoTopOfScanbeam(y);
-      while (PopHorz(e)) DoHorizontal(*e);
+      while (succeeded_ && PopHorz(e)) DoHorizontal(*e);
     }
     if (succeeded_) ProcessHorzJoins();
     return succeeded_;
@@ -2594,6 +2621,8 @@ namespace Clipper2Lib {
     bool is_left_to_right =
       ResetHorzDirection(horz, vertex_max, horz_left, horz_right);
 
+    if (horz.outside_outrec)
+      AddOutsidePoint(horz, Point64(horz.curr_x, y));
     if (IsHotEdge(horz))
     {
 #ifdef USINGZ
@@ -2620,18 +2649,25 @@ namespace Clipper2Lib {
           //if (IsHotEdge(horz) != IsHotEdge(*e))
           //    DoError(undefined_error_i);
 
-          if (IsHotEdge(horz))
+          if (IsHotEdge(horz) || horz.outside_outrec)
           {
             while (horz.vertex_top != vertex_max)
             {
-              AddOutPt(horz, horz.top);
+              if (IsHotEdge(horz)) AddOutPt(horz, horz.top);
+              if (horz.outside_outrec) AddOutsidePoint(horz, horz.top);
               UpdateEdgeIntoAEL(&horz);
             }
-            if (is_left_to_right)
-              AddLocalMaxPoly(horz, *e, horz.top);
-            else
-              AddLocalMaxPoly(*e, horz, horz.top);
+            Active& first = is_left_to_right ? horz : *e;
+            Active& last = is_left_to_right ? *e : horz;
+            if (split_open_ && IsHotEdge(first) != IsHotEdge(last))
+              succeeded_ = false;
+            else if (IsHotEdge(horz))
+              AddLocalMaxPoly(first, last, horz.top);
+            if (split_open_ && horzIsOpen)
+              CloseOutsidePair(first, last, horz.top);
           }
+          else if (split_open_ && horzIsOpen && (IsHotEdge(*e) || e->outside_outrec))
+            succeeded_ = false;
           DeleteFromAEL(*e);
           DeleteFromAEL(horz);
           return;
@@ -2648,6 +2684,14 @@ namespace Clipper2Lib {
           if (e->curr_x == horz.top.x && !IsHorizontal(*e))
           {
             pt = NextVertex(horz)->pt;
+            // A coincident open/closed slope can take a different horizontal
+            // tie break in the two operations. Only this case needs two sweeps.
+            if (split_open_ && IsOpen(*e) && !IsSamePolyType(*e, horz) &&
+              IsHotEdge(*e) != bool(e->outside_outrec) && TopX(*e, pt.y) == pt.x)
+            {
+              succeeded_ = false;
+              return;
+            }
             if (is_left_to_right)
             {
               //with open paths we'll only break once past horz's end
@@ -2698,15 +2742,8 @@ namespace Clipper2Lib {
       //check if we've finished with (consecutive) horizontals ...
       if (horzIsOpen && IsOpenEnd(horz)) // ie open at top
       {
-        if (IsHotEdge(horz))
-        {
-          AddOutPt(horz, horz.top);
-          if (IsFront(horz))
-            horz.outrec->front_edge = nullptr;
-          else
-            horz.outrec->back_edge = nullptr;
-          horz.outrec = nullptr;
-        }
+        if (IsHotEdge(horz)) StopOpenPath(horz, horz.top);
+        if (horz.outside_outrec) EndOutsidePath(horz, horz.top);
         DeleteFromAEL(horz);
         return;
       }
@@ -2714,8 +2751,8 @@ namespace Clipper2Lib {
         break;
 
       //still more horizontals in bound to process ...
-      if (IsHotEdge(horz))
-        AddOutPt(horz, horz.top);
+      if (IsHotEdge(horz)) AddOutPt(horz, horz.top);
+      if (horz.outside_outrec) AddOutsidePoint(horz, horz.top);
       UpdateEdgeIntoAEL(&horz);
 
       is_left_to_right =
@@ -2728,6 +2765,7 @@ namespace Clipper2Lib {
       AddTrialHorzJoin(op);
     }
 
+    if (horz.outside_outrec) AddOutsidePoint(horz, horz.top);
     UpdateEdgeIntoAEL(&horz); // end of an intermediate horiz.
   }
 
@@ -2750,6 +2788,7 @@ namespace Clipper2Lib {
         {
           //INTERMEDIATE VERTEX ...
           if (IsHotEdge(*e)) AddOutPt(*e, e->top);
+          if (e->outside_outrec) AddOutsidePoint(*e, e->top);
           UpdateEdgeIntoAEL(e);
           if (IsHorizontal(*e))
             PushHorz(*e);  // horizontals are processed later
@@ -2770,18 +2809,16 @@ namespace Clipper2Lib {
     next_e = e.next_in_ael;
     if (IsOpenEnd(e))
     {
-      if (IsHotEdge(e)) AddOutPt(e, e.top);
       if (!IsHorizontal(e))
       {
-        if (IsHotEdge(e))
-        {
-          if (IsFront(e))
-            e.outrec->front_edge = nullptr;
-          else
-            e.outrec->back_edge = nullptr;
-          e.outrec = nullptr;
-        }
+        if (IsHotEdge(e)) StopOpenPath(e, e.top);
+        if (e.outside_outrec) EndOutsidePath(e, e.top);
         DeleteFromAEL(e);
+      }
+      else
+      {
+        if (IsHotEdge(e)) AddOutPt(e, e.top);
+        if (e.outside_outrec) AddOutsidePoint(e, e.top);
       }
       return next_e;
     }
@@ -2803,8 +2840,11 @@ namespace Clipper2Lib {
 
     if (IsOpen(e))
     {
-      if (IsHotEdge(e))
+      if (split_open_ && IsHotEdge(e) != IsHotEdge(*max_pair))
+        succeeded_ = false;
+      else if (IsHotEdge(e))
         AddLocalMaxPoly(e, *max_pair, e.top);
+      if (split_open_) CloseOutsidePair(e, *max_pair, e.top);
       DeleteFromAEL(*max_pair);
       DeleteFromAEL(e);
       return (prev_e ? prev_e->next_in_ael : actives_);
@@ -3016,6 +3056,42 @@ namespace Clipper2Lib {
     else
       outrec->polypath = polypath->AddChild(outrec->path);
   }
+
+#ifndef USINGZ
+  bool ClipperBase::ExecuteOpenSplitInternal()
+  {
+    for (const auto& source : minima_list_)
+      if (source->is_open != (source->polytype == PathType::Subject))
+        return false;
+
+    // With open subjects only, closed clips have opposite winding zero.
+    // Both operations share their active edges and all their intersections.
+    struct ResetMode {
+      bool& value;
+      ~ResetMode() { value = false; }
+    } reset{split_open_};
+    split_open_ = true;
+    return ExecuteInternal(ClipType::Intersection, FillRule::NonZero, false);
+  }
+
+  bool Clipper64::ExecuteOpenSplit(Paths64& inside, Paths64& outside)
+  {
+    inside.clear();
+    outside.clear();
+    const bool complete = &inside != &outside && ExecuteOpenSplitInternal();
+    if (complete)
+      for (const OutRec* record : outrec_list_)
+      {
+        if (!record->pts) continue;
+        Path64 path;
+        if (BuildPath64(record->pts, reverse_solution_, true, path))
+          (record->outside_open_split ? outside : inside).emplace_back(std::move(path));
+      }
+    CleanUp();
+    return complete;
+  }
+#endif
+
 
   void Clipper64::BuildPaths64(Paths64& solutionClosed, Paths64* solutionOpen)
   {

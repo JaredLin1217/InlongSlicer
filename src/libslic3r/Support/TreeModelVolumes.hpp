@@ -111,6 +111,11 @@ public:
     // inheriting the collision cache's source-layer rounding of model Z gaps.
     const std::vector<Polygons>& support_blockers() const { return m_anti_overhang; }
 
+    // Install immutable printed-contact slabs before any native avoidance
+    // cache is queried. Contacts are branch obstacles, not model landings or
+    // user blockers; their physical layer mapping is supplied by the caller.
+    void set_branch_contact_exclusions(std::vector<Polygons> exclusions, coord_t resolution, coord_t carrier_radius = 0);
+
     // Collision volume for a contact footprint that is allowed to use the
     // configured Z gap without an additional XY clearance.  This is limited
     // to the current model outline and is intended for narrow sharp-tail
@@ -363,7 +368,9 @@ private:
      * \param keys RadiusLayerPairs of all requested areas. Every radius will be calculated up to the provided layer.
      */
     void calculateCollision(const std::vector<RadiusLayerPair> &keys, std::function<void()> throw_on_cancel);
-    void calculateCollision(const coord_t radius, const LayerIndex max_layer_idx, std::function<void()> throw_on_cancel);
+    using CollisionOutlines = std::vector<std::vector<ExPolygons>>;
+    void calculateCollision(const coord_t radius, const LayerIndex max_layer_idx, std::function<void()> throw_on_cancel,
+        const CollisionOutlines *prepared_outlines = nullptr, LayerIndex prepared_begin = 0);
     /*!
      * \brief Creates the areas that have to be avoided by the tree's branches to prevent collision with the model on this layer. Holes are removed.
      *
@@ -507,6 +514,8 @@ private:
      * \brief Storage for areas that should be avoided, like support blocker or previous generated trees.
      */
     std::vector<Polygons> m_anti_overhang;
+    std::vector<Polygons> m_branch_contact_exclusions;
+    coord_t m_branch_contact_resolution{coord_t(SCALED_EPSILON)};
     /*!
      * \brief Radii that can be ignored by ceilRadius as they will never be requested, sorted.
      */
@@ -516,6 +525,7 @@ private:
      * \brief Smallest radius a branch can have. This is the radius of a SupportElement with DTT=0.
      */
     coord_t m_radius_0;
+    coord_t m_physical_radius_0;
 
     // Z heights of the raft layers (additional layers below the object, last raft layer aligned with the bottom of the first object layer).
     std::vector<double>         m_raft_layers;

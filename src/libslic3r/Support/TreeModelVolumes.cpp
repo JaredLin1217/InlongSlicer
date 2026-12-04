@@ -40,6 +40,7 @@
 #include <vector>
 #include <unordered_map>
 #include <utility>
+#include <stdexcept>
 
 namespace Slic3r::TreeSupport3D
 {
@@ -91,6 +92,7 @@ TreeModelVolumes::TreeModelVolumes(
         assert(m_current_min_xy_dist_delta >= 0);
         m_increase_until_radius = config.increase_radius_until_radius;
         m_radius_0 = config.getRadius(0);
+        m_physical_radius_0 = m_radius_0;
         m_raft_layers = config.raft_layers;
         // Support blockers are consumed in the same index space as m_layer_outlines
         // (object layer i lives at index num_raft_layers + i), but
@@ -156,6 +158,15 @@ TreeModelVolumes::TreeModelVolumes(
 
 }
 
+void TreeModelVolumes::set_branch_contact_exclusions(std::vector<Polygons> exclusions, coord_t resolution, coord_t carrier_radius)
+{
+    if (m_precalculated || !m_branch_contact_exclusions.empty())
+        throw std::logic_error("Branch contact exclusions must precede native routing");
+    m_branch_contact_exclusions = std::move(exclusions);
+    m_branch_contact_resolution = resolution;
+    if (carrier_radius>0) m_radius_0=std::min(m_radius_0,carrier_radius);
+}
+
 void TreeModelVolumes::precalculate(const PrintObject& print_object, const coord_t max_layer, std::function<void()> throw_on_cancel)
 {
     auto t_start = std::chrono::high_resolution_clock::now();
@@ -189,6 +200,7 @@ void TreeModelVolumes::precalculate(const PrintObject& print_object, const coord
     // it may seem that the required avoidance can be of a smaller radius when going to model (no initial layer diameter for to model branches)
     // but as for every branch going towards the bp, the to model avoidance is required to check for possible merges with to model branches, this assumption is in-fact wrong.
     std::unordered_map<coord_t, LayerIndex> radius_until_layer;
+    if (m_radius_0<config.getRadius(0)) radius_until_layer[m_radius_0]=max_layer;
     // while it is possible to calculate, up to which layer the avoidance should be calculated, this simulation is easier to understand, and does not need to be adjusted if something of the radius calculation is changed.
     // Overhead with an assumed worst case of 6600 layers was about 2ms
     for (LayerIndex distance_to_top = 0; distance_to_top <= max_layer; ++ distance_to_top) {
@@ -327,6 +339,9 @@ Polygons TreeModelVolumes::getCollisionWithoutXY(const coord_t radius, LayerInde
 
     if (layer_idx >= 0 && layer_idx < LayerIndex(m_anti_overhang.size()))
         append(collisions, offset(union_ex(m_anti_overhang[layer_idx]), radius, jtMiter, 1.2));
+    if (layer_idx >= 0 && layer_idx < LayerIndex(m_branch_contact_exclusions.size()) && !m_branch_contact_exclusions[layer_idx].empty())
+        append(collisions, radius == 0 ? m_branch_contact_exclusions[layer_idx] :
+            offset(m_branch_contact_exclusions[layer_idx], radius, jtRound, m_branch_contact_resolution));
 
     return union_(collisions);
 }
@@ -377,6 +392,9 @@ Polygons TreeModelVolumes::getCollisionForContact(const coord_t radius, LayerInd
 
     if (layer_idx >= 0 && layer_idx < LayerIndex(m_anti_overhang.size()))
         append(collisions, offset(union_ex(m_anti_overhang[layer_idx]), radius, jtMiter, 1.2));
+    if (layer_idx >= 0 && layer_idx < LayerIndex(m_branch_contact_exclusions.size()) && !m_branch_contact_exclusions[layer_idx].empty())
+        append(collisions, radius == 0 ? m_branch_contact_exclusions[layer_idx] :
+            offset(m_branch_contact_exclusions[layer_idx], radius, jtRound, m_branch_contact_resolution));
 
     return union_(collisions);
 }
@@ -478,19 +496,51 @@ const Polygons& TreeModelVolumes::getWallRestriction(const coord_t orig_radius, 
 
 void TreeModelVolumes::calculateCollision(const std::vector<RadiusLayerPair> &keys, std::function<void()> throw_on_cancel)
 {
+    if (keys.empty()) return;
+    if (keys.size() == 1) {
+        calculateCollision(keys.front().first, keys.front().second, std::move(throw_on_cancel));
+        return;
+    }
+    constexpr LayerIndex gap = organic_tree_topology_gap_layers;
+    LayerIndex first = std::numeric_limits<LayerIndex>::max(), last = 0;
+    for (const auto &[radius, layer] : keys) {
+        const LayerIndex begin = m_collision_cache.getMaxCalculatedLayer(radius) + 1;
+        if (begin > layer) continue;
+        first = std::min(first, std::max<LayerIndex>(0, begin - gap));
+        last = std::max(last, layer + gap + 1);
+    }
+    if (first >= last) return;
+
+    // The winding union of the outline and machine border depends only on
+    // the mesh and layer. Both directions and all radius jobs read it.
+    CollisionOutlines prepared(m_layer_outlines.size());
+    for (size_t mesh = 0; mesh < prepared.size(); ++mesh) {
+        const auto &outlines = m_layer_outlines[mesh].second;
+        const LayerIndex end = std::min<LayerIndex>(last, LayerIndex(outlines.size()));
+        if (end <= first) continue;
+        prepared[mesh].resize(end - first);
+        tbb::parallel_for(tbb::blocked_range<LayerIndex>(first, end), [&](const auto &range) {
+            for (LayerIndex layer = range.begin(); layer < range.end(); ++layer) {
+                Polygons material = m_machine_border;
+                append(material, outlines[layer]);
+                prepared[mesh][layer - first] = union_ex(material);
+                if (throw_on_cancel) throw_on_cancel();
+            }
+        });
+    }
     tbb::parallel_for(tbb::blocked_range<size_t>(0, keys.size()),
         [&](const tbb::blocked_range<size_t> &range) {
         for (size_t ikey = range.begin(); ikey != range.end(); ++ ikey) {
-            const LayerIndex radius        = keys[ikey].first;
-            const size_t     max_layer_idx = keys[ikey].second;
+            const auto [radius, max_layer_idx] = keys[ikey];
             // recursive call to parallel_for.
-            calculateCollision(radius, max_layer_idx, throw_on_cancel);
+            calculateCollision(radius, max_layer_idx, throw_on_cancel, &prepared, first);
         }
     });
 }
 
 // Calculate collisions and placable areas for radius and for layer 0 to max_layer_idx inclusive.
-void TreeModelVolumes::calculateCollision(const coord_t radius, const LayerIndex max_layer_idx, std::function<void()> throw_on_cancel)
+void TreeModelVolumes::calculateCollision(const coord_t radius, const LayerIndex max_layer_idx, std::function<void()> throw_on_cancel,
+    const CollisionOutlines *prepared_outlines, LayerIndex prepared_begin)
 {
 //    assert(radius == this->ceilRadius(radius));
 
@@ -522,6 +572,13 @@ void TreeModelVolumes::calculateCollision(const coord_t radius, const LayerIndex
                 // so avoiding this inaccuracy seems infeasible as it would require 2x the avoidance calculations => 0.5x the performance.
                 //FIXME support_xy_distance is not corrected for "soluble" flag, see TreeSupportSettings constructor.
                 settings.support_xy_distance;
+            auto offset_collision_layer = [&](LayerIndex layer, coord_t delta, bool flat_zero) {
+                if (prepared_outlines && !(flat_zero && delta == 0))
+                    return offset((*prepared_outlines)[outline_idx][layer - prepared_begin], delta, jtMiter, 1.2);
+                Polygons material = m_machine_border;
+                append(material, outlines[layer]);
+                return flat_zero && delta == 0 ? union_(material) : offset(union_ex(material), delta, jtMiter, 1.2);
+            };
 
             // 1) Calculate offsets of collision areas in parallel.
             LayerPolygonCache collision_areas_offsetted;
@@ -529,16 +586,11 @@ void TreeModelVolumes::calculateCollision(const coord_t radius, const LayerIndex
                 std::max<LayerIndex>(0, data.begin() - z_distance_bottom_layers),
                 std::min<LayerIndex>(outlines.size(), data.end() + z_distance_top_layers));
             tbb::parallel_for(tbb::blocked_range<LayerIndex>(collision_areas_offsetted.begin(), collision_areas_offsetted.end()),
-                [&outlines, &machine_border = std::as_const(m_machine_border), offset_value = radius + xy_distance, &collision_areas_offsetted, &throw_on_cancel]
+                [&offset_collision_layer, offset_value = radius + xy_distance, &collision_areas_offsetted, &throw_on_cancel]
                 (const tbb::blocked_range<LayerIndex> &range) {
                 for (LayerIndex layer_idx = range.begin(); layer_idx != range.end(); ++ layer_idx) {
-                    Polygons collision_areas = machine_border;
-                    append(collision_areas, outlines[layer_idx]);
                     // jtRound is not needed here, as the overshoot can not cause errors in the algorithm, because no assumptions are made about the model.
-                    // if a key does not exist when it is accessed it is added!
-                    collision_areas_offsetted[layer_idx] = offset_value == 0 ?
-                            union_(collision_areas) :
-                            offset(union_ex(collision_areas), offset_value, jtMiter, 1.2);
+                    collision_areas_offsetted[layer_idx] = offset_collision_layer(layer_idx, offset_value, true);
                     if(throw_on_cancel)
                         throw_on_cancel();
                 }
@@ -547,7 +599,8 @@ void TreeModelVolumes::calculateCollision(const coord_t radius, const LayerIndex
             // 2) Sum over top / bottom ranges.
             const bool processing_last_mesh = outline_idx == layer_outline_indices.back();
             tbb::parallel_for(tbb::blocked_range<LayerIndex>(data.begin(), data.end()),
-                [&collision_areas_offsetted, &outlines, &machine_border = m_machine_border, &anti_overhang = m_anti_overhang, radius,
+                [&collision_areas_offsetted, &outlines, &offset_collision_layer, &anti_overhang = m_anti_overhang,
+                    &contact_exclusions = m_branch_contact_exclusions, contact_resolution = m_branch_contact_resolution, radius,
                     xy_distance, z_distance_bottom_layers, z_distance_top_layers, min_resolution = m_min_resolution, &data, processing_last_mesh, &throw_on_cancel]
                 (const tbb::blocked_range<LayerIndex>& range) {
                     for (LayerIndex layer_idx = range.begin(); layer_idx != range.end(); ++ layer_idx) {
@@ -557,9 +610,6 @@ void TreeModelVolumes::calculateCollision(const coord_t radius, const LayerIndex
                                 append(collisions, collision_areas_offsetted[j]);
                         for (int i = 1; i <= z_distance_top_layers; ++ i)
                             if (int j = layer_idx + i; j < int(outlines.size())) {
-                                Polygons collision_areas_original = machine_border;
-                                append(collision_areas_original, outlines[j]);
-
                                 // If just the collision (including the xy distance) of the layers above is accumulated, it leads to the
                                 // following issue:
                                 // Example: assuming the z distance is 2 layer
@@ -591,11 +641,14 @@ void TreeModelVolumes::calculateCollision(const coord_t radius, const LayerIndex
                                     // the conditional -0.5 ensures that plastic can never touch on the diagonal
                                     // downward when the z_distance_top_layers = 1. It is assumed to be better to
                                     // not support an overhang<90 degree than to risk fusing to it.
-                                append(collisions, offset(union_ex(collision_areas_original), radius + required_range_x, jtMiter, 1.2));
+                                append(collisions, offset_collision_layer(j, radius + required_range_x, false));
                             }
                         if (processing_last_mesh) {
                             if (layer_idx < int(anti_overhang.size()))
                                 append(collisions, offset(union_ex(anti_overhang[layer_idx]), radius, jtMiter, 1.2));
+                            if (layer_idx < int(contact_exclusions.size()) && !contact_exclusions[layer_idx].empty())
+                                append(collisions, radius == 0 ? contact_exclusions[layer_idx] :
+                                    offset(contact_exclusions[layer_idx], radius, jtRound, contact_resolution));
                             // NOTE: m_belt_floor is NOT added to collision here — branches
                             // should grow toward the belt and terminate at it, not avoid it.
                             // Belt floor clipping is done post-generation in organic_draw_branches().
@@ -618,6 +671,7 @@ void TreeModelVolumes::calculateCollision(const coord_t radius, const LayerIndex
                 // Now calculate the placable areas.
                 tbb::parallel_for(tbb::blocked_range<LayerIndex>(std::max(z_distance_bottom_layers + 1, data.begin()), data.end()),
                     [&collision_areas_offsetted, &outlines, &anti_overhang = m_anti_overhang, processing_last_mesh,
+                     &contact_exclusions = m_branch_contact_exclusions,
                      min_resolution = m_min_resolution, z_distance_bottom_layers, xy_distance, &data_placeable, &throw_on_cancel]
                 (const tbb::blocked_range<LayerIndex>& range) {
                     for (LayerIndex layer_idx = range.begin(); layer_idx != range.end(); ++ layer_idx) {
@@ -633,6 +687,8 @@ void TreeModelVolumes::calculateCollision(const coord_t radius, const LayerIndex
                         if (processing_last_mesh) {
                             if (! dst.empty())
                                 placable = union_(placable, dst);
+                            if (layer_idx < int(contact_exclusions.size()) && !contact_exclusions[layer_idx].empty())
+                                placable = diff(placable, contact_exclusions[layer_idx]);
                             dst = polygons_simplify(placable, min_resolution);
                         } else
                             append(dst, placable);
@@ -918,10 +974,14 @@ coord_t TreeModelVolumes::ceilRadius(const coord_t radius) const
     if (radius == 0)
         return 0;
 
-    coord_t out = m_radius_0;
-    if (radius > m_radius_0) {
+    // Additional clipped-profile keys must not shift the original full-radius
+    // buckets. Otherwise adding a narrow carrier can inflate a 1 mm physical
+    // query to 1.5 mm and erase a previously legal tip before routing starts.
+    const coord_t base_radius=radius>=m_physical_radius_0?m_physical_radius_0:m_radius_0;
+    coord_t out = base_radius;
+    if (radius > base_radius) {
         // generate SUPPORT_TREE_PRE_EXPONENTIAL_STEPS of radiis before starting to exponentially increase them.
-        coord_t initial_radius_delta = SUPPORT_TREE_EXPONENTIAL_THRESHOLD - m_radius_0;
+        coord_t initial_radius_delta = SUPPORT_TREE_EXPONENTIAL_THRESHOLD - base_radius;
         auto ignore = [this](coord_t r) { return std::binary_search(m_ignorable_radii.begin(), m_ignorable_radii.end(), r); };
         if (initial_radius_delta > SUPPORT_TREE_COLLISION_RESOLUTION) {
             const int num_steps = round_up_divide(initial_radius_delta, SUPPORT_TREE_EXPONENTIAL_THRESHOLD);

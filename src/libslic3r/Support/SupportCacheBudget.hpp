@@ -22,6 +22,7 @@ SupportMemorySnapshot support_memory_snapshot();
 class SupportBatchBudget {
 public:
     SupportBatchBudget(size_t requested, SupportMemorySnapshot memory);
+    SupportBatchBudget(size_t requested, SupportMemorySnapshot memory, size_t working_set);
     ~SupportBatchBudget();
     SupportBatchBudget(const SupportBatchBudget &) = delete;
     SupportBatchBudget &operator=(const SupportBatchBudget &) = delete;

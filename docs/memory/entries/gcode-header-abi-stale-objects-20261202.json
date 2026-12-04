@@ -1,0 +1,56 @@
+{
+  "schema_version": "agents-knowledge/v5",
+  "id": "gcode-header-abi-stale-objects-20261202",
+  "key": "gcode-header-abi-stale-objects",
+  "type": "lesson",
+  "conclusion": "A Windows Ninja build must recompile every affected translation unit after a GCode class layout change. Print::export_gcode allocates GCode and BeltGCode, so an older exporter object can use the wrong allocation size. Verify the affected object dependencies and the rebuilt Release library before attributing a crash during export to support generation. The historical incident and its diagnosis are preserved in the preceding record.",
+  "scope": "windows-ninja-gcode-incremental-build",
+  "modules": [
+    "GCode",
+    "Print"
+  ],
+  "tags": [
+    "build",
+    "abi",
+    "ninja",
+    "incremental-build",
+    "crash-diagnosis"
+  ],
+  "files": [
+    "src/libslic3r/GCode.hpp",
+    "src/libslic3r/Print.cpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Print.cpp",
+      "sha256": "7c6da241ae17085c03d51dc9f4cd38583ebb679b19c4b05e2dc36cf480ded3fc",
+      "commit": "a51255a194f9058861e2f3f3c17a7f09add4f395",
+      "locator": "Print::export_gcode allocates BeltGCode or GCode with std::make_unique at lines 3874 through 3876"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "docs/memory/entries/gcode-header-abi-stale-objects-20261112.json",
+      "sha256": "12294e97ce4a028f7310d3f9bc3e1193e607cf48ad72c7eadb9728804e3dd726",
+      "commit": "054efb5d17cf8b469bd9cd3147a7d4ed0c093168",
+      "locator": "Reviewed historical dependency and allocation failure diagnosis"
+    }
+  ],
+  "verified_utc": "2026-12-02T06:46:15.8138970+00:00",
+  "verification": {
+    "method": "Reviewed the current exporter allocation sites and inspected the Ninja Release dependency database for GCode.cpp, Print.cpp, calib.cpp and BeltGCode.cpp.",
+    "summary": "All four valid object records contain GCode.hpp. The replacement binds the durable lesson to the allocator and the preserved incident lineage. Header layout and dependency details were checked in the working tree and recorded with the current verification. This is a source and build dependency review.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": null
+  },
+  "status": "active",
+  "supersedes": [
+    "gcode-header-abi-stale-objects-20261112"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

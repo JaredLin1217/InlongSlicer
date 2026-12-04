@@ -18,6 +18,7 @@
 #include "Plater.hpp"
 #include "Camera.hpp"
 #include "I18N.hpp"
+#include "NotificationManager.hpp"
 #include "format.hpp"
 #include "GUI.hpp"
 #include "GLCanvas3D.hpp"
@@ -1413,7 +1414,7 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
     // designed/raw view state (the back-transform is applied in convert), so the
     // same result is converted again only when that view has been toggled.
     const bool same_belt_view = !m_belt_view_enabled || m_last_belt_show_designed == m_belt_show_designed;
-    if (m_last_result_id == gcode_result.id && wxGetApp().is_editor() && same_belt_view) {
+    if (m_last_result_id == gcode_result.id && m_viewer.get_vertices_count() != 0 && wxGetApp().is_editor() && same_belt_view) {
         //BBS: add logs
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": the same id %1%, return directly, result %2% ") % m_last_result_id % (&gcode_result);
 
@@ -1437,7 +1438,7 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
     }
 
     //BBS: add logs
-    BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": gcode result %1%, new id %2%, gcode file %3% ") % (&gcode_result) % m_last_result_id % gcode_result.filename;
+    BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": gcode result %1%, new id %2%, gcode file %3% ") % (&gcode_result) % gcode_result.id % gcode_result.filename;
 
     // release gpu memory, if used
     reset();
@@ -1562,38 +1563,34 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
             belt_inv = Transform3d(Eigen::Translation3d(d)) * belt_inv;
         }
     }
-    // Preview conversion temporarily holds the parsed moves and a second
-    // vertex representation. On a large organic-support job that transient
-    // allocation can exceed the remaining physical memory even though the
-    // G-code file was exported successfully. Use the live memory budget to
-    // skip only the optional preview conversion, then release the parsed moves
-    // and leave the exported file available for the user.
-    const SupportMemorySnapshot preview_memory = support_memory_snapshot();
-    const size_t estimated_preview_bytes = gcode_result.moves.size() >
-        std::numeric_limits<size_t>::max() / (sizeof(libvgcode::PathVertex) * 2) ?
-        std::numeric_limits<size_t>::max() :
-        gcode_result.moves.size() * sizeof(libvgcode::PathVertex) * 2;
-    const bool preview_memory_pressure = preview_memory.available != 0 &&
-        estimated_preview_bytes > preview_memory.available / 2;
-    if (preview_memory_pressure && !print.is_BBL_printer()) {
-        BOOST_LOG_TRIVIAL(warning) << __FUNCTION__ << ": skipped preview conversion under memory pressure; moves="
-            << gcode_result.moves.size() << ", estimated_preview_bytes=" << estimated_preview_bytes
-            << ", available=" << preview_memory.available;
-        std::vector<GCodeProcessorResult::MoveVertex>().swap(gcode_result.moves);
+    // Leave room for the viewer's upload buffers while the source moves are
+    // still available for the compact retry.
+    const bool release_source_moves = !print.is_BBL_printer();
+    const size_t available_memory = release_source_moves ? support_memory_snapshot().available : 0;
+    const size_t max_vertices = available_memory != 0 ?
+        available_memory / 2 / sizeof(libvgcode::PathVertex) : std::numeric_limits<size_t>::max();
+    m_viewer.reset_default_extrusion_roles_colors();
+    const auto load_preview = [&](bool include_speed_samples) {
+        try {
+            auto data = libvgcode::convert(gcode_result, str_tool_colors, str_color_print_colors, max_vertices,
+                include_speed_samples, apply_belt ? &belt_inv : nullptr);
+            if (!data || data->vertices.empty())
+                return false;
+            m_viewer.load(std::move(*data));
+            return m_viewer.get_vertices_count() != 0;
+        } catch (const std::bad_alloc&) {
+            m_viewer.reset();
+            return false;
+        }
+    };
+    const bool preview_with_speed_samples = load_preview(true);
+    if (!preview_with_speed_samples && !load_preview(false)) {
+        BOOST_LOG_TRIVIAL(warning) << __FUNCTION__ << ": G-code preview could not be loaded; moves="
+            << gcode_result.moves.size() << ", vertex_limit=" << max_vertices;
         gcode_result.unlock();
-        wxGetApp().plater()->schedule_background_process();
-        return;
-    }
-
-    std::unique_ptr<libvgcode::GCodeInputData> data;
-    try {
-        data = std::make_unique<libvgcode::GCodeInputData>(libvgcode::convert(gcode_result, str_tool_colors, str_color_print_colors, m_viewer,
-            apply_belt ? &belt_inv : nullptr));
-    } catch (const std::bad_alloc &) {
-        BOOST_LOG_TRIVIAL(warning) << __FUNCTION__ << ": preview conversion allocation failed; keeping exported G-code usable";
-        if (!print.is_BBL_printer())
-            std::vector<GCodeProcessorResult::MoveVertex>().swap(gcode_result.moves);
-        gcode_result.unlock();
+        wxGetApp().plater()->get_notification_manager()->push_notification(NotificationType::CustomNotification,
+            NotificationManager::NotificationLevel::WarningNotificationLevel,
+            _u8L("Unable to load the G-code preview. The sliced G-code is still available."));
         wxGetApp().plater()->schedule_background_process();
         return;
     }
@@ -1690,13 +1687,8 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
 //    }
 //#endif // ENABLE_DATA_EXPORT
 
-    // The slicer result still owns every parsed move while libvgcode builds
-    // its preview vertices.  Keeping both copies resident is the second
-    // bad-allocation peak on large exports: export already succeeded, then
-    // the GUI allocates another several hundred MB for the viewer.  Compute
-    // the small pieces of move metadata used below, then release the source
-    // move vector before handing the preview data to libvgcode.  BBL printers
-    // retain the source because their post-processing path may reload moves.
+    // The viewer owns the preview now. Collect the move statistics before
+    // releasing the source moves. BBL post-processing may still reload them.
     std::vector<double> belt_layer_zs_from_moves;
     if (is_belt) {
         unsigned int src_layer_id = std::numeric_limits<unsigned int>::max();
@@ -1726,14 +1718,10 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
                 m_move_type_distances[move_type] += move.travel_dist;
         }
     }
-    if (!print.is_BBL_printer()) {
+    if (release_source_moves)
         std::vector<GCodeProcessorResult::MoveVertex>().swap(gcode_result.moves);
-        BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": released source G-code moves before viewer load";
-    }
-
-    // send data to the viewer
-    m_viewer.reset_default_extrusion_roles_colors();
-    m_viewer.load(std::move(*data));
+    BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": loaded G-code preview; layers=" << m_viewer.get_layers_count()
+        << ", vertices=" << m_viewer.get_vertices_count() << ", speed_samples=" << preview_with_speed_samples;
 
     // Belt printers: libvgcode labels a layer with the height of its toolpaths, which
     // on a tilted layer is wherever its last extrusion happened to end, and the layer
