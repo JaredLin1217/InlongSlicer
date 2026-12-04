@@ -42,7 +42,7 @@ public:
     std::vector<LandingMaterial> landing_materials(double body_cap, double minimum_height,
         double maximum_height, const BoundingBox &window) const
     {
-        const double quantum = GCodeFormatter::pow_10_inv[GCodeFormatter::XYZF_EXPORT_DIGITS];
+        const double quantum = GCodeFormatter::pow_10_inv[GCodeFormatter::xyz_digits(false)];
         std::map<double, Polygons> grouped;
         auto first = std::lower_bound(m_slabs.begin(), m_slabs.end(), body_cap - maximum_height - quantum,
             [](const Slab &slab, double z) { return slab.top < z; });
@@ -59,7 +59,7 @@ public:
 
     Polygons bearing_material(double bottom, double top, float flow_height, const BoundingBox &window) const
     {
-        const double quantum = GCodeFormatter::pow_10_inv[GCodeFormatter::XYZF_EXPORT_DIGITS];
+        const double quantum = GCodeFormatter::pow_10_inv[GCodeFormatter::xyz_digits(false)];
         Polygons material;
         auto first = std::lower_bound(m_slabs.begin(), m_slabs.end(), bottom - 2. * quantum,
             [](const Slab &slab, double z) { return slab.top < z; });
@@ -103,7 +103,7 @@ public:
     Polygons slab_material(double bottom, double top, bool emitted = false) const
     {
         Polygons material;
-        const double halo = emitted ? GCodeFormatter::pow_10_inv[GCodeFormatter::XYZF_EXPORT_DIGITS] : 0.;
+        const double halo = emitted ? GCodeFormatter::pow_10_inv[GCodeFormatter::xyz_digits(false)] : 0.;
         const auto first = std::lower_bound(m_slabs.begin(), m_slabs.end(), bottom - halo + EPSILON,
             [](const Slab &slab, double z) { return slab.top < z; });
         for (auto it = first; it != m_slabs.end() && it->top < top + m_maximum_height + halo + EPSILON; ++it) {
@@ -268,7 +268,7 @@ private:
     template<class Consume>
     void for_each_keepout_slab(double bottom, double top, bool emitted, Consume &&consume) const
     {
-        const double quantum = emitted ? GCodeFormatter::pow_10_inv[GCodeFormatter::XYZF_EXPORT_DIGITS] : 0.;
+        const double quantum = emitted ? GCodeFormatter::pow_10_inv[GCodeFormatter::xyz_digits(false)] : 0.;
         const auto first = std::lower_bound(m_slabs.begin(), m_slabs.end(), bottom - quantum + EPSILON,
             [](const Slab &slab, double z) { return slab.top < z; });
         for (auto it = first; it != m_slabs.end() && it->top < top + m_maximum_height + quantum + EPSILON; ++it) {

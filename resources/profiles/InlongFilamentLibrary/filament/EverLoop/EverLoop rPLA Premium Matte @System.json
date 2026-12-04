@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "EverLoop rPLA Premium Matte @System",
+	"inherits": "EverLoop rPLA Premium Matte @base",
+	"from": "system",
+	"setting_id": "3nlBceK9o3O0mLxU",
+	"instantiation": "true",
+	"compatible_printers": []
+}

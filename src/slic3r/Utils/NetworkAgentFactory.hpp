@@ -19,6 +19,9 @@ namespace Slic3r {
 static constexpr char INLONG_PRINTER_AGENT_ID[] = "inlong";
 static constexpr char BBL_PRINTER_AGENT_ID[] = "bbl";
 static constexpr char MOONRAKER_PRINTER_AGENT_ID[] = "moonraker";
+static constexpr char QIDI_PRINTER_AGENT_ID[] = "qidi";
+static constexpr char SNAPMAKER_PRINTER_AGENT_ID[] = "snapmaker";
+static constexpr char CREALITYPRINT_PRINTER_AGENT_ID[] = "crealityprint";
 
 inline std::string canonical_printer_agent_id(const std::string& id)
 {

@@ -784,6 +784,14 @@
    "filament_type": "PLA",
    "filament_vendor": "FilAr"
   },
+  "OF61FBgV": {
+   "filaments": [
+    "InlongFilamentLibrary/3D-Fuel Tough Pro Refuel"
+   ],
+   "name": "3D-Fuel Tough Pro Refuel",
+   "filament_type": "PLA",
+   "filament_vendor": "3D-Fuel"
+  },
   "OF65InrS": {
    "filaments": [
     "Snapmaker/Snapmaker TPU"
@@ -1223,6 +1231,14 @@
    "filament_type": "PLA",
    "filament_vendor": "Afinia"
   },
+  "OF9HxD9O": {
+   "filaments": [
+    "InlongFilamentLibrary/EverLoop rPLA Premium"
+   ],
+   "name": "EverLoop rPLA Premium",
+   "filament_type": "PLA",
+   "filament_vendor": "EverLoop"
+  },
   "OF9OlTWH": {
    "filaments": [
     "BBL/Bambu PLA Marble",
@@ -1311,6 +1327,14 @@
    "name": "Creality Hyper PLA",
    "filament_type": "PLA",
    "filament_vendor": "Creality"
+  },
+  "OFAKSEVd": {
+   "filaments": [
+    "InlongFilamentLibrary/3D-Fuel Pro PCTG-CF"
+   ],
+   "name": "3D-Fuel Pro PCTG-CF",
+   "filament_type": "PCTG-CF",
+   "filament_vendor": "3D-Fuel"
   },
   "OFANFm4x": {
    "filaments": [
@@ -1567,6 +1591,14 @@
    "filament_type": "PLA",
    "filament_vendor": "Polymaker"
   },
+  "OFChno4b": {
+   "filaments": [
+    "InlongFilamentLibrary/School House Spools TPU 95A"
+   ],
+   "name": "School House Spools TPU 95A",
+   "filament_type": "TPU",
+   "filament_vendor": "School House Spools"
+  },
   "OFCidU7j": {
    "filaments": [
     "InlongFilamentLibrary/DREMC ABS-GF"
@@ -1767,6 +1799,14 @@
    "filament_type": "PETG",
    "filament_vendor": "FlyingBear"
   },
+  "OFDo5MOs": {
+   "filaments": [
+    "InlongFilamentLibrary/3D-Fuel Standard PLA"
+   ],
+   "name": "3D-Fuel Standard PLA",
+   "filament_type": "PLA",
+   "filament_vendor": "3D-Fuel"
+  },
   "OFDpW3J8": {
    "filaments": [
     "InlongFilamentLibrary/FILL3D PLA Basic"
@@ -1871,6 +1911,14 @@
    "name": "Snapmaker PLA Lite",
    "filament_type": "PLA",
    "filament_vendor": "Snapmaker"
+  },
+  "OFEU6OJY": {
+   "filaments": [
+    "InlongFilamentLibrary/School House Spools Marble PLA"
+   ],
+   "name": "School House Spools Marble PLA",
+   "filament_type": "PLA",
+   "filament_vendor": "School House Spools"
   },
   "OFEUX7D3": {
    "filaments": [
@@ -2075,6 +2123,14 @@
    "name": "Creality Hyper ABS",
    "filament_type": "ABS",
    "filament_vendor": "Creality"
+  },
+  "OFFUPLH1": {
+   "filaments": [
+    "InlongFilamentLibrary/School House Spools Silk PLA"
+   ],
+   "name": "School House Spools Silk PLA",
+   "filament_type": "PLA",
+   "filament_vendor": "School House Spools"
   },
   "OFFX1DRD": {
    "filaments": [
@@ -2364,6 +2420,14 @@
    "filament_type": "PLA",
    "filament_vendor": "SUNLU"
   },
+  "OFHsCbUe": {
+   "filaments": [
+    "InlongFilamentLibrary/3D-Fuel Standard PLA Refuel"
+   ],
+   "name": "3D-Fuel Standard PLA Refuel",
+   "filament_type": "PLA",
+   "filament_vendor": "3D-Fuel"
+  },
   "OFHzwmT9": {
    "filaments": [
     "InlongFilamentLibrary/School House Spools PLA"
@@ -2523,6 +2587,14 @@
    "filament_type": "PLA",
    "filament_vendor": "Flashforge"
   },
+  "OFJBZl1d": {
+   "filaments": [
+    "InlongFilamentLibrary/3D-Fuel Pro PCTG Matte"
+   ],
+   "name": "3D-Fuel Pro PCTG Matte",
+   "filament_type": "PCTG",
+   "filament_vendor": "3D-Fuel"
+  },
   "OFJDz9xO": {
    "filaments": [
     "FELIX Printers/Food Very Thin Stainless Steel  Syringe "
@@ -2598,6 +2670,14 @@
    "name": "Meltingplot PET-CF15",
    "filament_type": "PET-CF",
    "filament_vendor": "Meltingplot"
+  },
+  "OFJe1Nqi": {
+   "filaments": [
+    "InlongFilamentLibrary/School House Spools Matte PLA"
+   ],
+   "name": "School House Spools Matte PLA",
+   "filament_type": "PLA",
+   "filament_vendor": "School House Spools"
   },
   "OFJgijky": {
    "filaments": [
@@ -2812,6 +2892,14 @@
    "name": "Flashforge PPA-CF",
    "filament_type": "PPA-CF",
    "filament_vendor": "Flashforge"
+  },
+  "OFLDtYZA": {
+   "filaments": [
+    "InlongFilamentLibrary/PrintaLot PLA"
+   ],
+   "name": "PrintaLot PLA",
+   "filament_type": "PLA",
+   "filament_vendor": "PrintaLot"
   },
   "OFLJ8S6I": {
    "filaments": [
@@ -3378,6 +3466,14 @@
    "filament_type": "ASA",
    "filament_vendor": "Creality"
   },
+  "OFPUx4CF": {
+   "filaments": [
+    "InlongFilamentLibrary/3D-Fuel Pro PCTG ESD"
+   ],
+   "name": "3D-Fuel Pro PCTG ESD",
+   "filament_type": "PCTG",
+   "filament_vendor": "3D-Fuel"
+  },
   "OFPWPlSC": {
    "filaments": [
     "InlongFilamentLibrary/FILL3D PP"
@@ -3600,6 +3696,14 @@
    "name": "Anycubic PA6-CF",
    "filament_type": "PA6-CF",
    "filament_vendor": "Anycubic"
+  },
+  "OFQkDZWR": {
+   "filaments": [
+    "InlongFilamentLibrary/3D-Fuel Pro PETG"
+   ],
+   "name": "3D-Fuel Pro PETG",
+   "filament_type": "PETG",
+   "filament_vendor": "3D-Fuel"
   },
   "OFQo5ZHk": {
    "filaments": [
@@ -4002,6 +4106,14 @@
    "filament_type": "TPU",
    "filament_vendor": "Volumic"
   },
+  "OFUI88ok": {
+   "filaments": [
+    "InlongFilamentLibrary/Recycling Fabrik rPLA"
+   ],
+   "name": "Recycling Fabrik rPLA",
+   "filament_type": "PLA",
+   "filament_vendor": "Recycling Fabrik"
+  },
   "OFUIfGoh": {
    "filaments": [
     "Snapmaker/Snapmaker Dual PET"
@@ -4153,6 +4265,14 @@
    "filament_type": "TPU",
    "filament_vendor": "COEX 3D"
   },
+  "OFVt3PHa": {
+   "filaments": [
+    "InlongFilamentLibrary/School House Spools Transparent PETG"
+   ],
+   "name": "School House Spools Transparent PETG",
+   "filament_type": "PETG",
+   "filament_vendor": "School House Spools"
+  },
   "OFVtIasg": {
    "filaments": [
     "Eryone/Eryone ASA"
@@ -4203,6 +4323,14 @@
    "name": "QIDI UltraPA",
    "filament_type": "UltraPA",
    "filament_vendor": "QIDI"
+  },
+  "OFWHhQGy": {
+   "filaments": [
+    "InlongFilamentLibrary/3D-Fuel Pro PCTG-GF"
+   ],
+   "name": "3D-Fuel Pro PCTG-GF",
+   "filament_type": "PCTG-GF",
+   "filament_vendor": "3D-Fuel"
   },
   "OFWRHucq": {
    "filaments": [
@@ -4675,6 +4803,14 @@
    "filament_type": "TPU",
    "filament_vendor": "Blocks"
   },
+  "OFYrEVZ4": {
+   "filaments": [
+    "InlongFilamentLibrary/Recycling Fabrik rPETG"
+   ],
+   "name": "Recycling Fabrik rPETG",
+   "filament_type": "PETG",
+   "filament_vendor": "Recycling Fabrik"
+  },
   "OFYuowge": {
    "filaments": [
     "FlyingBear/Other ABS",
@@ -4715,6 +4851,14 @@
    "name": "FilAr PLA Rosa Flamenco",
    "filament_type": "PLA",
    "filament_vendor": "FilAr"
+  },
+  "OFZJj2Jc": {
+   "filaments": [
+    "InlongFilamentLibrary/3D-Fuel Tough Pro PLA"
+   ],
+   "name": "3D-Fuel Tough Pro PLA",
+   "filament_type": "PLA",
+   "filament_vendor": "3D-Fuel"
   },
   "OFZLtWYs": {
    "filaments": [
@@ -4772,6 +4916,14 @@
    "name": "Anycubic PC",
    "filament_type": "PC",
    "filament_vendor": "Anycubic"
+  },
+  "OFa5NdPR": {
+   "filaments": [
+    "InlongFilamentLibrary/EverLoop rPLA Premium Matte"
+   ],
+   "name": "EverLoop rPLA Premium Matte",
+   "filament_type": "PLA",
+   "filament_vendor": "EverLoop"
   },
   "OFaDOaNt": {
    "filaments": [
@@ -5146,6 +5298,14 @@
    "filament_type": "PLA",
    "filament_vendor": "Snapmaker"
   },
+  "OFdndO9v": {
+   "filaments": [
+    "InlongFilamentLibrary/PrintaLot PETG"
+   ],
+   "name": "PrintaLot PETG",
+   "filament_type": "PETG",
+   "filament_vendor": "PrintaLot"
+  },
   "OFdqkWtz": {
    "filaments": [
     "Flashforge/Flashforge PLA Luminous"
@@ -5318,6 +5478,7 @@
   "OFesA6rF": {
    "filaments": [
     "Anker/Generic PLA Silk",
+    "Anycubic/Generic PLA Silk",
     "BBL/Generic PLA Silk",
     "Creality/Generic PLA Silk",
     "FLSun/Generic PLA Silk",
@@ -5415,6 +5576,14 @@
    "name": "FDplast PETG",
    "filament_type": "PETG",
    "filament_vendor": "FDplast"
+  },
+  "OFfL0ZzL": {
+   "filaments": [
+    "InlongFilamentLibrary/EverLoop rPETG Premium"
+   ],
+   "name": "EverLoop rPETG Premium",
+   "filament_type": "PETG",
+   "filament_vendor": "EverLoop"
   },
   "OFfSqS4R": {
    "filaments": [
@@ -5672,6 +5841,14 @@
    "name": "CR-PLA Fluo",
    "filament_type": "PLA",
    "filament_vendor": "Creality"
+  },
+  "OFgpXeqm": {
+   "filaments": [
+    "InlongFilamentLibrary/3D-Fuel Pro PCTG"
+   ],
+   "name": "3D-Fuel Pro PCTG",
+   "filament_type": "PCTG",
+   "filament_vendor": "3D-Fuel"
   },
   "OFguQdOr": {
    "filaments": [
@@ -6009,6 +6186,14 @@
    "filament_type": "PETG-ESD",
    "filament_vendor": "Volumic"
   },
+  "OFiwOjce": {
+   "filaments": [
+    "InlongFilamentLibrary/School House Spools Matte PETG"
+   ],
+   "name": "School House Spools Matte PETG",
+   "filament_type": "PETG",
+   "filament_vendor": "School House Spools"
+  },
   "OFj3bTjw": {
    "filaments": [
     "InlongFilamentLibrary/FilAr PLA-mate Amarillo"
@@ -6139,6 +6324,14 @@
    "name": "FDplast ABS",
    "filament_type": "ABS",
    "filament_vendor": "FDplast"
+  },
+  "OFjqOQYr": {
+   "filaments": [
+    "InlongFilamentLibrary/Recycling Fabrik rABS"
+   ],
+   "name": "Recycling Fabrik rABS",
+   "filament_type": "ABS",
+   "filament_vendor": "Recycling Fabrik"
   },
   "OFjt8dDO": {
    "filaments": [
@@ -6430,6 +6623,14 @@
    "name": "Polymaker HT-PLA-GF",
    "filament_type": "PLA",
    "filament_vendor": "Polymaker"
+  },
+  "OFlxoq9c": {
+   "filaments": [
+    "InlongFilamentLibrary/3D-Fuel Pro PETG Refuel"
+   ],
+   "name": "3D-Fuel Pro PETG Refuel",
+   "filament_type": "PETG",
+   "filament_vendor": "3D-Fuel"
   },
   "OFm06H6V": {
    "filaments": [
@@ -7133,6 +7334,14 @@
    "filament_type": "PLA",
    "filament_vendor": "Bambu Lab"
   },
+  "OFrLWTfQ": {
+   "filaments": [
+    "InlongFilamentLibrary/3D-Fuel PET CF"
+   ],
+   "name": "3D-Fuel PET CF",
+   "filament_type": "PET-CF",
+   "filament_vendor": "3D-Fuel"
+  },
   "OFrLiqiM": {
    "filaments": [
     "InfiMech/InfiMech PETG"
@@ -7158,6 +7367,14 @@
    "name": "Panchroma PLA Matte",
    "filament_type": "PLA",
    "filament_vendor": "Polymaker"
+  },
+  "OFrThUsN": {
+   "filaments": [
+    "InlongFilamentLibrary/3D-Fuel Pro PCTG Refuel"
+   ],
+   "name": "3D-Fuel Pro PCTG Refuel",
+   "filament_type": "PCTG",
+   "filament_vendor": "3D-Fuel"
   },
   "OFrZDhVt": {
    "filaments": [
@@ -8200,6 +8417,22 @@
    ],
    "name": "Qidi TPU 95A-HF",
    "filament_type": "TPU",
+   "filament_vendor": "QIDI"
+  },
+  "OFzFJPri": {
+   "filaments": [
+    "InlongFilamentLibrary/PrintaLot ABS"
+   ],
+   "name": "PrintaLot ABS",
+   "filament_type": "ABS",
+   "filament_vendor": "PrintaLot"
+  },
+  "OFzLyxxh": {
+   "filaments": [
+    "Qidi/QIDI ASA-CF20 Core"
+   ],
+   "name": "QIDI ASA-CF20 Core",
+   "filament_type": "ASA-CF",
    "filament_vendor": "QIDI"
   },
   "OFzRtFM9": {

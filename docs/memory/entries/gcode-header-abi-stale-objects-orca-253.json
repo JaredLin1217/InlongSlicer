@@ -1,0 +1,49 @@
+{
+  "schema_version": "agents-knowledge/v5",
+  "id": "gcode-header-abi-stale-objects-orca-253",
+  "key": "gcode-header-abi-stale-objects",
+  "type": "lesson",
+  "conclusion": "A Windows Ninja build must recompile every affected translation unit after a GCode class layout change. Print::export_gcode allocates GCode and BeltGCode, so an older exporter object can use the wrong allocation size. Verify the affected object dependencies and the rebuilt Release library before attributing a crash during export to support generation. The historical incident and its diagnosis are preserved in the preceding record.",
+  "scope": "windows-ninja-gcode-incremental-build",
+  "modules": [
+    "GCode",
+    "Print"
+  ],
+  "tags": [
+    "build",
+    "abi",
+    "ninja",
+    "incremental-build",
+    "crash-diagnosis"
+  ],
+  "files": [
+    "src/libslic3r/GCode.hpp",
+    "src/libslic3r/Print.cpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "sha256": "8ac93fd8b79d8c2bdcc03842486392eccd9bc0fb3a39ed3ab6f18688128b322e",
+      "locator": "Print::export_gcode allocates BeltGCode and GCode at lines 4086 and 4088.",
+      "commit": "Staged merge tree 6618015685efc44f23c9eebeae19b602987d7e89",
+      "path": "src/libslic3r/Print.cpp"
+    }
+  ],
+  "verified_utc": "2026-12-04T08:49:39.9246676+00:00",
+  "verification": {
+    "method": "Reviewed the two exporter allocation sites and queried the Windows Ninja Release dependency record for Print.cpp.obj.",
+    "summary": "Both allocation sites remain. The valid Ninja record lists GCode.hpp and BeltGCode.hpp as dependencies of Print.cpp.obj.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": null
+  },
+  "status": "active",
+  "supersedes": [
+    "gcode-header-abi-stale-objects-20261202"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

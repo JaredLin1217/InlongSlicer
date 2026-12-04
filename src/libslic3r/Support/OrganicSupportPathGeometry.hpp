@@ -17,7 +17,7 @@ inline constexpr double organic_support_template_marker = -999.;
 // nominal touching pair can otherwise overlap by one export quantum.
 inline double organic_support_emitted_z(double z)
 {
-    return GCodeFormatter::quantize_xyzf(z);
+    return GCodeFormatter::quantize_xyz(z, false);
 }
 
 // Query immutable source records in the same coordinate frame as their
@@ -89,7 +89,7 @@ inline double organic_support_flow_height_roundoff(float height)
 // highest legal plane on the writer lattice; source IFC Z/height stay intact.
 inline double organic_support_contact_bearing_cap(double interface_top, float interface_height)
 {
-    const double quantum = GCodeFormatter::pow_10_inv[GCodeFormatter::XYZF_EXPORT_DIGITS];
+    const double quantum = GCodeFormatter::pow_10_inv[GCodeFormatter::xyz_digits(false)];
     const double top_units = std::round(organic_support_emitted_z(interface_top) / quantum);
     const double height_units = std::ceil((double(interface_height) -
         organic_support_flow_height_roundoff(interface_height)) / quantum);
@@ -106,7 +106,7 @@ inline bool organic_support_emitted_cap_bears(double cap, double bottom, float f
     // too: .45f otherwise makes an exact 1 um gap larger by 0.000012 um.
     // This sub-grid representation error is not additional physical reach.
     const double height_roundoff = organic_support_flow_height_roundoff(flow_height);
-    const double threshold = bottom - GCodeFormatter::pow_10_inv[GCodeFormatter::XYZF_EXPORT_DIGITS] - height_roundoff;
+    const double threshold = bottom - GCodeFormatter::pow_10_inv[GCodeFormatter::xyz_digits(false)] - height_roundoff;
     // Preserve that exact bound across the two floating subtractions forming
     // bottom and threshold; an equality at one quantum must remain equality.
     const double lower_bound = std::nextafter(std::nextafter(threshold,
@@ -129,7 +129,7 @@ inline bool organic_support_has_emitted_xy(const Polyline &line, const std::vect
 {
     if (line.size() < 2 || origins.empty()) return false;
     const coord_t guaranteed_motion = coord_t(std::ceil(scale_(
-        2. * GCodeFormatter::pow_10_inv[GCodeFormatter::XYZF_EXPORT_DIGITS])));
+        2. * GCodeFormatter::pow_10_inv[GCodeFormatter::xyz_digits(false)])));
     const Point &first = line.first_point();
     for (const Point &point : line.points)
         if (std::abs(point.x() - first.x()) >= guaranteed_motion ||
@@ -137,7 +137,7 @@ inline bool organic_support_has_emitted_xy(const Polyline &line, const std::vect
     for (const Vec2d &origin : origins) {
         const auto quantized = [&](const Point &point) {
             const Vec2d world = unscale(point) + origin;
-            return Vec2d(GCodeFormatter::quantize_xyzf(world.x()), GCodeFormatter::quantize_xyzf(world.y()));
+            return Vec2d(GCodeFormatter::quantize_xyz(world.x(), false), GCodeFormatter::quantize_xyz(world.y(), false));
         };
         const Vec2d start = quantized(first);
         if (std::none_of(line.points.begin() + 1, line.points.end(),
@@ -150,7 +150,7 @@ template<class Layers, class Consume>
 inline void organic_support_for_model_landing(const Layers &layers, double bottom,
     double gap, double minimum_height, bool emitted, Consume &&consume)
 {
-    const double tolerance = emitted ? GCodeFormatter::pow_10_inv[GCodeFormatter::XYZF_EXPORT_DIGITS] : EPSILON;
+    const double tolerance = emitted ? GCodeFormatter::pow_10_inv[GCodeFormatter::xyz_digits(false)] : EPSILON;
     const double landing = bottom - gap;
     const double first_z = landing - minimum_height - tolerance;
     const double last_z = landing + tolerance;

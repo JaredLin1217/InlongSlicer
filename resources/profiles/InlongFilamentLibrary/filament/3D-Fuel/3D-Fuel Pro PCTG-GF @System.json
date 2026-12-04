@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "3D-Fuel Pro PCTG-GF @System",
+	"inherits": "3D-Fuel Pro PCTG-GF @base",
+	"from": "system",
+	"setting_id": "7udPQ5v5PAJykHgL",
+	"instantiation": "true",
+	"compatible_printers": []
+}

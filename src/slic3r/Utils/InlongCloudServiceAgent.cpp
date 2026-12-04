@@ -5,6 +5,9 @@
 #include "slic3r/GUI/I18N.hpp"
 #include "libslic3r/AppConfig.hpp"
 
+#include <atomic>
+#include <boost/algorithm/string/predicate.hpp>
+#include <boost/algorithm/string/trim.hpp>
 #include <boost/asio.hpp>
 #include <boost/beast/core/detail/base64.hpp>
 #include <boost/filesystem.hpp>
@@ -51,6 +54,7 @@
 #if !defined(_WIN32)
 #include <unistd.h>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <cerrno>
 #endif
 
@@ -125,10 +129,9 @@ public:
 #else
         m_fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
         if (m_fd == -1) { m_locked = true; return; }              // can't open -> don't block
-        struct flock fl{};
-        fl.l_type = F_WRLCK; fl.l_whence = SEEK_SET; fl.l_start = 0; fl.l_len = 0;
         int rc;
-        do { rc = ::fcntl(m_fd, F_SETLKW, &fl); } while (rc == -1 && errno == EINTR); // blocks in kernel
+        // An fcntl lock would not block other threads in this process, and any close() of this file would release it.
+        do { rc = ::flock(m_fd, LOCK_EX); } while (rc == -1 && errno == EINTR); // blocks in kernel
         m_locked = (rc != -1);
 #endif
     }
@@ -485,6 +488,22 @@ bool aes256gcm_decrypt(const std::string& b64_payload, const std::vector<unsigne
     plain.resize(plain_len);
     plaintext.assign(reinterpret_cast<char*>(plain.data()), plain.size());
     return true;
+}
+
+// The ETag of the last response in `headers`, which holds every header line curl received for the
+// request, those of any redirect included. Empty if that response has none.
+std::string etag_from_headers(const std::string& headers)
+{
+    std::string        etag;
+    std::istringstream lines(headers);
+    std::string        line;
+    while (std::getline(lines, line)) {
+        if (boost::istarts_with(line, "HTTP/"))
+            etag.clear(); // a status line starts the next response
+        else if (boost::istarts_with(line, "etag:"))
+            etag = boost::trim_copy(line.substr(5));
+    }
+    return etag;
 }
 
 } // namespace
@@ -1357,24 +1376,31 @@ int InlongCloudServiceAgent::get_setting_list2(std::string bundle_version, Check
     return success ? BAMBU_NETWORK_SUCCESS : BAMBU_NETWORK_ERR_GET_SETTING_LIST_FAILED;
 }
 
-int InlongCloudServiceAgent::delete_setting(std::string setting_id)
+int InlongCloudServiceAgent::delete_setting(std::string setting_id) { return delete_setting_as({}, setting_id); }
+
+int InlongCloudServiceAgent::delete_setting_as(const std::string& user_id, const std::string& setting_id)
 {
+    // Cloud profiles are named by UUIDs. Any other id, such as a system preset's setting_id, names
+    // nothing in the cloud, so there is nothing to delete and no request to send.
+    if (!is_uuid(setting_id)) {
+        BOOST_LOG_TRIVIAL(info) << "InlongCloudServiceAgent: delete_setting skipped, not a cloud profile id: " << setting_id;
+        return BAMBU_NETWORK_SUCCESS;
+    }
+
     std::string path = std::string(INLONG_SYNC_DELETE_PATH) + "?resource=" + INLONG_SYNC_PROFILE_TABLE + "&id=" + setting_id;
     std::string response;
     unsigned int http_code = 0;
 
-    int result = http_delete(path, &response, &http_code);
+    http_delete(path, &response, &http_code, user_id);
 
-    // Treat 204 as success: the setting is already gone from cloud, which is our goal.
-    if (http_code == 204) {
+    // 200 deleted the profile and 204 says there was nothing to delete. A 404 is final only when the
+    // gateway itself answered it: {"status":"failed"} means this account owns no profile with this id.
+    // Anything else, a network failure included, is worth another attempt.
+    if (http_code == 200 || http_code == 204)
         return BAMBU_NETWORK_SUCCESS;
-    }
-
-    if (result != BAMBU_NETWORK_SUCCESS || http_code >= 400) {
-        return BAMBU_NETWORK_ERR_DEL_SETTING_FAILED;
-    }
-
-    return BAMBU_NETWORK_SUCCESS;
+    if (http_code == 404 && get_json_string_field(json::parse(response, nullptr, false), "status") == "failed")
+        return BAMBU_NETWORK_SUCCESS;
+    return BAMBU_NETWORK_ERR_DEL_SETTING_FAILED;
 }
 
 // ============================================================================
@@ -1901,13 +1927,20 @@ RefreshResult InlongCloudServiceAgent::refresh_from_storage(const std::string& r
 
 bool InlongCloudServiceAgent::refresh_if_expiring(std::chrono::seconds skew, const std::string& reason)
 {
-    bool needs_refresh = false;
-    {
+    const auto needs_refresh = [&] {
         std::lock_guard<std::mutex> lock(session_mutex);
-        needs_refresh = should_refresh_locked(skew);
-    }
+        return should_refresh_locked(skew);
+    };
+    if (!needs_refresh())
+        return true;
 
-    if (!needs_refresh)
+    // A refresh may already be running on another thread, e.g. the one start() launches. Wait for
+    // it and check again instead of spending the refresh token it is rotating. Bounded: the
+    // refresh POST times out after 30 s.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    while (refresh_running.load() && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    if (!needs_refresh())
         return true;
 
     // First attempt. refresh_from_storage blocks on the cross-process lock and reads the
@@ -1919,6 +1952,8 @@ bool InlongCloudServiceAgent::refresh_if_expiring(std::chrono::seconds skew, con
     // One retry, only for a transient network failure of the refresh POST (lost response,
     // timeout, 429/5xx -> Transient). The retry re-acquires the lock and re-reads the store.
     std::this_thread::sleep_for(std::chrono::milliseconds(750));
+    if (!needs_refresh())
+        return true;
     return refresh_from_storage(reason + "_retry", false) == RefreshResult::Success;
 }
 
@@ -2132,6 +2167,10 @@ void InlongCloudServiceAgent::clear_session()
         std::lock_guard<std::mutex> lock(session_mutex);
         session = SessionInfo{};
     }
+    {
+        std::lock_guard<std::mutex> lock(subscriptions_cache_mutex);
+        subscriptions_cache = SubscriptionsCache{};
+    }
     clear_user_secret();
 }
 
@@ -2183,7 +2222,8 @@ bool InlongCloudServiceAgent::resolve_unauthorized(HttpResult& res,
     return rr == RefreshResult::Transient;
 }
 
-int InlongCloudServiceAgent::http_get(const std::string& path, std::string* response_body, unsigned int* http_code)
+int InlongCloudServiceAgent::http_get(const std::string& path, std::string* response_body, unsigned int* http_code,
+                                    const std::string& if_none_match, std::string* etag)
 {
     std::string url = api_base_url + path;
     BOOST_LOG_TRIVIAL(trace) << "InlongCloudServiceAgent: GET " << url;
@@ -2208,6 +2248,14 @@ int InlongCloudServiceAgent::http_get(const std::string& path, std::string* resp
                 http.header("Authorization", "Bearer " + token);
             }
 
+            if (!if_none_match.empty())
+                http.header("If-None-Match", if_none_match);
+            // The callback runs once per header line with every header received so far, so only the
+            // last call's headers are kept and read.
+            std::string received_headers;
+            if (etag != nullptr)
+                http.on_header_callback([&received_headers](std::string received) { received_headers = std::move(received); });
+
             http.on_complete([&](std::string body, unsigned resp_status) {
                     result.success = true;
                     result.status  = resp_status;
@@ -2221,6 +2269,8 @@ int InlongCloudServiceAgent::http_get(const std::string& path, std::string* resp
                 })
                 .timeout_max(30)
                 .perform_sync();
+            if (etag != nullptr)
+                result.etag = etag_from_headers(received_headers);
 
         } catch (const std::exception& e) {
             BOOST_LOG_TRIVIAL(error) << "InlongCloudServiceAgent: http_get exception - " << e.what();
@@ -2235,6 +2285,8 @@ int InlongCloudServiceAgent::http_get(const std::string& path, std::string* resp
         *response_body = res.body;
     if (http_code)
         *http_code = res.status;
+    if (etag)
+        *etag = res.etag;
 
     if (!suppress && (!res.success || res.status >= 400)) {
         invoke_http_error_callback(res.status, res.body);
@@ -2370,20 +2422,30 @@ int InlongCloudServiceAgent::http_put(const std::string& path, const std::string
     return (res.success && !suppress) ? BAMBU_NETWORK_SUCCESS : BAMBU_NETWORK_ERR_CONNECT_FAILED;
 }
 
-int InlongCloudServiceAgent::http_delete(const std::string& path, std::string* response_body, unsigned int* http_code)
+int InlongCloudServiceAgent::http_delete(const std::string& path, std::string* response_body, unsigned int* http_code, const std::string& required_user_id)
 {
     std::string url = api_base_url + path;
     BOOST_LOG_TRIVIAL(trace) << "InlongCloudServiceAgent: DELETE " << url;
 
     ensure_token_fresh("http_delete_" + path);
 
+    bool wrong_account = false;
     auto perform = [&]() {
         HttpResult result;
         try {
+            // The token and the account it belongs to are read together, so the check can't go stale
+            // before the token is used.
+            std::string token;
+            {
+                std::lock_guard<std::mutex> lock(session_mutex);
+                wrong_account = !required_user_id.empty() && session.user_id != required_user_id;
+                token         = session.access_token;
+            }
+            if (wrong_account)
+                return result;
+
             auto http = Http::del(url);
             http.tls_verify(true);
-
-            std::string token = get_access_token();
 
             auto headers = data_headers();
             for (const auto& pair : headers) {
@@ -2400,8 +2462,9 @@ int InlongCloudServiceAgent::http_delete(const std::string& path, std::string* r
                     result.body    = resp_body;
                 })
                 .on_error([&](std::string resp_body, std::string error, unsigned resp_status) {
+                    // A network failure keeps status 0, so callers can't mistake it for the server's 404.
                     result.success = false;
-                    result.status  = resp_status == 0 ? 404 : resp_status;
+                    result.status  = resp_status;
                     result.body    = resp_body;
                     BOOST_LOG_TRIVIAL(error) << "InlongCloudServiceAgent: HTTP error - " << error;
                 })
@@ -2421,6 +2484,11 @@ int InlongCloudServiceAgent::http_delete(const std::string& path, std::string* r
         *response_body = res.body;
     if (http_code)
         *http_code = res.status;
+
+    if (wrong_account) {
+        BOOST_LOG_TRIVIAL(info) << "InlongCloudServiceAgent: DELETE " << path << " not sent, the session no longer belongs to the requesting account";
+        return BAMBU_NETWORK_ERR_CONNECT_FAILED;
+    }
 
     if (!suppress && (!res.success || res.status >= 400)) {
         invoke_http_error_callback(res.status, res.body);
@@ -3137,12 +3205,7 @@ bool InlongCloudServiceAgent::unsubscribe_bundle(const std::string& bundle_id)
     std::string response;
     unsigned int http_code = 0;
 
-    int result = http_delete(path, &response, &http_code);
-    if (http_code >= 400) {
-        return false;
-    }
-
-    return true;
+    return http_delete(path, &response, &http_code) == BAMBU_NETWORK_SUCCESS;
 }
 
 std::string InlongCloudServiceAgent::get_bundle_url(const std::string& bundle_id) const
@@ -3158,10 +3221,28 @@ int InlongCloudServiceAgent::get_subscribed_bundles(std::vector<std::pair<std::s
     std::string response_body;
     unsigned int http_code = 0;
 
-    // GET /api/v1/bundles
-    int result = http_get("/api/v1/subscriptions", &response_body, &http_code);
+    // Revalidate the list this account received last. The gateway's weak ETag is a hash of the body,
+    // so a 304 stands for exactly the remembered body.
+    const std::string user_id = get_user_id();
+    std::string       if_none_match;
+    {
+        std::lock_guard<std::mutex> lock(subscriptions_cache_mutex);
+        if (!user_id.empty() && subscriptions_cache.user_id == user_id)
+            if_none_match = subscriptions_cache.etag;
+    }
 
-    if (result != 0 || http_code != 200) {
+    std::string etag;
+    int result = http_get(INLONG_SUBSCRIPTIONS_PATH, &response_body, &http_code, if_none_match, &etag);
+
+    const bool not_modified = result == 0 && http_code == 304;
+    if (not_modified) {
+        std::lock_guard<std::mutex> lock(subscriptions_cache_mutex);
+        if (if_none_match.empty() || subscriptions_cache.user_id != user_id || subscriptions_cache.etag != if_none_match) {
+            BOOST_LOG_TRIVIAL(error) << "get_subscribed_bundles failed: 304 without the list it refers to";
+            return -1;
+        }
+        response_body = subscriptions_cache.body;
+    } else if (result != 0 || http_code != 200) {
         BOOST_LOG_TRIVIAL(error) << "get_subscribed_bundles failed: http_code=" << http_code << ", response=" << response_body;
         return result != 0 ? result : http_code;
     }
@@ -3199,7 +3280,16 @@ int InlongCloudServiceAgent::get_subscribed_bundles(std::vector<std::pair<std::s
             bundles->push_back(std::make_pair(bundle_json["id"].get<std::string>(), bundle_json["version"].get<std::string>()));
         }
 
-        BOOST_LOG_TRIVIAL(info) << "get_subscribed_bundles: loaded " << bundles->size() << " bundles";
+        // Kept only while the session is still the account that asked, so a sign-out during the
+        // request doesn't leave the list behind.
+        if (!not_modified) {
+            const bool keep = !etag.empty() && !user_id.empty() && get_user_id() == user_id;
+            std::lock_guard<std::mutex> lock(subscriptions_cache_mutex);
+            subscriptions_cache = keep ? SubscriptionsCache{user_id, etag, response_body} : SubscriptionsCache{};
+        }
+
+        BOOST_LOG_TRIVIAL(info) << "get_subscribed_bundles: loaded " << bundles->size() << " bundles"
+                                << (not_modified ? " (unchanged)" : "");
         return 0;
 
     } catch (const std::exception& e) {

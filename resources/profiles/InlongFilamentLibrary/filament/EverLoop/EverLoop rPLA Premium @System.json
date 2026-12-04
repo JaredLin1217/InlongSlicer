@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "EverLoop rPLA Premium @System",
+	"inherits": "EverLoop rPLA Premium @base",
+	"from": "system",
+	"setting_id": "ql2PRu3wWrpPuHpz",
+	"instantiation": "true",
+	"compatible_printers": []
+}
