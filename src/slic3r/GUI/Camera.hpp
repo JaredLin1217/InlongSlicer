@@ -149,9 +149,6 @@ public:
     void zoom_to_box(const BoundingBoxf3& box, double margin_factor = DefaultZoomToBoxMarginFactor);
     void zoom_to_volumes(const GLVolumePtrs& volumes, double margin_factor = DefaultZoomToVolumesMarginFactor);
 
-#if ENABLE_CAMERA_STATISTICS
-    void debug_render() const;
-#endif // ENABLE_CAMERA_STATISTICS
 
     // translate the camera in world space
     void translate_world(const Vec3d& displacement) { set_target(m_target + displacement); }

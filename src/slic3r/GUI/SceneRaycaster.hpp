@@ -89,11 +89,6 @@ private:
     // the search is not performed on other types
     bool m_gizmos_on_top{ false };
 
-#if ENABLE_RAYCAST_PICKING_DEBUG
-    GLModel m_sphere;
-    GLModel m_line;
-    std::optional<HitResult> m_last_hit;
-#endif // ENABLE_RAYCAST_PICKING_DEBUG
 
 public:
     SceneRaycaster();
@@ -112,18 +107,6 @@ public:
     HitResult hit(const Vec2d& mouse_pos, const Camera& camera, const ClippingPlane* clipping_plane = nullptr,
         EHitMode mode = EHitMode::Picking) const;
 
-#if ENABLE_RAYCAST_PICKING_DEBUG
-    void render_hit(const Camera& camera);
-
-    size_t beds_count() const    { return m_bed.size(); }
-    size_t volumes_count() const { return m_volumes.size(); }
-    size_t gizmos_count() const  { return m_gizmos.size(); }
-    size_t fallback_gizmos_count() const  { return m_fallback_gizmos.size(); }
-    size_t active_beds_count() const;
-    size_t active_volumes_count() const;
-    size_t active_gizmos_count() const;
-    size_t active_fallback_gizmos_count() const;
-#endif // ENABLE_RAYCAST_PICKING_DEBUG
 
     static int decode_id(EType type, int id);
 

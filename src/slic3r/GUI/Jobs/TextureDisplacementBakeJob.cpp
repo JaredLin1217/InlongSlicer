@@ -88,7 +88,7 @@ void TextureDisplacementBakeJob::process(Ctl &ctl)
                 }
                 return true;
             },
-            color, volume.volume_to_world, nullptr, &m_results[i].stats,
+            color, volume.volume_to_world, &m_results[i].stats,
             volume.model_uv.empty() ? nullptr : &volume.model_uv, &volume.texture_anchor, volume.resting_drop));
         if (ctl.was_canceled())
             break;

@@ -60,7 +60,6 @@
 #include "Support/SupportCacheBudget.hpp"
 #include <clipper2/clipper.h>
 #include <Eigen/Geometry>
-#include <Shiny/ShinyMacros.h>
 #include <algorithm>
 #include <cctype>
 #include <boost/algorithm/string/predicate.hpp>
@@ -132,7 +131,6 @@
     using slic3r_tbb_filtermode = tbb::filter;
 #endif
 
-#include <Shiny/Shiny.h>
 #include <stdio.h>
 
 
@@ -2934,8 +2932,6 @@ static void set_mass_locator(GCodeProcessor &processor, const Print &print)
 
 void GCode::do_export(Print* print, const char* path, GCodeProcessorResult* result, ThumbnailsGeneratorCallback thumbnail_cb)
 {
-    PROFILE_CLEAR();
-
     // BBS
     m_curr_print = print;
     m_support_travel_cache.reset();
@@ -3189,9 +3185,6 @@ void GCode::do_export(Print* print, const char* path, GCodeProcessorResult* resu
     // M486), which is driven by exclude_object for every printer
     if(result != nullptr)
         result->label_object_enabled = m_enable_exclude_object;
-    // Write the profiler measurements to file
-    PROFILE_UPDATE();
-    PROFILE_OUTPUT(debug_out_path("gcode-export-profile.txt").c_str());
 }
 
 // free functions called by GCode::_do_export()
@@ -3477,7 +3470,6 @@ static std::vector<int> get_imex_active_tools(const Print& print)
 
 void GCode::_do_export(Print& print, GCodeOutputStream &file, ThumbnailsGeneratorCallback thumbnail_cb)
 {
-    PROFILE_FUNC();
 
     m_print = &print;
     m_timelapse_pos_picker.init(&print,m_writer.get_xy_offset().cast<coord_t>());

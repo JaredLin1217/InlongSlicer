@@ -23,7 +23,6 @@ namespace orgQhull {
       Coordinates.h requires <vector>.  It could be rewritten for another vector class such as QList
    #define QHULL_USES_QT
       Supply conversions to QT
-      qhulltest requires QT.  It is defined in RoadTest.h
 
   #define QHULL_ASSERT
       Defined by QhullError.h

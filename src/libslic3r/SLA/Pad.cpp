@@ -17,9 +17,6 @@
 
 #include "TriangulateWall.hpp"
 
-// For debugging:
-// #include <fstream>
-// #include <libnest2d/tools/benchmark.h>
 #include "SVG.hpp"
 
 #include "I18N.hpp"

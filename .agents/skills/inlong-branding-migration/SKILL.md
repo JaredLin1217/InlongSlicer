@@ -27,8 +27,8 @@ entrypoint that reminds agents to use it.
    changing external cloud/wiki/protocol behavior, dependency mirrors, or git
    base branch names.
 4. Run the filename and content scans listed in the migration document.
-5. For profile edits, run `scripts/inlong_extra_profile_check.py` and the
-   `InlongSlicer_profile_validator` target when available.
+5. For profile edits, rebuild the affected vendor caches and open those
+   presets in InlongSlicer.
 6. For code/build edits, run the narrowest build target that proves the change.
 7. Summarize any remaining Orca hits by category: replaced, allowed, generated
    stale output, or false positive.

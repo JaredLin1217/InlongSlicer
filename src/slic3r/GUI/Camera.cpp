@@ -18,10 +18,6 @@
 #include <cfloat>
 #include "libslic3r/TriangleMesh.hpp"
 #include <math.h>
-#if ENABLE_CAMERA_STATISTICS
-#include "Mouse3DController.hpp"
-#include "Plater.hpp"
-#endif // ENABLE_CAMERA_STATISTICS
 
 #include <glad/gl.h>
 
@@ -382,60 +378,6 @@ void Camera::zoom_to_volumes(const GLVolumePtrs& volumes, double margin_factor)
     }
 }
 
-#if ENABLE_CAMERA_STATISTICS
-void Camera::debug_render() const
-{
-    ImGuiWrapper& imgui = *wxGetApp().imgui();
-    imgui.begin(std::string("Camera statistics"), ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
-
-    std::string type = get_type_as_string();
-    if (wxGetApp().plater()->get_mouse3d_controller().connected()
-        || (wxGetApp().app_config->get_bool("use_free_camera"))
-        )
-        type += "/free";
-    else
-        type += "/constrained";
-
-    Vec3f position = get_position().cast<float>();
-    Vec3f target = m_target.cast<float>();
-    float distance = (float)get_distance();
-    float zenit = (float)m_zenit;
-    Vec3f forward = get_dir_forward().cast<float>();
-    Vec3f right = get_dir_right().cast<float>();
-    Vec3f up = get_dir_up().cast<float>();
-    float nearZ = (float)m_frustrum_zs.first;
-    float farZ = (float)m_frustrum_zs.second;
-    float deltaZ = farZ - nearZ;
-    float zoom = (float)m_zoom;
-    float fov = (float)get_fov();
-    std::array<int, 4>viewport = get_viewport();
-    float gui_scale = (float)get_gui_scale();
-
-    ImGui::InputText("Type", type.data(), type.length(), ImGuiInputTextFlags_ReadOnly);
-    ImGui::Separator();
-    ImGui::InputFloat3("Position", position.data(), "%.6f", ImGuiInputTextFlags_ReadOnly);
-    ImGui::InputFloat3("Target", target.data(), "%.6f", ImGuiInputTextFlags_ReadOnly);
-    ImGui::InputFloat("Distance", &distance, 0.0f, 0.0f, "%.6f", ImGuiInputTextFlags_ReadOnly);
-    ImGui::Separator();
-    ImGui::InputFloat("Zenit", &zenit, 0.0f, 0.0f, "%.6f", ImGuiInputTextFlags_ReadOnly);
-    ImGui::Separator();
-    ImGui::InputFloat3("Forward", forward.data(), "%.6f", ImGuiInputTextFlags_ReadOnly);
-    ImGui::InputFloat3("Right", right.data(), "%.6f", ImGuiInputTextFlags_ReadOnly);
-    ImGui::InputFloat3("Up", up.data(), "%.6f", ImGuiInputTextFlags_ReadOnly);
-    ImGui::Separator();
-    ImGui::InputFloat("Near Z", &nearZ, 0.0f, 0.0f, "%.6f", ImGuiInputTextFlags_ReadOnly);
-    ImGui::InputFloat("Far Z", &farZ, 0.0f, 0.0f, "%.6f", ImGuiInputTextFlags_ReadOnly);
-    ImGui::InputFloat("Delta Z", &deltaZ, 0.0f, 0.0f, "%.6f", ImGuiInputTextFlags_ReadOnly);
-    ImGui::Separator();
-    ImGui::InputFloat("Zoom", &zoom, 0.0f, 0.0f, "%.6f", ImGuiInputTextFlags_ReadOnly);
-    ImGui::InputFloat("Fov", &fov, 0.0f, 0.0f, "%.6f", ImGuiInputTextFlags_ReadOnly);
-    ImGui::Separator();
-    ImGui::InputInt4("Viewport", viewport.data(), ImGuiInputTextFlags_ReadOnly);
-    ImGui::Separator();
-    ImGui::InputFloat("GUI scale", &gui_scale, 0.0f, 0.0f, "%.6f", ImGuiInputTextFlags_ReadOnly);
-    imgui.end();
-}
-#endif // ENABLE_CAMERA_STATISTICS
 
 void Camera::rotate_on_sphere_with_target(double delta_azimut_rad, double delta_zenit_rad, bool apply_limits, Vec3d target)
 {

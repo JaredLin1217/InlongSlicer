@@ -18,7 +18,6 @@
 #include "PluginsDialog.hpp"
 #include "PartPlate.hpp"
 #include "PlateSettingsDialog.hpp"
-#include "SceneBenchmark.hpp"
 #include "DeviceCore/DevManager.h"
 
 #include "libslic3r/Config.hpp"
@@ -601,10 +600,6 @@ std::vector<NativeCommand> build_command_catalog()
     add("help_network_test", L("Open Network Test"), L("Help"), [](const std::string&) {
         NetworkTestDialog dlg(wxGetApp().mainframe);
         dlg.ShowModal();
-        return AppActionRunResult{AppActionRunResult::Level::Success};
-    });
-    add("help_benchmark_3d_scene", L("Benchmark 3D Scene"), L("Help"), [](const std::string&) {
-        run_scene_benchmark();
         return AppActionRunResult{AppActionRunResult::Level::Success};
     });
     add_with_icon("help_tip_of_the_day", L("Show Tip of the Day"), L("Help"), "info", [](const std::string&) {

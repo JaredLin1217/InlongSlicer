@@ -813,7 +813,6 @@ private:
 
     RenderStats m_render_stats;
     FrameProfiler m_frame_profiler;
-    bool m_benchmarking{ false };
     std::chrono::time_point<std::chrono::steady_clock> m_last_frame_start_time{ std::chrono::steady_clock::now() };
 
     int m_imgui_undo_redo_hovered_pos{ -1 };
@@ -919,15 +918,6 @@ public:
     }
     m_gizmo_highlighter;
 
-#if ENABLE_SHOW_CAMERA_TARGET
-    struct CameraTarget
-    {
-        std::array<GLModel, 3> axis;
-        Vec3d target{ Vec3d::Zero() };
-    };
-
-    CameraTarget m_camera_target;
-#endif // ENABLE_SHOW_CAMERA_TARGET
     GLModel m_background;
     unsigned int m_fxaa_texture_id{ 0 };
     unsigned int m_fxaa_framebuffer_id{ 0 };
@@ -1400,10 +1390,6 @@ public:
 
     void schedule_extra_frame(int milliseconds);
 
-    // The scene benchmark draws every frame itself, without picking or the FPS and timings overlays.
-    void set_benchmarking(bool benchmarking) { m_benchmarking = benchmarking; }
-    FrameProfiler& get_frame_profiler() { return m_frame_profiler; }
-
     int get_main_toolbar_item_id(const std::string& name) const { return m_main_toolbar.get_item_id(name); }
     void force_main_toolbar_left_action(int item_id) { m_main_toolbar.force_left_action(item_id, *this); }
     void force_main_toolbar_right_action(int item_id) { m_main_toolbar.force_right_action(item_id, *this); }
@@ -1583,9 +1569,6 @@ private:
     void _render_plane() const;
     void _render_selection();
     void _render_sequential_clearance();
-#if ENABLE_RENDER_SELECTION_CENTER
-    void _render_selection_center() { m_selection.render_center(m_gizmos.is_dragging()); }
-#endif // ENABLE_RENDER_SELECTION_CENTER
     void _check_and_update_toolbar_icon_scale();
     void _render_overlays();
     void _render_overlay_toolbars();
@@ -1612,9 +1595,6 @@ private:
     float _render_assembly_tooltip_button(ImGuiWrapper* imgui_wrapper) const;
     void _render_assemble_control();
     void _render_assemble_info() const;
-#if ENABLE_SHOW_CAMERA_TARGET
-    void _render_camera_target();
-#endif // ENABLE_SHOW_CAMERA_TARGET
     void _render_sla_slices();
     void _render_selection_sidebar_hints() { m_selection.render_sidebar_hints(m_sidebar_field, m_gizmos.get_uniform_scaling()); }
     //BBS: GUI refactor: adjust main toolbar position

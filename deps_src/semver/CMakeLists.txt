@@ -39,8 +39,3 @@ if(NOT BUILD_SHARED_LIBS)
         ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
     )
 endif()
-
-# Check if encoding_check function is available
-if(COMMAND encoding_check)
-    encoding_check(semver)
-endif()

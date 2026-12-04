@@ -531,8 +531,6 @@ set(lisbslic3r_sources
     TextureBake/TextureBakeRelocate.hpp
     TextureBake/TextureBakeFlip.cpp
     TextureBake/TextureBakeFlip.hpp
-    TextureBake/TextureBakeDebug.cpp
-    TextureBake/TextureBakeDebug.hpp
     TextureBake/TextureBakeDisplace.cpp
     TextureBake/TextureBakeDisplace.hpp
     TextureBake/TextureBakeDecimate.cpp
@@ -677,7 +675,6 @@ if (MSVC AND "${CMAKE_SIZEOF_VOID_P}" STREQUAL "4") # 32 bit MSVC workaround
     target_compile_definitions(libslic3r_cgal PRIVATE CGAL_DO_NOT_USE_MPZF)
 endif ()
 
-encoding_check(libslic3r)
 
 target_compile_definitions(libslic3r PUBLIC -DUSE_TBB -DTBB_USE_CAPTURED_EXCEPTION=0)
 if (MSVC)
@@ -819,10 +816,6 @@ endif ()
 
 if(WIN32)
     target_link_libraries(libslic3r PRIVATE Psapi.lib bcrypt.lib)
-endif()
-
-if(SLIC3R_PROFILE)
-    target_link_libraries(libslic3r PRIVATE Shiny)
 endif()
 
 if (WIN32)

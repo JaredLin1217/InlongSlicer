@@ -83,14 +83,6 @@ static const std::vector<int> _3DCONNEXION_DEVICES =
 namespace Slic3r {
 namespace GUI {
 
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-template<typename T>
-void update_maximum(std::atomic<T>& maximum_value, T const& value) noexcept
-{
-    T prev_value = maximum_value;
-    while (prev_value < value && ! maximum_value.compare_exchange_weak(prev_value, value)) ;
-}
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
 
 void Mouse3DController::State::append_translation(const Vec3d& translation, size_t input_queue_max_size)
 {
@@ -98,9 +90,6 @@ void Mouse3DController::State::append_translation(const Vec3d& translation, size
     while (m_input_queue.size() >= input_queue_max_size)
         m_input_queue.pop_front();
     m_input_queue.emplace_back(QueueItem::translation(translation));
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-    update_maximum(input_queue_max_size_achieved, m_input_queue.size());
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
 }
 
 void Mouse3DController::State::append_rotation(const Vec3f& rotation, size_t input_queue_max_size)
@@ -113,18 +102,12 @@ void Mouse3DController::State::append_rotation(const Vec3f& rotation, size_t inp
 	if (rotation.x() != 0.0f)
         ++ m_mouse_wheel_counter;
 #endif // WIN32
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-    update_maximum(input_queue_max_size_achieved, m_input_queue.size());
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
 }
 
 void Mouse3DController::State::append_button(unsigned int id, size_t /* input_queue_max_size */)
 {
     std::scoped_lock<std::mutex> lock(m_input_queue_mutex);
     m_input_queue.emplace_back(QueueItem::buttons(id));
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-    update_maximum(input_queue_max_size_achieved, m_input_queue.size());
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
 }
 
 #ifdef _WIN32
@@ -667,34 +650,6 @@ void Mouse3DController::render_settings_dialog(GLCanvas3D& canvas) const
             ImGui::Dummy({0.0, 0.0});
             ImGui::SameLine(max_left_size + max_slider_txt_size - imgui.get_slider_icon_size().x + + space_size);
 
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-            ImGui::Separator();
-            ImGui::Separator();
-            imgui.text_colored(color, "DEBUG:");
-            imgui.text_colored(color, "Vectors:");
-            Vec3f translation = m_state.get_first_vector_of_type(State::QueueItem::TranslationType).cast<float>();
-            Vec3f rotation = m_state.get_first_vector_of_type(State::QueueItem::RotationType).cast<float>();
-            ImGui::InputFloat3("Translation##2", translation.data(), "%.3f", ImGuiInputTextFlags_ReadOnly);
-            ImGui::InputFloat3("Rotation##3", rotation.data(), "%.3f", ImGuiInputTextFlags_ReadOnly);
-
-            imgui.text_colored(color, "Queue size:");
-
-            int input_queue_size_current[2] = { int(m_state.input_queue_size_current()), int(m_state.input_queue_max_size_achieved) };
-            ImGui::InputInt2("Current", input_queue_size_current, ImGuiInputTextFlags_ReadOnly);
-
-            int input_queue_size_param = int(params_copy.input_queue_max_size);
-            if (ImGui::InputInt("Max size", &input_queue_size_param, 1, 1, ImGuiInputTextFlags_ReadOnly)) {
-                if (input_queue_size_param > 0) {
-	            	params_copy.input_queue_max_size = input_queue_size_param;
-    	        	params_changed = true;
-                }
-            }
-
-            ImGui::Separator();
-            imgui.text_colored(color, "Camera:");
-            Vec3f target = wxGetApp().plater()->get_camera().get_target().cast<float>();
-            ImGui::InputFloat3("Target", target.data(), "%.3f", ImGuiInputTextFlags_ReadOnly);
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
 
             ImGui::Separator();
             float window_width = ImGui::GetWindowWidth();
@@ -720,11 +675,6 @@ void Mouse3DController::render_settings_dialog(GLCanvas3D& canvas) const
         // Synchronize front end parameters to back end.
     	std::scoped_lock<std::mutex> lock(m_params_ui_mutex);
         auto pthis = const_cast<Mouse3DController*>(this);
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-        if (params_copy.input_queue_max_size != params_copy.input_queue_max_size)
-        	// Reset the statistics counter.
-            m_state.input_queue_max_size_achieved = 0;
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
         pthis->m_params_ui = params_copy;
         pthis->m_params_ui_changed = true;
     }
@@ -991,23 +941,6 @@ bool Mouse3DController::connect_device()
         bool has_valid_usage() const { return usage_page == 1 && usage == 8; }
     };
 
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-    hid_device_info* cur = devices;
-    std::cout << std::endl << "======================================================================================================================================" << std::endl;
-    std::cout << "Detected devices:" << std::endl;
-    while (cur != nullptr) {
-        std::cout << "\"";
-        std::wcout << ((cur->manufacturer_string != nullptr) ? cur->manufacturer_string : L"Unknown");
-        std::cout << "/";
-        std::wcout << ((cur->product_string != nullptr) ? cur->product_string : L"Unknown");
-        std::cout << "\" code: " << cur->vendor_id << "/" << cur->product_id << " (" << std::hex << cur->vendor_id << "/" << cur->product_id << std::dec << ")";
-        std::cout << " serial number: '";
-        std::wcout << ((cur->serial_number != nullptr) ? cur->serial_number : L"Unknown");
-        std::cout << "' usage page: " << cur->usage_page << " usage: " << cur->usage << " interface number: " << cur->interface_number << std::endl;
-
-        cur = cur->next;
-    }
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
 
     // When using 3Dconnexion universal receiver, multiple devices are detected sharing the same vendor_id and product_id.
     // To choose from them the right one we use:
@@ -1022,9 +955,6 @@ bool Mouse3DController::connect_device()
     typedef std::vector<DeviceData> DeviceDataList;
     typedef std::map<DeviceIds, DeviceDataList> DetectedDevices;
     DetectedDevices detected_devices;
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-    std::cout << std::endl << "Detected 3D connexion devices:" << std::endl;
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
     while (current != nullptr) {
         unsigned short vendor_id = 0;
         unsigned short product_id = 0;
@@ -1047,15 +977,6 @@ bool Mouse3DController::connect_device()
 
                     it->second.emplace_back(current->path, current->usage_page, current->usage);
 
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-                    std::wcout << "\"" << ((current->manufacturer_string != nullptr) ? current->manufacturer_string : L"Unknown");
-                    std::cout << "/";
-                    std::wcout << ((current->product_string != nullptr) ? current->product_string : L"Unknown");
-                    std::cout << "\" code: " << current->vendor_id << "/" << current->product_id << " (" << std::hex << current->vendor_id << "/" << current->product_id << std::dec << ")";
-                    std::cout << " serial number: '";
-                    std::wcout << ((current->serial_number != nullptr) ? current->serial_number : L"Unknown");
-                    std::cout << "' usage page: " << current->usage_page << " usage: " << current->usage << std::endl;
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
                 }
             }
         }
@@ -1094,13 +1015,7 @@ bool Mouse3DController::connect_device()
         }
         else {
             bool found = false;
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-            std::cout << std::endl;
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
             for (const DeviceData& data : device.second) {
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-                std::cout << "Test device: " << std::hex << device.first.first << std::dec << "/" << std::hex << device.first.second << std::dec << " \"" << data.path << "\"";
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
 
 #ifdef __linux__
                 hid_device* test_device = hid_open_path(data.path.c_str());
@@ -1109,9 +1024,6 @@ bool Mouse3DController::connect_device()
                     vendor_id = device.first.first;
                     product_id = device.first.second;
                     found = true;
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-                    std::cout << "-> PASSED" << std::endl;
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
                     hid_close(test_device);
                     break;
                 }
@@ -1121,18 +1033,12 @@ bool Mouse3DController::connect_device()
                     vendor_id = device.first.first;
                     product_id = device.first.second;
                     found = true;
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-                    std::cout << "-> PASSED" << std::endl;
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
                     break;
                 }
 #endif // __linux__
                 else {
                     BOOST_LOG_TRIVIAL(error) << "3DConnexion device cannot be opened: " << data.path <<
                         " You may need to update /etc/udev/rules.d";
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-                    std::cout << "-> NOT PASSED" << std::endl;
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
                 }
             }
 
@@ -1144,9 +1050,6 @@ bool Mouse3DController::connect_device()
     if (path.empty()) {
         if ((vendor_id != 0) && (product_id != 0)) {
             // Open the 3Dconnexion device using vendor_id and product_id
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-            std::cout << std::endl << "Opening device: " << std::hex << vendor_id << std::dec << "/" << std::hex << product_id << std::dec << " using hid_open()" << std::endl;
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
             m_device = hid_open(vendor_id, product_id, nullptr);
         }
         else
@@ -1154,9 +1057,6 @@ bool Mouse3DController::connect_device()
     }
     else {
         // Open the 3Dconnexion device using the device path
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-        std::cout << std::endl << "Opening device: " << std::hex << vendor_id << std::dec << "/" << std::hex << product_id << std::dec << "\"" << path << "\" using hid_open_path()" << std::endl;
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
         m_device = hid_open_path(path.c_str());
     }
 
@@ -1178,24 +1078,12 @@ bool Mouse3DController::connect_device()
         BOOST_LOG_TRIVIAL(info) << "Product id..........: " << product_id << " (" << std::hex << product_id << std::dec << ")";
         if (!path.empty())
             BOOST_LOG_TRIVIAL(info) << "Path................: '" << path << "'";
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-        std::cout << "Opened device." << std::endl;
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
         // Copy the parameters for m_device_str into the current parameters.
         if (auto it_params = m_params_by_device.find(m_device_str); it_params != m_params_by_device.end()) {
 	    	std::scoped_lock<std::mutex> lock(m_params_ui_mutex);
 	    	m_params = m_params_ui = it_params->second;
 	    }
     }
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-    else {
-        std::cout << std::endl << "Unable to connect to device:" << std::endl;
-        std::cout << "Manufacturer/product: " << m_device_str << std::endl;
-        std::cout << "Manufacturer id.....: " << vendor_id << " (" << std::hex << vendor_id << std::dec << ")" << std::endl;
-        std::cout << "Product id..........: " << product_id << " (" << std::hex << product_id << std::dec << ")" << std::endl;
-        std::cout << "Path................: '" << path << "'" << std::endl;
-    }
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
 
     return (m_device != nullptr);
 }
@@ -1313,10 +1201,6 @@ bool Mouse3DController::handle_input(const DataPacketRaw& packet, const int pack
         // On Mac button packets can be 3 bytes long
        	((res == 3) && (packet[0] == 3)))
         updated = handle_packet(packet, res, params, state_in_out);
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-    else if (res > 0)
-        std::cout << "Got unknown data packet of length: " << res << ", code:" << (int)packet[0] << std::endl;
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
 
     if (updated) {
         wxGetApp().plater()->set_current_canvas_as_dirty();
@@ -1358,16 +1242,10 @@ bool Mouse3DController::handle_packet(const DataPacketRaw& packet, const int pac
         }
     case 23: // Battery charge
         {
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-            std::cout << "3DConnexion - battery level: " << (int)packet[1] << " percent" << std::endl;
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
             break;
         }
     default:
         {
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-            std::cout << "3DConnexion - Got unknown data packet of code: " << (int)packet[0] << std::endl;
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
             break;
         }
     }

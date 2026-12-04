@@ -7,7 +7,6 @@
 ****************************************************************************/
 
 #include <QList>
-#include "qhulltest/RoadTest.h"
 
 #ifndef QHULL_USES_QT
 #define QHULL_USES_QT 1

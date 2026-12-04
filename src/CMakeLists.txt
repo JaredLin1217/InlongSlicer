@@ -114,29 +114,6 @@ if (SLIC3R_GUI)
     add_subdirectory(slic3r)
 endif()
 
-if(INLONG_TOOLS)
-    # InlongSlicer_profile_validator
-    if(APPLE)
-        add_executable(InlongSlicer_profile_validator MACOSX_BUNDLE dev-utils/InlongSlicer_profile_validator.cpp)
-        set_target_properties(InlongSlicer_profile_validator PROPERTIES
-            MACOSX_BUNDLE TRUE
-            MACOSX_BUNDLE_BUNDLE_NAME "Inlong Slicer Profile Validator"
-            MACOSX_BUNDLE_BUNDLE_VERSION "${SLIC3R_VERSION}"
-            MACOSX_BUNDLE_SHORT_VERSION_STRING "${SLIC3R_VERSION}"
-            MACOSX_BUNDLE_IDENTIFIER "${SLIC3R_APP_ID}.profile-validator"
-            MACOSX_BUNDLE_COPYRIGHT "© 2026 Inlong Slicer All Rights Reserved"
-            MACOSX_BUNDLE_GUI_IDENTIFIER "${SLIC3R_APP_ID}.profile-validator"
-        )
-    else()
-        add_executable(InlongSlicer_profile_validator dev-utils/InlongSlicer_profile_validator.cpp)
-    endif()
-    target_link_libraries(InlongSlicer_profile_validator libslic3r boost_headeronly libcurl OpenSSL::SSL OpenSSL::Crypto)
-    target_compile_definitions(InlongSlicer_profile_validator PRIVATE -DBOOST_ALL_NO_LIB -DBOOST_USE_WINAPI_VERSION=0x602 -DBOOST_SYSTEM_USE_UTF8)
-    if (MSVC)
-        target_link_options(InlongSlicer_profile_validator PRIVATE /NODEFAULTLIB:LIBCMT)
-    endif()
-endif()
-
 # Create a slic3r executable
 # Process manifests for various platforms.
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/dev-utils/platform/msw/InlongSlicer.rc.in ${CMAKE_CURRENT_BINARY_DIR}/InlongSlicer.rc @ONLY)
@@ -158,7 +135,6 @@ endif (MINGW)
 # the dep recipe stamps it with an @rpath id / plain SONAME, so the executable
 # needs an rpath entry for each layout in the "Bundled Python/uv layout" map
 # further down. Dead entries are skipped by the loader.
-# InlongSlicer_profile_validator links libslic3r only (no Python).
 if (APPLE)
     # A linker flag rather than the BUILD_RPATH property because the release
     # flow uses the Xcode generator, which does not honor BUILD_RPATH.

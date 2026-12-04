@@ -82,7 +82,6 @@ set(libqhull_HEADERS
         src/libqhullcpp/RboxPoints.h
         src/libqhullcpp/RoadError.h
         src/libqhullcpp/RoadLogEvent.h
-        src/qhulltest/RoadTest.h
 )
 
 set(libqhull_SOURCES

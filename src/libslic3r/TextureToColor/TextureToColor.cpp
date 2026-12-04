@@ -22,8 +22,6 @@
 #include "TriMesh.hpp"
 #include "libslic3r/Point.hpp"
 #include "libslic3r/TriangleMesh.hpp"
-#include <filesystem>
-#include <fstream>
 #include "Repair.hpp"
 #include "libslic3r/AABBTreeIndirect.hpp"
 #include <boost/log/trivial.hpp>
@@ -34,40 +32,6 @@
 namespace Slic3r { namespace tex2color {
 
 using namespace color_utils;
-
-// #define OUTPUT_TEST_RESULT
-
-static void SaveToOFF(const std::string& path, const TriMesh& mesh, const std::vector<RGB>& face_colors)
-{
-    std::filesystem::create_directories(std::filesystem::path(path).parent_path());
-    std::ofstream ofs(path);
-    if (!ofs.is_open()) {
-        BOOST_LOG_TRIVIAL(warning) << "SaveToOFF: failed to open " << path;
-        return;
-    }
-
-    const auto& vertices = mesh.vertices;
-    const auto& faces = mesh.indices;
-
-    ofs << "OFF\n";
-    ofs << vertices.size() << " " << faces.size() << " 0\n";
-
-    for (const auto& v : vertices) {
-        ofs << v.x() << " " << v.y() << " " << v.z() << "\n";
-    }
-
-    for (std::size_t i = 0; i < faces.size(); ++i) {
-        const auto& f = faces[i];
-        ofs << "3 " << f[0] << " " << f[1] << " " << f[2];
-        if (i < face_colors.size()) {
-            ofs << " " << face_colors[i][0] / 255.0
-                << " " << face_colors[i][1] / 255.0
-                << " " << face_colors[i][2] / 255.0
-                << " 1.0";
-        }
-        ofs << "\n";
-    }
-}
 
 static std::vector<std::size_t> count_cluster_label_usage(const std::vector<std::size_t>& face_labels, std::size_t cluster_count)
 {
@@ -691,9 +655,6 @@ static bool repair_cluster_smooth(
             return false;
     }
 
-#ifdef OUTPUT_TEST_RESULT
-    SaveToOFF(std::string(log_prefix) + "_1_repair.off", mesh, face_colors);
-#endif
 
     report(20, "Color clustering");
     if (cancelled()) return false;
@@ -758,14 +719,6 @@ static bool repair_cluster_smooth(
         ensure_all_cluster_centers_used(face_colors, cluster_centers, clustered_face_labels, "cluster assignment");
     }
 
-#ifdef OUTPUT_TEST_RESULT
-    {
-        std::vector<RGB> tmp = out_clustered_face_colors;
-        for (std::size_t i = 0; i < tmp.size(); ++i)
-            tmp[i] = cluster_centers[clustered_face_labels[i]];
-        SaveToOFF(std::string(log_prefix) + "_3_cluster.off", mesh, tmp);
-    }
-#endif
 
     report(65, "Smoothing colors");
     if (cancelled()) return false;
@@ -789,9 +742,6 @@ static bool repair_cluster_smooth(
     for (std::size_t i = 0; i < out_clustered_face_colors.size(); ++i)
         out_clustered_face_colors[i] = cluster_centers[clustered_face_labels[i]];
 
-#ifdef OUTPUT_TEST_RESULT
-    SaveToOFF(std::string(log_prefix) + "_4_smooth.off", mesh, out_clustered_face_colors);
-#endif
 
     report(100, "Completed");
     return true;
@@ -939,9 +889,6 @@ bool TextureToColor(const TriMesh& texture_mesh, const std::vector<std::vector<V
         if (cancel_requested.load() || cancelled()) return false;
     }
     lap("Computing face colors");
-#ifdef OUTPUT_TEST_RESULT
-    SaveToOFF("texture_to_color_0_initialize.off", color_mesh, face_colors);
-#endif
 
     // Map progress from repair_cluster_smooth's [0,100] to TextureToColor's [40,100]
     AlgoProgressCallback rcs_progress = nullptr;

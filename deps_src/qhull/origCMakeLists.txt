@@ -44,8 +44,6 @@
 #
 # If creating a qhull package, please include a pkg-config file based on build/qhull*.pc.in
 #
-# For qhulltest, use the Qt build (src/qhull-all.pro)
-#
 # Qhull ships with cmake-derived sln and proj files for DevStudio 8 2005
 #   See eg/make-vcproj.sh
 #   Change to relative paths
@@ -116,7 +114,6 @@ message(STATUS "To override these options, add -D{OPTION_NAME}=... to the cmake 
 message(STATUS "  Build the debug targets                  -DCMAKE_BUILD_TYPE=Debug")
 message(STATUS)
 message(STATUS "To build and install qhull, enter \"make\" and \"make install\"")
-message(STATUS "To smoketest qhull, enter \"ctest\"")
 message(STATUS)
 
 
@@ -181,20 +178,6 @@ set(
         src/libqhull/DEPRECATED.txt    
 )
 
-set(
-    testqset_HEADERS
-        src/libqhull/mem.h
-        src/libqhull/qset.h
-)
-set(
-    testqset_SOURCES
-        src/libqhull/qset.c
-        src/libqhull/mem.c
-        src/libqhull/usermem.c
-        src/testqset/testqset.c
-        ${testqset_HEADERS}
-)
-
 # Reeentrant Qhull
 
 set(
@@ -248,20 +231,6 @@ set(
         src/libqhull_r/qh-user_r.htm    
 )
 
-set(
-    testqsetr_HEADERS
-        src/libqhull_r/mem_r.h
-        src/libqhull_r/qset_r.h
-)
-set(
-    testqsetr_SOURCES
-        src/libqhull_r/qset_r.c
-        src/libqhull_r/mem_r.c
-        src/libqhull_r/usermem_r.c
-        src/testqset_r/testqset_r.c
-        ${testqsetr_HEADERS}
-)
-
 # C++ interface to reentrant Qhull
 
 set(
@@ -290,7 +259,6 @@ set(
         src/libqhullcpp/RboxPoints.h
         src/libqhullcpp/RoadError.h
         src/libqhullcpp/RoadLogEvent.h
-        src/qhulltest/RoadTest.h
 )
 
 set(

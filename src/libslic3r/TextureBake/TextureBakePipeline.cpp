@@ -16,7 +16,6 @@
 #include "libslic3r/TextureBake/TextureBakeFlip.hpp"
 #include "libslic3r/TextureBake/TextureBakeDecimate.hpp"
 #include "libslic3r/TextureBake/TextureBakeRepair.hpp"
-#include "TextureBakeDebug.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -129,7 +128,7 @@ size_t snap_bottom_to_flat(TriSoup &geometry, float bottom_z, double tol)
 PipelineResult run_pipeline(const TriSoup &input, const HeightSampleFn &sample,
                             const PipelineSettings &settings, const DisplaceBounds &bounds,
                             PipelineMode mode, const std::vector<uint8_t> &face_excluded,
-                            const PipelineProgressFn &on_progress, BakeStageRecorder *debug,
+                            const PipelineProgressFn &on_progress,
                             const ColorSampleFn &color_sample)
 {
     PipelineResult result;
@@ -140,16 +139,10 @@ PipelineResult run_pipeline(const TriSoup &input, const HeightSampleFn &sample,
     // without this it is guesswork which one to attack.
     auto       clock_now = [] { return std::chrono::steady_clock::now(); };
     auto       t_stage   = clock_now();
-    // One call site for both the log line and the debug capture, so a stage cannot appear in one and
-    // be missing from the other. The capture happens after the elapsed time is read: welding the soup
-    // and scanning its edges costs more than some of the stages do, and must not land inside the
-    // measurement it is reporting.
-    const auto lap = [&](const char *stage, const TriSoup &geometry, const std::string &detail = {}) {
+    const auto lap = [&](const char *stage, const TriSoup &geometry) {
         const double ms = std::chrono::duration<double, std::milli>(clock_now() - t_stage).count();
         BOOST_LOG_TRIVIAL(info) << "TextureBake " << stage << ": " << ms << " ms, "
                                 << geometry.triangle_count() << " tris";
-        if (debug != nullptr)
-            debug->capture(stage, geometry, ms, detail);
         t_stage = clock_now();
     };
 
@@ -157,10 +150,6 @@ PipelineResult run_pipeline(const TriSoup &input, const HeightSampleFn &sample,
         result.geometry = input;
         return result;
     }
-    if (debug != nullptr)
-        debug->capture("input", input, 0.0, "as handed to the pipeline");
-    t_stage = clock_now(); // the capture above is not part of the first stage
-
     // 1. Refine to the target edge length.
     SubdivideResult sub = subdivide(
         input, settings.refine_length, face_excluded, /* fast */ false, settings.safety_cap,
@@ -179,7 +168,7 @@ PipelineResult run_pipeline(const TriSoup &input, const HeightSampleFn &sample,
         RegularizeResult reg = regularize_mesh(sub.geometry, sub.face_parent_id,
                                                settings.refine_length, ropts);
         result.collapse_count = reg.collapse_count;
-        lap("regularize", reg.geometry, std::to_string(reg.collapse_count) + " collapses");
+        lap("regularize", reg.geometry);
         if (!report("regularize", 1.0)) {
             result.canceled = true;
             return result;
@@ -241,7 +230,7 @@ PipelineResult run_pipeline(const TriSoup &input, const HeightSampleFn &sample,
                     sub.geometry.exclude_weight[t * 3] = sub.geometry.exclude_weight[t * 3 + 1] =
                         sub.geometry.exclude_weight[t * 3 + 2] = 1.f;
         }
-        lap("paint", sub.geometry, std::to_string(switched) + " faces switched off");
+        lap("paint", sub.geometry);
         if (!report("paint", 1.0)) {
             result.canceled = true;
             return result;
@@ -260,8 +249,7 @@ PipelineResult run_pipeline(const TriSoup &input, const HeightSampleFn &sample,
         BOOST_LOG_TRIVIAL(info) << "TextureBake relocate: moved=" << rel.moved
                                 << " rejected=" << rel.rejected;
         sub.geometry = std::move(rel.geometry);
-        lap("relocate", sub.geometry,
-            "moved " + std::to_string(rel.moved) + ", rejected " + std::to_string(rel.rejected));
+        lap("relocate", sub.geometry);
     }
 
     // 3b. Diagonals along the height field's steps, so they displace into straight walls.
@@ -275,7 +263,7 @@ PipelineResult run_pipeline(const TriSoup &input, const HeightSampleFn &sample,
         FlipResult fl = flip_edges_to_height(sub.geometry, sub.face_parent_id, sample, settings.flip_opts, locked);
         sub.geometry       = std::move(fl.geometry);
         sub.face_parent_id = std::move(fl.face_parent_id);
-        lap("align edges", sub.geometry, std::to_string(fl.flipped) + " flips");
+        lap("align edges", sub.geometry);
         if (!report("align edges", 1.0)) {
             result.canceled = true;
             return result;
@@ -363,7 +351,7 @@ PipelineResult run_pipeline(const TriSoup &input, const HeightSampleFn &sample,
             result.budget_limited     = result.simplified = dec.target_cost_detail;
             displaced                 = std::move(dec.geometry);
             face_color                = std::move(dec.face_color);
-            lap("decimate", displaced, over_budget ? "over budget, simplified" : "flat faces harvested");
+            lap("decimate", displaced);
             BOOST_LOG_TRIVIAL(info) << "TextureBake decimate: " << before << " -> " << displaced.triangle_count()
                                     << (over_budget ? " (budget " : " (flat harvest, budget ") << target << ")";
             parent.clear(); // no longer meaningful
@@ -381,11 +369,10 @@ PipelineResult run_pipeline(const TriSoup &input, const HeightSampleFn &sample,
         const bool clamped = settings.clamp_below_plate || settings.displace.bottom_angle_limit > 0.f;
         if (clamped)
             clamp_below_bottom(displaced, bounds.min.z());
-        size_t snapped = 0;
         if (settings.bottom_snap_tol > 0.0)
-            snapped = snap_bottom_to_flat(displaced, bounds.min.z(), settings.bottom_snap_tol);
+            snap_bottom_to_flat(displaced, bounds.min.z(), settings.bottom_snap_tol);
         if (clamped || settings.bottom_snap_tol > 0.0)
-            lap("bottom clamp + snap", displaced, std::to_string(snapped) + " triangles snapped flat");
+            lap("bottom clamp + snap", displaced);
     }
 
     // 6. Close the T-junctions decimation left behind. Only meaningful when it ran.

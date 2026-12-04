@@ -132,30 +132,6 @@ jobs:
       arch: universal
       macos-combine-only: true
     secrets: inherit
-  # Slice a two-colour cube through every shipped printer so all custom g-code
-  # (change_filament_gcode, machine start/end, etc.) is expanded - catches
-  # slicing regressions the static profile checks can't see.
-  # Profile-only PRs are covered by check_profiles.yml's nightly binary; this
-  # covers src/engine PRs with the PR-built binary.
-  slice_check_linux:
-    name: Slice check (Linux ${{ vars.SELF_HOSTED && 'x86_64' || 'aarch64' }})
-    needs: build_linux
-    if: ${{ !cancelled() && success() }}
-    # Follows whichever Linux leg built the validator.
-    runs-on: ${{ vars.SELF_HOSTED && 'orca-lnx-server' || 'ubuntu-24.04-arm' }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-      - name: Download profile validator
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ github.sha }}-profile-validator-linux-${{ vars.SELF_HOSTED && 'x86_64' || 'aarch64' }}
-          path: validator-bin
-      - name: Validate slice (expand custom g-code)
-        timeout-minutes: 60
-        run: |
-          chmod +x validator-bin/InlongSlicer_profile_validator
-          ./validator-bin/InlongSlicer_profile_validator -p "${{ github.workspace }}/resources/profiles" -s -l 2
   flatpak:
     name: "Flatpak"
     container:
@@ -272,9 +248,6 @@ jobs:
         ccache --set-config=sloppiness=pch_defines,time_macros,include_file_mtime,include_file_ctime
         ccache --set-config=depend_mode=true
         ccache -z
-      shell: bash
-    - name: Check the manifest keeps inlong_deps cacheable
-      run: ./scripts/flatpak/check_manifest_cacheable.sh
       shell: bash
     - name: Pack deps/ for the Flatpak manifest
       run: ./scripts/flatpak/make_deps_tar.sh

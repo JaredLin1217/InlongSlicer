@@ -36,12 +36,6 @@
 #include <vector>
 #include <utility>
 
-// #define SLAPRINT_DO_BENCHMARK
-
-#ifdef SLAPRINT_DO_BENCHMARK
-#include <libnest2d/tools/benchmark.h>
-#endif
-
 #include "I18N.hpp"
 #include "PlaceholderParser.hpp"
 
@@ -740,18 +734,8 @@ void SLAPrint::process(long long *time_cost_with_cache, bool use_cache)
 
     BOOST_LOG_TRIVIAL(info) << "Start slicing process.";
 
-#ifdef SLAPRINT_DO_BENCHMARK
-    Benchmark bench;
-#else
-    struct {
-        void start() {} void stop() {} double getElapsedSec() { return .0; }
-    } bench;
-#endif
-
-    std::array<double, slaposCount + slapsCount> step_times {};
-
     auto apply_steps_on_objects =
-        [this, &st, &printsteps, &step_times, &bench]
+        [this, &st, &printsteps]
         (const std::vector<SLAPrintObjectStep> &steps)
     {
         double incr = 0;
@@ -768,10 +752,7 @@ void SLAPrint::process(long long *time_cost_with_cache, bool use_cache)
 
                 if (po->m_stepmask[step] && po->set_started(step)) {
                     m_report_status(*this, st, printsteps.label(step));
-                    bench.start();
                     printsteps.execute(step, *po);
-                    bench.stop();
-                    step_times[step] += bench.getElapsedSec();
                     throw_if_canceled();
                     po->set_done(step);
                 }
@@ -793,10 +774,7 @@ void SLAPrint::process(long long *time_cost_with_cache, bool use_cache)
 
         if (m_stepmask[currentstep] && set_started(currentstep)) {
             m_report_status(*this, st, printsteps.label(currentstep));
-            bench.start();
             printsteps.execute(currentstep);
-            bench.stop();
-            step_times[slaposCount + currentstep] += bench.getElapsedSec();
             throw_if_canceled();
             set_done(currentstep);
         }
@@ -806,21 +784,6 @@ void SLAPrint::process(long long *time_cost_with_cache, bool use_cache)
 
     // If everything vent well
     m_report_status(*this, 100, L("Slicing done"));
-
-#ifdef SLAPRINT_DO_BENCHMARK
-    std::string csvbenchstr;
-    for (size_t i = 0; i < size_t(slaposCount); ++i)
-        csvbenchstr += printsteps.label(SLAPrintObjectStep(i)) + ";";
-
-    for (size_t i = 0; i < size_t(slapsCount); ++i)
-        csvbenchstr += printsteps.label(SLAPrintStep(i)) + ";";
-
-    csvbenchstr += "\n";
-    for (double t : step_times) csvbenchstr += std::to_string(t) + ";";
-
-    std::cout << "Performance stats: \n" << csvbenchstr << std::endl;
-#endif
-
 }
 
 bool SLAPrint::invalidate_state_by_config_options(const std::vector<t_config_option_key> &opt_keys, bool &invalidate_all_model_objects)

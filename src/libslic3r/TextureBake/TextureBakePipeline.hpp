@@ -29,10 +29,6 @@
 
 namespace Slic3r {
 
-// Optional step-by-step capture; see TextureBakeDebug.hpp. A pointer, and forward declared, so the
-// pipeline header stays free of the mesh types the recorder converts into.
-class BakeStageRecorder;
-
 namespace TextureBake {
 
 enum class PipelineMode
@@ -150,13 +146,11 @@ struct PipelineResult
     bool             simplified         = false;
 };
 
-// `debug`, when given and enabled, receives the mesh after every stage that ran - which is the only
-// way to tell which stage a bad result came from, since each one rewrites the whole mesh.
 PipelineResult run_pipeline(const TriSoup &input, const HeightSampleFn &sample,
                             const PipelineSettings &settings, const DisplaceBounds &bounds,
                             PipelineMode mode, const std::vector<uint8_t> &face_excluded = {},
                             const PipelineProgressFn &on_progress = {},
-                            BakeStageRecorder *debug = nullptr, const ColorSampleFn &color_sample = {});
+                            const ColorSampleFn &color_sample = {});
 
 // Snap anything that ended below the model's original bottom back up to it.
 void clamp_below_bottom(TriSoup &geometry, float bottom_z);

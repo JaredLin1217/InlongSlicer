@@ -243,8 +243,7 @@ python scripts/inlong_id_tool.py --dry-run          # 2. preview the ids — wri
 python scripts/inlong_id_tool.py --generate         # 3. apply them to the profile file(s)
 python scripts/inlong_id_tool.py --update-snapshot  # 4. record the new claims in the snapshot
 python scripts/inlong_id_tool.py --check            # 5. validate the filament_id state
-python scripts/inlong_extra_profile_check.py        # 6. ...and everything else CI checks
-# 7. Commit the profile edits together with scripts/filament_id_snapshot.json, for review.
+# 6. Commit the profile edits together with scripts/filament_id_snapshot.json, for review.
 ```
 
 `--generate` makes every filament's id equal the mint of its own
@@ -259,8 +258,7 @@ and machine preset of every vendor except BBL, which keeps its authoritative `G*
 `setting_id` from base profiles, and fixes the misspelled `settings_id` key — dropped, or, for
 BBL, whose ids have no formula to fall back on, restored under the correct name. It is idempotent and
 byte-preserving (indentation, BOM, and line endings intact, every edited file re-parsed to fail
-loudly), and a no-op on a tree that already passes `scripts/inlong_extra_profile_check.py` — the
-check CI runs over both id kinds, of which `--check` is the `filament_id` half.
+loudly), and a no-op on a tree whose filament IDs already match the rules.
 
 - `--filament-id` limits the run to `filament_id`.
 - `--setting-id` limits the run to `setting_id`. The two exclude each other; pass neither to
@@ -408,14 +406,6 @@ those sites read is Bambu's and stays verbatim — `white_fila_ids` in
 `resources/printers/<model>.json`, `fila_id` in
 `resources/profiles/BBL/filament/filaments_color_codes.json`.
 
-`tests/slic3rutils/test_bambu_filament_ids.cpp` covers the lookups, the payload rewrite and the
-Bambu-specific rules. `inlongslicer_discover_tests` registers a Catch2 tag as a CTest **label**,
-not as part of the test name, so `-R` matches nothing here and the filter is `-L`:
-
-```bash
-ctest --test-dir <build dir>/tests/slic3rutils -L BambuFilamentIds
-```
-
 ### Three places the map deliberately does not reach
 
 The map and its lookups live in the GUI library, which libslic3r cannot link against and which a
@@ -453,10 +443,9 @@ above and carries no translation. It has no callers today and its plate list is 
 for `printer_model_id`, so it is not a live gap — but wiring it up without adding the reverse
 map would silently reproduce the bug.
 
-## How CI enforces this
+## Maintaining the filament ID snapshot
 
-Profile CI (`check_profiles.yml`) runs `check_filament_ids()` tree-wide via
-`scripts/inlong_extra_profile_check.py`. Its ground truth is
+The filament ID authoring tool checks the tree against
 **`scripts/filament_id_snapshot.json` — the sanctioned state**: the id state derived from the
 tree must equal the snapshot exactly, in both directions. Any change to the id landscape
 therefore surfaces as a diff to that file, and **that snapshot diff is what maintainers review
@@ -498,9 +487,7 @@ the correspondence belongs. Any other new sharing via a *declared* id is caught 
 check; sharing through inheritance carries no declaration to check and surfaces only as a new
 claim in the snapshot diff — which is exactly why that diff is the gate.
 
-`inlong_extra_profile_check.py` separately holds every declared id to the AMS 8-character limit,
-tree-wide and for every vendor alike, scoped to the presets a vendor's index actually
-references (a file the index never loads cannot break AMS matching).
+The AMS limit is eight characters for the filament IDs declared by loaded presets.
 
 Complementing the Python checks, CI also runs the C++ profile validator with `-f`
 (`check_filament_subtypes`): it loads the bundle exactly as the app does and flags any printer

@@ -367,15 +367,6 @@ function build_slicer() {
             find ./InlongSlicer.app/ -name '.DS_Store' -delete
             verify_python_runtime ./InlongSlicer.app
 
-            # Copy InlongSlicer_profile_validator.app if it exists
-            if [ -f "../src$BUILD_DIR_CONFIG_SUBDIR/InlongSlicer_profile_validator.app/Contents/MacOS/InlongSlicer_profile_validator" ]; then
-                echo "Copying InlongSlicer_profile_validator.app..."
-                rm -rf ./InlongSlicer_profile_validator.app
-                cp -pR "../src$BUILD_DIR_CONFIG_SUBDIR/InlongSlicer_profile_validator.app" ./InlongSlicer_profile_validator.app
-                # delete .DS_Store file
-                find ./InlongSlicer_profile_validator.app/ -name '.DS_Store' -delete
-                verify_python_runtime ./InlongSlicer_profile_validator.app
-            fi
         )
 
         # extract version
@@ -430,20 +421,8 @@ function build_universal() {
     echo "Creating universal binaries for InlongSlicer.app..."
     lipo_dir "$UNIVERSAL_APP" "$X86_64_APP"
     echo "Universal InlongSlicer.app created at $UNIVERSAL_APP"
-    echo "Universal InlongSlicer.app created at $UNIVERSAL_APP"
     verify_python_runtime "$UNIVERSAL_APP"
 
-    # Create universal binary for profile validator if it exists
-    ARM64_VALIDATOR="$PROJECT_DIR/build/arm64/InlongSlicer/InlongSlicer_profile_validator.app"
-    X86_64_VALIDATOR="$PROJECT_DIR/build/x86_64/InlongSlicer/InlongSlicer_profile_validator.app"
-    if [ -d "$ARM64_VALIDATOR" ] && [ -d "$X86_64_VALIDATOR" ]; then
-        echo "Creating universal binaries for InlongSlicer_profile_validator.app..."
-        UNIVERSAL_VALIDATOR_APP="$PROJECT_BUILD_DIR/InlongSlicer/InlongSlicer_profile_validator.app"
-        rm -rf "$UNIVERSAL_VALIDATOR_APP"
-        cp -R "$ARM64_VALIDATOR" "$UNIVERSAL_VALIDATOR_APP"
-        lipo_dir "$UNIVERSAL_VALIDATOR_APP" "$X86_64_VALIDATOR"
-        echo "Universal InlongSlicer_profile_validator.app created at $UNIVERSAL_VALIDATOR_APP"
-    fi
 }
 
 case "${BUILD_TARGET}" in

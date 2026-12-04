@@ -23,11 +23,6 @@
 
 namespace Slic3r {
 
-// Optional step-by-step capture of a bake; see TextureBake/TextureBakeDebug.hpp. Forward declared and
-// taken by pointer so this header, which most of the texture feature includes, does not grow a
-// dependency for something only the debug view and the benchmarks use.
-class BakeStageRecorder;
-
 class ModelVolume;
 
 // Bits of subdivide_mesh_adaptive()'s per-triangle `refine_region` mask. See that function.
@@ -1036,7 +1031,6 @@ indexed_triangle_set build_texture_displacement(const indexed_triangle_set      
                                                  const Transform3d                           &volume_to_world = Transform3d::Identity(),
                                                  // When given and enabled, receives the mesh after each
                                                  // stage, already brought back into `base_mesh`'s frame.
-                                                 BakeStageRecorder                           *debug = nullptr,
                                                  // When given, receives what the bake spent.
                                                  TextureBakeStats                            *stats = nullptr,
                                                  // The model's own UV channel; see above.

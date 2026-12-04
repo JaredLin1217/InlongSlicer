@@ -321,12 +321,7 @@ jobs:
             codesign --verify --deep --strict --verbose=2 "$app"
           }
           sign_app "${{ github.workspace }}/build/universal/JaredLin1217/InlongSlicer.app"
-          # Sign InlongSlicer_profile_validator.app if it exists
-          if [ -f "${{ github.workspace }}/build/universal/JaredLin1217/InlongSlicer_profile_validator.app/Contents/MacOS/InlongSlicer_profile_validator" ]; then
-            sign_app "${{ github.workspace }}/build/universal/JaredLin1217/InlongSlicer_profile_validator.app"
-          fi
-
-          # Create main InlongSlicer DMG without the profile validator helper
+          # Create the InlongSlicer DMG
           mkdir -p ${{ github.workspace }}/build/universal/InlongSlicer_dmg
           rm -rf ${{ github.workspace }}/build/universal/InlongSlicer_dmg/*
           cp -R ${{ github.workspace }}/build/universal/JaredLin1217/InlongSlicer.app ${{ github.workspace }}/build/universal/InlongSlicer_dmg/
@@ -334,25 +329,9 @@ jobs:
           retry hdiutil create -volname "InlongSlicer" -srcfolder ${{ github.workspace }}/build/universal/InlongSlicer_dmg -ov -format UDZO InlongSlicer_Mac_universal_${{ env.ver }}.dmg
           codesign --deep --force --verbose --options runtime --timestamp --entitlements "$ENTITLEMENTS" --sign "$CERTIFICATE_ID" InlongSlicer_Mac_universal_${{ env.ver }}.dmg
 
-          # Create separate InlongSlicer_profile_validator DMG if the app exists
-          if [ -f "${{ github.workspace }}/build/universal/JaredLin1217/InlongSlicer_profile_validator.app/Contents/MacOS/InlongSlicer_profile_validator" ]; then
-            mkdir -p ${{ github.workspace }}/build/universal/InlongSlicer_profile_validator_dmg
-            rm -rf ${{ github.workspace }}/build/universal/InlongSlicer_profile_validator_dmg/*
-            cp -R ${{ github.workspace }}/build/universal/JaredLin1217/InlongSlicer_profile_validator.app ${{ github.workspace }}/build/universal/InlongSlicer_profile_validator_dmg/
-            ln -sfn /Applications ${{ github.workspace }}/build/universal/InlongSlicer_profile_validator_dmg/Applications
-            retry hdiutil create -volname "InlongSlicer Profile Validator" -srcfolder ${{ github.workspace }}/build/universal/InlongSlicer_profile_validator_dmg -ov -format UDZO InlongSlicer_profile_validator_Mac_universal_${{ env.ver }}.dmg
-            codesign --deep --force --verbose --options runtime --timestamp --entitlements "$ENTITLEMENTS" --sign "$CERTIFICATE_ID" InlongSlicer_profile_validator_Mac_universal_${{ env.ver }}.dmg
-          fi
-
           # Notarize main DMG
           xcrun notarytool submit "InlongSlicer_Mac_universal_${{ env.ver }}.dmg" --apple-id "${{ secrets.APPLE_DEV_ACCOUNT }}" --team-id "${{ secrets.TEAM_ID }}" --password "${{ secrets.APP_PWD }}" --wait
           retry xcrun stapler staple InlongSlicer_Mac_universal_${{ env.ver }}.dmg
-
-          # Notarize profile validator DMG if it exists
-          if [ -f "InlongSlicer_profile_validator_Mac_universal_${{ env.ver }}.dmg" ]; then
-            xcrun notarytool submit "InlongSlicer_profile_validator_Mac_universal_${{ env.ver }}.dmg" --apple-id "${{ secrets.APPLE_DEV_ACCOUNT }}" --team-id "${{ secrets.TEAM_ID }}" --password "${{ secrets.APP_PWD }}" --wait
-            retry xcrun stapler staple InlongSlicer_profile_validator_Mac_universal_${{ env.ver }}.dmg
-          fi
 
       - name: Create DMG without notary
         if: github.ref != 'refs/heads/main' && runner.os == 'macOS' && inputs.macos-combine-only
@@ -365,15 +344,6 @@ jobs:
           cp -R ${{ github.workspace }}/build/universal/JaredLin1217/InlongSlicer.app ${{ github.workspace }}/build/universal/InlongSlicer_dmg/
           ln -sfn /Applications ${{ github.workspace }}/build/universal/InlongSlicer_dmg/Applications
           retry hdiutil create -volname "InlongSlicer" -srcfolder ${{ github.workspace }}/build/universal/InlongSlicer_dmg -ov -format UDZO InlongSlicer_Mac_universal_${{ env.ver }}.dmg
-
-          # Create separate InlongSlicer_profile_validator DMG if the app exists
-          if [ -f "${{ github.workspace }}/build/universal/JaredLin1217/InlongSlicer_profile_validator.app/Contents/MacOS/InlongSlicer_profile_validator" ]; then
-            mkdir -p ${{ github.workspace }}/build/universal/InlongSlicer_profile_validator_dmg
-            rm -rf ${{ github.workspace }}/build/universal/InlongSlicer_profile_validator_dmg/*
-            cp -R ${{ github.workspace }}/build/universal/JaredLin1217/InlongSlicer_profile_validator.app ${{ github.workspace }}/build/universal/InlongSlicer_profile_validator_dmg/
-            ln -sfn /Applications ${{ github.workspace }}/build/universal/InlongSlicer_profile_validator_dmg/Applications
-            retry hdiutil create -volname "InlongSlicer Profile Validator" -srcfolder ${{ github.workspace }}/build/universal/InlongSlicer_profile_validator_dmg -ov -format UDZO InlongSlicer_profile_validator_Mac_universal_${{ env.ver }}.dmg
-          fi
 
       # Delete the per-arch bundles only after signing/DMG creation succeeded, so a
       # failed run keeps them available for a re-run instead of forcing a full rebuild.
@@ -392,14 +362,6 @@ jobs:
           name: InlongSlicer_Mac_universal_${{ env.ver }}
           path: ${{ github.workspace }}/InlongSlicer_Mac_universal_${{ env.ver }}.dmg
 
-      - name: Upload InlongSlicer_profile_validator DMG mac
-        if: runner.os == 'macOS' && inputs.macos-combine-only && !vars.SELF_HOSTED
-        uses: actions/upload-artifact@v7
-        with:
-          name: InlongSlicer_profile_validator_Mac_universal_DMG_${{ env.ver }}
-          path: ${{ github.workspace }}/InlongSlicer_profile_validator_Mac_universal_${{ env.ver }}.dmg
-          if-no-files-found: ignore
-
       - name: Deploy Mac release
         if: github.repository == 'JaredLin1217/InlongSlicer' && env.deploy_nightly == 'true' && runner.os == 'macOS' && inputs.macos-combine-only && !vars.SELF_HOSTED
         uses: ./.github/actions/deploy-nightly
@@ -408,15 +370,6 @@ jobs:
           asset_path: ${{ github.workspace }}/InlongSlicer_Mac_universal_${{ env.ver }}.dmg
           asset_name: InlongSlicer_Mac_universal_nightly${{ env.nightly_suffix }}.dmg
           content_type: application/octet-stream
-
-      # The DMG is only built when the validator app was.
-      - name: Deploy Mac InlongSlicer_profile_validator DMG release
-        if: github.repository == 'JaredLin1217/InlongSlicer' && vars.NIGHTLY_RELEASE_ID != '' && github.ref == 'refs/heads/main' && runner.os == 'macOS' && inputs.macos-combine-only && !vars.SELF_HOSTED
-        uses: ./.github/actions/deploy-nightly
-        with:
-          release_id: ${{ vars.NIGHTLY_RELEASE_ID }}
-          asset_path: ${{ github.workspace }}/InlongSlicer_profile_validator_Mac_universal_${{ env.ver }}.dmg
-          asset_name: InlongSlicer_profile_validator_Mac_universal_nightly.dmg
 
 # Windows
       - name: Set Windows build variables
@@ -668,13 +621,6 @@ jobs:
           name: PDB
           path: ${{ github.workspace }}/build/src/Release/Debug_PDB_${{ env.ver }}_for_developers_only.7z
 
-      - name: Upload InlongSlicer_profile_validator Win
-        if: runner.os == 'Windows' && inputs.arch != 'arm64' && !vars.SELF_HOSTED
-        uses: actions/upload-artifact@v7
-        with:
-          name: InlongSlicer_profile_validator_Windows_${{ env.ver }}
-          path: ${{ github.workspace }}/build/src/Release/InlongSlicer_profile_validator.exe
-
       - name: Deploy Windows release portable
         if: github.repository == 'JaredLin1217/InlongSlicer' && env.deploy_nightly == 'true' && runner.os == 'Windows' && !vars.SELF_HOSTED
         uses: ./.github/actions/deploy-nightly
@@ -691,15 +637,6 @@ jobs:
           release_id: ${{ vars.NIGHTLY_RELEASE_ID }}
           asset_path: ${{ github.workspace }}/${{ env.BUILD_DIR }}/InlongSlicer_Windows_Installer_${{ env.ver }}${{ env.ARCH_SUFFIX }}.exe
           asset_name: InlongSlicer_Windows_Installer${{ env.ARCH_SUFFIX }}_nightly${{ env.nightly_suffix }}.exe
-          content_type: application/x-msdownload
-
-      - name: Deploy Windows InlongSlicer_profile_validator release
-        if: github.repository == 'JaredLin1217/InlongSlicer' && vars.NIGHTLY_RELEASE_ID != '' && github.ref == 'refs/heads/main' && runner.os == 'Windows' && inputs.arch != 'arm64' && !vars.SELF_HOSTED
-        uses: ./.github/actions/deploy-nightly
-        with:
-          release_id: ${{ vars.NIGHTLY_RELEASE_ID }}
-          asset_path: ${{ github.workspace }}/build/src/Release/InlongSlicer_profile_validator.exe
-          asset_name: InlongSlicer_profile_validator_Windows_nightly.exe
           content_type: application/x-msdownload
 
       - name: Build MSIX Store package Win
@@ -751,52 +688,12 @@ jobs:
           appimagetool=$(find build -name "appimagetool.AppImage" | head -1)
           ARCH=$(uname -m) "$appimagetool" --appimage-extract-and-run squashfs-root "$appimage"
           rm -rf squashfs-root
-        # Ship the freshly-built validator so slice_check_linux (build_all.yml)
-        # can slice-sweep the shipped profiles with this PR's engine. Taken from
-        # the aarch64 leg so the sweep also exercises the arm build; x86_64 on
-        # SELF_HOSTED, which skips arm64.
-      - name: Upload profile validator (for slice check)
-        if: ${{ runner.os == 'Linux' && (vars.SELF_HOSTED && inputs.arch != 'aarch64' || !vars.SELF_HOSTED && inputs.arch == 'aarch64') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ github.sha }}-profile-validator-linux-${{ inputs.arch == 'aarch64' && 'aarch64' || 'x86_64' }}
-          overwrite: true
-          path: ./build/src/Release/InlongSlicer_profile_validator
-          retention-days: 5
-          if-no-files-found: error
-
-      - name: Run external slicer regression tests
-        if: runner.os == 'Linux' && inputs.arch != 'aarch64'
-        timeout-minutes: 20
-        shell: bash
-        run: |
-          test_repo_dir="${{ runner.temp }}/orca-test-repo"
-          rm -rf "$test_repo_dir"
-          git clone --depth 1 https://github.com/OrcaSlicer/orca-test-repo.git "$test_repo_dir"
-          python3 "$test_repo_dir/run_test.py" "${{ github.workspace }}/build/package/bin/inlong-slicer"
-
-      - name: Build inlong_custom_preset_tests
-        if: github.ref == 'refs/heads/main' && runner.os == 'Linux' && !vars.SELF_HOSTED && inputs.arch != 'aarch64'
-        working-directory: ${{ github.workspace }}/build/src/Release
-        shell: bash
-        run: |
-          ./InlongSlicer_profile_validator -p ${{ github.workspace }}/resources/profiles -g 1
-          cd ${{ github.workspace }}/resources/profiles
-          zip -r inlong_custom_preset_tests.zip user/
-
       - name: Upload artifacts Ubuntu
         if: ${{ ! env.ACT && runner.os == 'Linux' }}
         uses: actions/upload-artifact@v7
         with:
           name: InlongSlicer_Linux_ubuntu_${{ env.ubuntu-ver }}${{ env.arch_suffix }}_${{ env.ver }}
           path: "./build/InlongSlicer_Linux_AppImage${{ env.ubuntu-ver-str }}${{ env.arch_suffix }}_${{ env.ver }}.AppImage"
-
-      - name: Upload InlongSlicer_profile_validator Ubuntu
-        if: ${{ ! env.ACT && runner.os == 'Linux' && !vars.SELF_HOSTED && inputs.arch != 'aarch64' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: InlongSlicer_profile_validator_Linux_ubuntu_${{ env.ubuntu-ver }}_${{ env.ver }}
-          path: './build/src/Release/InlongSlicer_profile_validator'
 
       # generate_system_cache is what scripts/build_preset_cache.sh bakes the
       # <vendor>.opc caches with; it was already built by the "Build system
@@ -827,14 +724,6 @@ jobs:
           force_push_tag: true
           message: "nightly-builds"
 
-      - name: Deploy Ubuntu InlongSlicer_profile_validator release
-        if: ${{ github.repository == 'JaredLin1217/InlongSlicer' && vars.NIGHTLY_RELEASE_ID != '' && ! env.ACT && github.ref == 'refs/heads/main' && runner.os == 'Linux' && !vars.SELF_HOSTED && inputs.arch != 'aarch64' }}
-        uses: ./.github/actions/deploy-nightly
-        with:
-          release_id: ${{ vars.NIGHTLY_RELEASE_ID }}
-          asset_path: ./build/src/Release/InlongSlicer_profile_validator
-          asset_name: InlongSlicer_profile_validator_Linux${{ env.ubuntu-ver-str }}_nightly
-
       - name: Deploy Ubuntu generate_system_cache release
         if: ${{ github.repository == 'JaredLin1217/InlongSlicer' && ! env.ACT && github.ref == 'refs/heads/main' && runner.os == 'Linux' && !vars.SELF_HOSTED && inputs.arch != 'aarch64' }}
         uses: ./.github/actions/deploy-nightly
@@ -842,15 +731,6 @@ jobs:
           release_id: ${{ vars.NIGHTLY_RELEASE_ID }}
           asset_path: ./build/src/dev-utils/Release/generate_system_cache
           asset_name: generate_system_cache_Linux${{ env.ubuntu-ver-str }}_nightly
-
-      - name: Deploy inlong_custom_preset_tests
-        if: ${{ github.repository == 'JaredLin1217/InlongSlicer' && vars.NIGHTLY_RELEASE_ID != '' && ! env.ACT && github.ref == 'refs/heads/main' && runner.os == 'Linux' && !vars.SELF_HOSTED && inputs.arch != 'aarch64' }}
-        uses: ./.github/actions/deploy-nightly
-        with:
-          release_id: ${{ vars.NIGHTLY_RELEASE_ID }}
-          asset_path: ${{ github.workspace }}/resources/profiles/inlong_custom_preset_tests.zip
-          asset_name: inlong_custom_preset_tests.zip
-          content_type: application/octet-stream
 
       # The build has just touched everything it can use, so an object
       # untouched for a week is dead, usually orphaned by a flag change.

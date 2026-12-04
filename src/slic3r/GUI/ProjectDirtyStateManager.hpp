@@ -37,9 +37,6 @@ public:
         ProjectDirtyStateManager &m_owner;
     };
 
-#if ENABLE_PROJECT_DIRTY_STATE_DEBUG_WINDOW
-    void render_debug_window() const;
-#endif // ENABLE_PROJECT_DIRTY_STATE_DEBUG_WINDOW
 
 private:
     void notify_dirty_change(bool was_dirty, const char *source);

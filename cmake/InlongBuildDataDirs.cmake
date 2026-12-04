@@ -21,9 +21,6 @@ add_custom_target(prepare_empty_data_dirs ALL
     VERBATIM
 )
 add_dependencies(InlongSlicer prepare_empty_data_dirs)
-if (TARGET InlongSlicer_profile_validator)
-    add_dependencies(InlongSlicer_profile_validator prepare_empty_data_dirs)
-endif ()
 # InlongSlicer_app_gui already depends on InlongSlicer.
 
 # Also cover direct installs and INSTALL builds that skip project dependencies.

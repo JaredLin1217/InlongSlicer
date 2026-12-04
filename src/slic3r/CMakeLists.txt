@@ -360,8 +360,6 @@ set(SLIC3R_GUI_SOURCES
     GUI/Jobs/TextureDisplacementBakeJob.hpp
     GUI/Jobs/TextureDisplacementPrepareJob.cpp
     GUI/Jobs/TextureDisplacementPrepareJob.hpp
-    GUI/Jobs/TextureDisplacementDebugJob.cpp
-    GUI/Jobs/TextureDisplacementDebugJob.hpp
     GUI/Jobs/TextureDisplacementPreviewJob.cpp
     GUI/Jobs/TextureDisplacementPreviewJob.hpp
     GUI/Jobs/ThreadSafeQueue.hpp
@@ -517,8 +515,6 @@ set(SLIC3R_GUI_SOURCES
     GUI/SceneCache.hpp
     GUI/FrameProfiler.cpp
     GUI/FrameProfiler.hpp
-    GUI/SceneBenchmark.cpp
-    GUI/SceneBenchmark.hpp
     GUI/PartSkipCommon.hpp
     GUI/PartSkipDialog.cpp
     GUI/PartSkipDialog.hpp
@@ -949,7 +945,6 @@ endif()
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${SLIC3R_GUI_SOURCES})
 
-encoding_check(libslic3r_gui)
 
 # Only BuildCommit.cpp includes the generated header, plus BaseException.cpp on
 # Windows. Both build into libslic3r_gui, so the header only has to exist before

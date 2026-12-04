@@ -35,11 +35,6 @@ SUBDIRS += user_eg         #user programs linked to libqhull_r
 SUBDIRS += user_eg2  
 SUBDIRS += user_eg3        #user program with libqhullcpp and libqhullstatic_r
 
-SUBDIRS += qhulltest       #C++ test program with Qt, libqhullcpp, and libqhullstatic_r
-SUBDIRS += testqset        #test program for qset.c with mem.c
-SUBDIRS += testqset_r      #test program for qset_r.c with mem_r.c
-                           #See eg/q_test for qhull tests
-
 OTHER_FILES += Changes.txt
 OTHER_FILES += CMakeLists.txt
 OTHER_FILES += Make-config.sh
@@ -52,8 +47,6 @@ OTHER_FILES += ../Makefile
 OTHER_FILES += ../README.txt
 OTHER_FILES += ../REGISTER.txt
 OTHER_FILES += ../eg/q_eg
-OTHER_FILES += ../eg/q_egtest
-OTHER_FILES += ../eg/q_test
 OTHER_FILES += ../html/index.htm
 OTHER_FILES += ../html/qconvex.htm
 OTHER_FILES += ../html/qdelau_f.htm

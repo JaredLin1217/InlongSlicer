@@ -112,7 +112,6 @@ option(SLIC3R_STATIC            "Compile Inlong Slicer with static libraries (Bo
 option(SLIC3R_GUI               "Compile Inlong Slicer with GUI components (OpenGL, wxWidgets)" 1)
 option(SLIC3R_CAD               "Compile Inlong Slicer with the parametric Design/CAD tab (needs OCCT ModelingAlgorithms)" 1)
 option(SLIC3R_FHS               "Assume Inlong Slicer is to be installed in a FHS directory structure" 0)
-option(SLIC3R_PROFILE           "Compile Inlong Slicer with an invasive Shiny profiler" 0)
 option(SLIC3R_PCH               "Use precompiled headers" 1)
 option(SLIC3R_WARNINGS          "Emit compiler warnings for InlongSlicer sources" 1)
 option(SLIC3R_BUNDLED_WARNINGS  "Emit compiler warnings for bundled third-party sources" 0)
@@ -315,7 +314,7 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(CMAKE_INSTALL_RPATH "$ORIGIN")
 endif ()
 
-option(INLONG_TOOLS       "Build Inlong tools" OFF)
+option(INLONG_TOOLS       "Build the Inlong system preset cache generator" OFF)
 
 if (FLATPAK)
     set(SLIC3R_FHS ON CACHE BOOL "" FORCE)
@@ -715,11 +714,6 @@ add_definitions(-DwxUSE_UNICODE -D_UNICODE -DUNICODE -DWXINTL_NO_GETTEXT_MACRO)
 
 # Disable unsafe implicit wxString to const char* / std::string and vice versa. This implicit conversion breaks the UTF-8 encoding quite often.
 add_definitions(-DwxNO_UNSAFE_WXSTRING_CONV)
-
-if (SLIC3R_PROFILE)
-    message("Inlong Slicer will be built with a Shiny invasive profiler")
-    add_definitions(-DSLIC3R_PROFILE)
-endif ()
 
 # Disable optimization for RelWithDebInfo
 if(CMAKE_C_FLAGS_RELWITHDEBINFO MATCHES "/O2")
@@ -1359,9 +1353,6 @@ if (WIN32)
     set(INLONG_ONLY_INSTALL_DEPS InlongSlicer gettext_po_to_mo)
     if(TARGET InlongSlicer_app_gui)
         list(APPEND INLONG_ONLY_INSTALL_DEPS InlongSlicer_app_gui)
-    endif()
-    if(TARGET InlongSlicer_profile_validator)
-        list(APPEND INLONG_ONLY_INSTALL_DEPS InlongSlicer_profile_validator)
     endif()
     if(TARGET COPY_DLLS)
         list(APPEND INLONG_ONLY_INSTALL_DEPS COPY_DLLS)

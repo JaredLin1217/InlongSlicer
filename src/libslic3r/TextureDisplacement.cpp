@@ -45,7 +45,6 @@
 #include "TriangleMesh.hpp"
 #include "TextureBake/TextureBakeDisplace.hpp"
 #include "TriangleSelector.hpp"
-#include "TextureBake/TextureBakeDebug.hpp"
 #include "TextureBake/TextureBakeMesh.hpp"
 #include "TextureBake/TextureBakePipeline.hpp"
 #include "TextureBake/TextureBakeIndex.hpp"
@@ -2722,7 +2721,6 @@ indexed_triangle_set build_texture_displacement_v2(const indexed_triangle_set   
                                                    const DisplacementProgressFn                &progress,
                                                    const TextureColorRequest                   *color,
                                                    bool                                         flip_normals,
-                                                   BakeStageRecorder                           *debug,
                                                    TextureBakeStats                            *stats,
                                                    const std::vector<Vec2f>                    *model_uv,
                                                    float                                        resting_drop)
@@ -2915,18 +2913,12 @@ indexed_triangle_set build_texture_displacement_v2(const indexed_triangle_set   
                             return color_sampler(p, n);
                         })
                       : TextureBake::ColorSampleFn{};
-    // The pipeline works on `oriented`, whose winding was reversed above for a mirrored placement, so
-    // the stages it records are wound the same way. Note where they start and turn the whole range
-    // back afterwards, exactly as the result itself is turned back below.
-    const size_t                debug_mark = (debug != nullptr) ? debug->mark() : 0;
-    TextureBake::PipelineResult result     = TextureBake::run_pipeline(
+    TextureBake::PipelineResult result = TextureBake::run_pipeline(
         TextureBake::to_soup(oriented, excluded), sample, settings, bounds, mode, excluded,
         [&progress](const char *, double f) {
             return !progress || progress(std::clamp(int(f * 100.0), 0, 99));
         },
-        debug, color_sample);
-    if (debug != nullptr && flip_normals)
-        debug->rebase(debug_mark, nullptr, /* flip_winding */ true);
+        color_sample);
     if (result.canceled || result.geometry.empty())
         return {};
 
@@ -3032,7 +3024,6 @@ static indexed_triangle_set build_texture_displacement_in_place(
     const DisplacementProgressFn                &progress,
     const TextureColorRequest                   *color,
     bool                                         flip_normals,
-    BakeStageRecorder                           *debug,
     TextureBakeStats                            *stats,
     const std::vector<Vec2f>                    *model_uv,
     float                                        resting_drop)
@@ -3042,19 +3033,6 @@ static indexed_triangle_set build_texture_displacement_in_place(
     // Returns true to keep going. An aborted run returns {} (see the header): an empty mesh is the
     // one result no caller can mistake for a finished bake and commit onto the volume.
     const auto report = [&progress](int percent) { return !progress || progress(percent); };
-
-    // Stage capture for the debug view. A stage is timed from the end of the previous one, so the
-    // capture itself - a copy plus an edge scan - sits outside every measurement it reports.
-    auto       stage_clock = std::chrono::steady_clock::now();
-    const auto capture     = [&](const char *name, const indexed_triangle_set &m,
-                             const std::string &detail = {}) {
-        if (debug == nullptr)
-            return;
-        const double ms =
-            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - stage_clock).count();
-        debug->capture(name, m.vertices, m.indices, ms, detail);
-        stage_clock = std::chrono::steady_clock::now();
-    };
 
     indexed_triangle_set mesh = base_mesh;
     // TriangleSelector's vertex array starts with the mesh's own vertices (any extra ones, created
@@ -3068,11 +3046,10 @@ static indexed_triangle_set build_texture_displacement_in_place(
     if (mesh.vertices.empty() || mesh.indices.empty())
         return mesh;
 
-    capture("input", mesh, "as handed to the bake");
 
     if (options.pipeline_v2)
         return build_texture_displacement_v2(mesh, layers, facets_data, options, progress, color, flip_normals,
-                                             debug, stats, model_uv, resting_drop);
+                                             stats, model_uv, resting_drop);
 
     // Layers are combined in slot order, like stacked layers in an image editor: each one folds its
     // own displacement into the running total via its blend mode (see TextureBlendMode).
@@ -3411,14 +3388,10 @@ static indexed_triangle_set build_texture_displacement_in_place(
         resting_z = std::min(resting_z, v.z());
     resting_z -= resting_drop;
 
-    size_t moved_count = 0;
     for (size_t vi = 0; vi < mesh.vertices.size(); ++vi)
         if (displaced[vi]) {
             mesh.vertices[vi] += vertex_normals[vi] * displacement[vi];
-            ++moved_count;
         }
-    capture("displace", mesh, std::to_string(moved_count) + " of " +
-                                  std::to_string(mesh.vertices.size()) + " vertices moved");
 
     // Post-process relaxation of what the height maps left behind, restricted to the vertices that
     // actually moved - the untouched part of the model keeps its exact geometry, and the ring of
@@ -3439,9 +3412,6 @@ static indexed_triangle_set build_texture_displacement_in_place(
                              progress ? DisplacementProgressFn([&report, it = options.smooth_iterations](int pass) {
                                  return report(70 + (29 * (pass + 1)) / std::max(it, 1));
                              }) : DisplacementProgressFn{});
-        capture("smooth", mesh,
-                std::to_string(options.smooth_iterations) + " iterations at strength " +
-                    std::to_string(options.smooth_strength));
     }
 
     // Nothing driven below the model's own resting plane can be printed: it is either through the
@@ -3451,15 +3421,11 @@ static indexed_triangle_set build_texture_displacement_in_place(
     // up below it, so downward relief that stays clear of the plate is left alone. Runs in world
     // space (see build_texture_displacement()), so this really is the plate and not some scaled
     // stand-in for it.
-    size_t clamped_count = 0;
     if (resting_z < std::numeric_limits<float>::max())
         for (size_t vi = 0; vi < mesh.vertices.size(); ++vi)
             if (displaced[vi] && mesh.vertices[vi].z() < resting_z) {
                 mesh.vertices[vi].z() = resting_z;
-                ++clamped_count;
             }
-    capture("clamp to plate", mesh, std::to_string(clamped_count) + " vertices raised to z = " +
-                                        std::to_string(resting_z));
 
     if (!report(99))
         return {};
@@ -3499,7 +3465,6 @@ indexed_triangle_set build_texture_displacement(const indexed_triangle_set      
                                                  const DisplacementProgressFn                &progress,
                                                  const TextureColorRequest                   *color,
                                                  const Transform3d                           &volume_to_world,
-                                                 BakeStageRecorder                           *debug,
                                                  TextureBakeStats                            *stats,
                                                  const std::vector<Vec2f>                    *model_uv,
                                                  const Vec3d                                 *texture_anchor,
@@ -3514,7 +3479,7 @@ indexed_triangle_set build_texture_displacement(const indexed_triangle_set      
                                                           texture_displacement_bake_frame(volume_to_world);
     if (frame.matrix().isApprox(Transform3d::Identity().matrix()))
         return build_texture_displacement_in_place(base_mesh, layers, facets_data, options, progress, color,
-                                                   false, debug, stats, model_uv, resting_drop);
+                                                   false, stats, model_uv, resting_drop);
 
     const Transform3d to_local = frame.inverse();
     // A mirroring placement leaves the positions correct but every winding-derived normal pointing
@@ -3527,15 +3492,10 @@ indexed_triangle_set build_texture_displacement(const indexed_triangle_set      
     for (Vec3f &v : world.vertices)
         v = (frame * v.cast<double>()).cast<float>();
 
-    const size_t         debug_mark = (debug != nullptr) ? debug->mark() : 0;
     // The UV channel rides along untouched: a uv is a coordinate in the texture, not on the model, so
     // the frame the mesh is measured in does not reach it.
     indexed_triangle_set out = build_texture_displacement_in_place(world, layers, facets_data, options, progress,
-                                                                   color, mirrored, debug, stats, model_uv, resting_drop);
-    // Everything the bake recorded is in world millimetres, like `out` itself. The debug view draws in
-    // the volume's local frame, so the stages are brought back the same way the result is.
-    if (debug != nullptr)
-        debug->rebase(debug_mark, &to_local, /* flip_winding */ false);
+                                                                   color, mirrored, stats, model_uv, resting_drop);
     // A cancelled run returns {} and must stay {} - an empty mesh is the signal the caller checks
     // before committing anything onto the volume.
     if (out.vertices.empty())
@@ -3608,7 +3568,7 @@ indexed_triangle_set build_texture_displacement(const ModelVolume &volume)
 
     return build_texture_displacement(volume.mesh().its, volume.texture_displacement_layers, facets_data,
                                       volume.texture_displacement_options, {}, nullptr,
-                                      texture_displacement_volume_to_world(volume), nullptr, nullptr,
+                                      texture_displacement_volume_to_world(volume), nullptr,
                                       volume.has_texture_uv() ? &volume.texture_uv : nullptr);
 }
 

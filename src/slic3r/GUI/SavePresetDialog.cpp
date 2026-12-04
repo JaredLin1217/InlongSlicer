@@ -50,6 +50,8 @@ namespace Slic3r { namespace GUI {
 
 #define BORDER_W 10
 
+static constexpr char invalid_preset_name_characters[] = "<>[]:/\\|?*\"";
+
 //-----------------------------------------------
 //          SavePresetDialog::Item
 //-----------------------------------------------
@@ -60,22 +62,23 @@ SavePresetDialog::Item::Item(Preset::Type type, const std::string &suffix, wxBox
     assert(tab);
     m_presets = tab->get_presets();
 
-    const Preset &sel_preset  = m_presets->get_selected_preset();
-    std::string   preset_name = sel_preset.is_default ? _u8L("Untitled") : sel_preset.is_system ? (boost::format(("%1% - %2%")) % sel_preset.name % suffix).str() : sel_preset.is_from_bundle() && !sel_preset.alias.empty() ? sel_preset.alias : sel_preset.name;
+    const Preset &sel_preset = m_presets->get_selected_preset();
+    std::string preset_name = sel_preset.name;
+    if (sel_preset.is_default) {
+        preset_name = _u8L("Untitled");
+    } else if (sel_preset.is_system) {
+        preset_name.erase(std::remove_if(preset_name.begin(), preset_name.end(), [](char character) {
+            return std::strchr(invalid_preset_name_characters, character) != nullptr;
+        }), preset_name.end());
+        preset_name += " - " + suffix;
+    } else if (sel_preset.is_from_bundle() && !sel_preset.alias.empty()) {
+        preset_name = sel_preset.alias;
+    }
 
     // if name contains extension
     if (boost::iends_with(preset_name, ".ini")) {
         size_t len = preset_name.length() - 4;
         preset_name.resize(len);
-    }
-
-    std::vector<std::string> values;
-    for (const Preset &preset : *m_presets) {
-        // BBS: add project embedded preset logic and refine is_external
-        if (preset.is_default || preset.is_system)
-            // if (preset.is_default || preset.is_system || preset.is_external)
-            continue;
-        values.push_back(preset.name);
     }
 
     wxStaticText *label_top = new wxStaticText(m_parent, wxID_ANY, from_u8((boost::format(_utf8(L("Save %s as"))) % into_u8(tab->title())).str()));
@@ -203,9 +206,8 @@ PresetNameStatus check_preset_name(const PresetCollection &presets, const std::s
 {
     info_line.clear();
 
-    static const char *unusable_symbols = "<>[]:/\\|?*\"";
-    if (name.find_first_of(unusable_symbols) != std::string::npos) {
-        info_line = _L("Name is invalid;") + "\n" + _L("illegal characters:") + " " + unusable_symbols;
+    if (name.find_first_of(invalid_preset_name_characters) != std::string::npos) {
+        info_line = _L("Name is invalid;") + "\n" + _L("illegal characters:") + " " + invalid_preset_name_characters;
         return PresetNameStatus::Invalid;
     }
 

@@ -824,10 +824,6 @@ public:
     bool            run_wizard(RunReason reason, StartPage start_page = StartPage::SP_WELCOME);
     void            show_desktop_integration_dialog();
 
-#if ENABLE_THUMBNAIL_GENERATOR_DEBUG
-    // temporary and debug only -> extract thumbnails from selected gcode and save them as png files
-    void            gcode_thumbnails_debug();
-#endif // ENABLE_THUMBNAIL_GENERATOR_DEBUG
 
     OpenGLManager& get_opengl_manager() { return *m_opengl_mgr; }
     GLShaderProgram* get_shader(const std::string& shader_name);

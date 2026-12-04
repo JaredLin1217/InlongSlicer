@@ -946,8 +946,8 @@ PresetsConfigSubstitutions PresetBundle::load_presets(AppConfig &config, Forward
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(" enter, substitution_rule %1%, preferred printer_model_id %2%")%substitution_rule%preferred_selection.printer_model_id;
     const auto startup_t0 = std::chrono::steady_clock::now();
 
-    //BBS: change system config to json
-    std::tie(substitutions, errors_cummulative) = this->load_system_presets_from_json(substitution_rule, !read_only);
+    std::tie(substitutions, errors_cummulative) = this->load_system_presets_from_json(
+        fs::path(data_dir()) / PRESET_SYSTEM_DIR, substitution_rule, !read_only);
     if (errors != nullptr)
         *errors = errors_cummulative;
 
@@ -962,11 +962,7 @@ PresetsConfigSubstitutions PresetBundle::load_presets(AppConfig &config, Forward
     if (errors != nullptr && errors->empty() && m_errors != 0)
         *errors = "Preset loading reported " + std::to_string(m_errors) + " error(s)";
 
-    // Rewrite renamed compatible_printers / compatible_prints references before selection. Skipped
-    // in validation mode so the profile validator (has_errors -> check_preset_references) sees the
-    // raw vendor-JSON references instead of the silently-repaired ones.
-    if (!validation_mode)
-        this->normalize_compatible_presets();
+    this->normalize_compatible_presets();
 
     this->update_multi_material_filament_presets();
     this->update_compatible(PresetSelectCompatibleType::Never);
@@ -3404,21 +3400,29 @@ void PresetBundle::clear_printer_hold_aliases()
     this->printers.m_printer_hold_alias.clear();
 }
 
-//BBS: add json related logic, load system presets from json
-std::pair<PresetsConfigSubstitutions, std::string> PresetBundle::load_system_presets_from_json(
-    ForwardCompatibilitySubstitutionRule compatibility_rule, bool write_caches)
+void PresetBundle::generate_system_caches(const fs::path &profiles_dir, const std::string &vendor)
 {
-    fs::path dir = (fs::path(data_dir()) / PRESET_SYSTEM_DIR).make_preferred();
-    if (validation_mode)
-        dir = fs::path(data_dir()).make_preferred();
+    PresetBundle bundle;
+    bundle.set_default_suppressed(true);
+    bundle.m_rebuild_vendor_caches = true;
+    bundle.m_preserve_vendor_source_paths = true;
+    bundle.load_system_presets_from_json(profiles_dir, ForwardCompatibilitySubstitutionRule::EnableSilent, true, vendor);
+}
 
+std::pair<PresetsConfigSubstitutions, std::string> PresetBundle::load_system_presets_from_json(
+    const fs::path &profiles_dir, ForwardCompatibilitySubstitutionRule compatibility_rule,
+    bool write_caches, const std::string &vendor)
+{
+    const auto names = vendor_names_in(profiles_dir);
+    if (!vendor.empty() && std::find(names.begin(), names.end(), vendor) == names.end())
+        throw std::runtime_error("Unknown preset vendor: " + vendor);
     std::vector<VendorSource> sources;
-    for (const std::string &name : vendor_names_in(dir))
-        if (name == INLONG_FILAMENT_LIBRARY || !validation_mode || vendor_to_validate.empty() || name == vendor_to_validate)
-            sources.push_back({name, dir});
+    for (const std::string &name : names)
+        if (vendor.empty() || name == vendor || name == INLONG_FILAMENT_LIBRARY)
+            sources.push_back({name, profiles_dir});
 
     // Read-only loads can use installed caches, but must never create or rewrite one.
-    m_generate_vendor_caches = write_caches && (m_generate_vendor_caches || !validation_mode);
+    m_generate_vendor_caches = write_caches;
     auto result = this->load_vendors(sources, compatibility_rule, true);
     this->update_system_maps();
     return result;
@@ -3457,7 +3461,7 @@ std::pair<PresetsConfigSubstitutions, std::string> PresetBundle::load_vendors(
                 library->dir.string(), library->name, LoadSystem, compatibility_rule, nullptr, allow_cache).first);
             first = false;
         } catch (const std::runtime_error &err) {
-            if (validation_mode)
+            if (m_rebuild_vendor_caches)
                 throw;
             errors_cummulative += err.what();
             errors_cummulative += "\n";
@@ -3477,8 +3481,9 @@ std::pair<PresetsConfigSubstitutions, std::string> PresetBundle::load_vendors(
                 if (canceled())
                     continue;
                 auto bundle = std::make_unique<PresetBundle>();
-                bundle->set_is_validation_mode(validation_mode);
-                bundle->set_generate_vendor_caches(m_generate_vendor_caches);
+                bundle->m_generate_vendor_caches = m_generate_vendor_caches;
+                bundle->m_rebuild_vendor_caches = m_rebuild_vendor_caches;
+                bundle->m_preserve_vendor_source_paths = m_preserve_vendor_source_paths;
                 const VendorSource &source = *other_vendors[i];
                 try {
                     auto result = bundle->load_vendor_configs_from_json(
@@ -3498,7 +3503,7 @@ std::pair<PresetsConfigSubstitutions, std::string> PresetBundle::load_vendors(
     for (size_t i = 0; i < other_vendors.size(); ++i) {
         const std::string &vendor_name = other_vendors[i]->name;
         if (!parallel_errors[i].empty()) {
-            if (validation_mode)
+            if (m_rebuild_vendor_caches)
                 throw std::runtime_error(parallel_errors[i]);
             errors_cummulative += parallel_errors[i];
             errors_cummulative += "\n";
@@ -8029,39 +8034,6 @@ std::string PresetBundle::load_vendor_preset(
             reason = std::string("can not find printer_variant in vendor profile");
             return reason;
         }
-        // An instantiation printer profile's nozzle_diameter must match the numeric (diameter)
-        // prefix of its printer_variant: "0.4" -> {0.4}, "0.8HF" -> {0.8} (a trailing
-        // non-numeric suffix such as "HF"/"HS" distinguishes a hardware sub-variant and is
-        // ignored here), and for multi-nozzle printers "0.4+0.6" -> {0.4, 0.6}.
-        // Note: a variant may legitimately repeat across presets of the same model (e.g. speed
-        // modes, IDEX copy/mirror, or different control boards), so only the diameter is
-        // validated, not variant uniqueness. Validation-only so the app keeps loading existing
-        // profiles unchanged.
-        if (validation_mode && entry.instantiation == "true") {
-            const auto *nd = config.option<ConfigOptionFloats>("nozzle_diameter");
-            std::set<double> nozzles, variant_nozzles;
-            if (nd != nullptr)
-                nozzles.insert(nd->values.begin(), nd->values.end());
-            std::vector<std::string> variant_tokens;
-            boost::algorithm::split(variant_tokens, printer_variant, boost::algorithm::is_any_of("+"));
-            bool variant_ok = true; // printer_variant is already guaranteed non-empty above
-            for (const std::string &tok : variant_tokens) {
-                size_t consumed = 0;
-                double d = string_to_double_decimal_point(tok, &consumed);
-                // Require a leading numeric diameter; a trailing suffix (e.g. "HF") is allowed.
-                if (consumed == 0) { variant_ok = false; break; }
-                variant_nozzles.insert(d);
-            }
-            if (!variant_ok || variant_nozzles != nozzles) {
-                ++m_errors;
-                BOOST_LOG_TRIVIAL(error) << "Error in a Vendor Config Bundle \"" << path << "\": The printer preset \"" <<
-                    preset_name << "\" has printer_variant \"" << printer_variant <<
-                    "\" that does not match its nozzle_diameter \"" << (nd ? nd->serialize() : std::string()) << "\". "
-                    "printer_variant must begin with the nozzle diameter, optionally followed by a non-numeric suffix "
-                    "(e.g. \"0.4\", \"0.8HF\"); for multi-nozzle printers, join the per-nozzle diameters with \"+\" in "
-                    "nozzle order (e.g. \"0.4+0.6\").";
-            }
-        }
     }
     const Preset *preset_existing = presets_collection->find_preset(preset_name, false);
     if (preset_existing != nullptr) {
@@ -8073,8 +8045,6 @@ std::string PresetBundle::load_vendor_preset(
     }
 
     auto file_path = (boost::filesystem::path(data_dir()) / PRESET_SYSTEM_DIR / vendor_name / entry.sub_path).make_preferred();
-    if (validation_mode)
-        file_path = (boost::filesystem::path(data_dir()) / vendor_name / entry.sub_path).make_preferred();
     if (m_preserve_vendor_source_paths)
         file_path = (boost::filesystem::path(path) / vendor_name / entry.sub_path).make_preferred();
 
@@ -8159,12 +8129,12 @@ std::pair<PresetsConfigSubstitutions, size_t> PresetBundle::load_vendor_configs_
         this->reset(flags.has(LoadConfigBundleAttribute::SaveImported));
 
     // Whole-vendor loads use their cache. Partial scans prefer JSON, but must also
-    // work when a packaged vendor ships only its cache. Validation still reads JSON.
+    // work when a packaged vendor ships only its cache.
     const boost::filesystem::path dir_path(dir);
     const bool cacheable = allow_cache && flags.has(LoadConfigBundleAttribute::LoadSystem) && ! flags.has(LoadConfigBundleAttribute::LoadFilamentOnly);
     const bool scan_cache = allow_cache && ! boost::filesystem::exists(dir_path / (vendor_name + ".json"))
         && (flags.has(LoadConfigBundleAttribute::LoadVendorOnly) || flags.has(LoadConfigBundleAttribute::LoadFilamentOnly));
-    if ((cacheable || scan_cache) && ! validation_mode && this->load_vendor_cache(dir_path, vendor_name, base_bundle, flags)) {
+    if ((cacheable || scan_cache) && !m_rebuild_vendor_caches && this->load_vendor_cache(dir_path, vendor_name, base_bundle, flags)) {
         size_t presets_loaded = 0;
         for (const PresetCollection* coll : std::initializer_list<const PresetCollection*>{
                  &this->prints, &this->sla_prints, &this->filaments, &this->sla_materials, &this->printers })
@@ -8925,278 +8895,6 @@ void PresetBundle::set_default_suppressed(bool default_suppressed)
     printers.set_default_suppressed(default_suppressed);
 }
 
-bool PresetBundle::has_errors(bool check_duplicate_filament_subtypes) const
-{
-    if (m_errors != 0 || printers.m_errors != 0 || filaments.m_errors != 0 || prints.m_errors != 0)
-        return true;
-
-    bool has_errors = false;
-    // Inlong: check if all filament presets have compatible_printers setting
-    for (auto& preset : filaments) {
-        if (!preset.is_system)
-            continue;
-        // It's per design that the Inlong Filament Library can have the empty compatible_printers.
-        if(preset.vendor->name == PresetBundle::INLONG_FILAMENT_LIBRARY)
-            continue;
-        auto* compatible_printers = dynamic_cast<const ConfigOptionStrings*>(preset.config.option("compatible_printers"));
-        if (compatible_printers == nullptr || compatible_printers->values.empty()) {
-            has_errors = true;
-            BOOST_LOG_TRIVIAL(error) << "Filament preset \"" << preset.file << "\" is missing compatible_printers setting";
-        }
-    }
-
-    if (check_duplicate_filament_subtypes && this->check_duplicate_filament_subtypes())
-        has_errors = true;
-
-    if (this->check_preset_references())
-        has_errors = true;
-
-    if (this->check_printer_default_materials())
-        has_errors = true;
-
-    return has_errors;
-}
-
-// Inlong: turn a preset file path into an absolute file:// URI for log messages.
-// Printed unquoted on its own line, this is the one format clickable in both the
-// VS Code integrated terminal (Cmd/Ctrl+click) and macOS Terminal.app
-// (Cmd+double-click); quotes or literal spaces break link detection in both, so
-// the characters that would terminate the URI token are percent-encoded.
-static std::string preset_file_uri(const std::string &file)
-{
-    std::string path;
-    try {
-        path = boost::filesystem::canonical(file).generic_string();
-    } catch (...) {
-        path = file;
-    }
-    std::string uri = "file://";
-    if (path.empty() || path.front() != '/')
-        uri += '/'; // Windows drive paths (e.g. C:/...) need the extra leading slash
-    for (char c : path) {
-        switch (c) {
-        case ' ': uri += "%20"; break;
-        case '#': uri += "%23"; break;
-        case '%': uri += "%25"; break;
-        default:  uri += c;
-        }
-    }
-    return uri;
-}
-
-// Inlong: validator-only. Flag any system preset whose inherits / compatible_printers /
-// compatible_prints references a name that no longer resolves. Uses find_preset (exact match, then
-// the renamed_from map - no fuzzy find_preset2, no alias resolution), so:
-//   nullptr           -> the referenced preset was deleted/renamed away (name is dangling),
-//   resolved != name  -> the reference uses an old name that renamed_from maps to a current one.
-// Both should be fixed at the source rather than relying on load-time normalization - which is why
-// normalize_compatible_presets() is skipped in validation mode (see load_presets), so this sees the
-// raw vendor-JSON references. Safe under a single-vendor run (-v) too: inherits / compatible_printers
-// / compatible_prints only name same-vendor or InlongFilamentLibrary presets (both loaded), so a
-// reference that does not resolve is genuinely dangling rather than an unloaded cross-vendor preset.
-bool PresetBundle::check_preset_references() const
-{
-    bool found = false;
-
-    // Resolve one reference (an inherits parent or a compatible_* entry) against its target
-    // collection and log if it is dangling (unknown) or uses a renamed preset's old name.
-    auto report_ref = [&](const Preset &p, const std::string &name, const PresetCollection &target,
-                          const char *verb, const char *noun) {
-        const Preset *resolved = target.find_preset(name, false);
-        if (resolved == nullptr) {
-            found = true;
-            BOOST_LOG_TRIVIAL(error) << "Preset \"" << p.name << "\" " << verb << " unknown " << noun << " \"" << name << "\":\n"
-                                     << preset_file_uri(p.file);
-        } else if (resolved->name != name) {
-            found = true;
-            BOOST_LOG_TRIVIAL(error) << "Preset \"" << p.name << "\" " << verb << " renamed " << noun << " \"" << name
-                                     << "\" (now \"" << resolved->name << "\"):\n" << preset_file_uri(p.file);
-        }
-    };
-
-    auto check_list = [&](const Preset &p, const char *key, const PresetCollection &target) {
-        const auto *opt = p.config.option<ConfigOptionStrings>(key);
-        if (opt == nullptr)
-            return;
-        for (const std::string &name : opt->values)
-            if (!name.empty())
-                report_ref(p, name, target, "references", key);
-    };
-
-    auto check_collection = [&](const PresetCollection &holders, const PresetCollection *processes) {
-        for (const Preset &p : holders) {
-            if (!p.is_system)
-                continue;
-            if (const std::string &inh = p.inherits(); !inh.empty())
-                report_ref(p, inh, holders, "inherits", "parent");
-            check_list(p, "compatible_printers", this->printers);
-            if (processes != nullptr)
-                check_list(p, "compatible_prints", *processes);
-        }
-    };
-
-    // Printers carry no compatible_printers/compatible_prints (those name a printer, so a printer
-    // holding them makes no sense); check_list is a no-op for them, so only their inherits is checked.
-    check_collection(this->printers,      nullptr);
-    check_collection(this->prints,        nullptr);
-    check_collection(this->filaments,     &this->prints);
-    check_collection(this->sla_prints,    nullptr);
-    check_collection(this->sla_materials, &this->sla_prints);
-
-    return found;
-}
-
-bool PresetBundle::check_printer_default_materials() const
-{
-    bool found = false;
-    // A model's default_materials list is shared by its variants, so report each unknown name once.
-    std::set<const VendorProfile::PrinterModel *> checked_models;
-    // default_filament_profile is inherited from shared base machine presets, so one bad name can
-    // surface on many variants; report it once, at the first printer that names it.
-    std::set<std::string> reported_unknown_profiles;
-    for (const Preset &printer : printers) {
-        if (!printer.is_system || printer.vendor == nullptr || printer.printer_technology() != ptFFF)
-            continue;
-
-        const VendorProfile::PrinterModel *model = PresetUtils::system_printer_model(printer);
-        const PresetWithVendorProfile active_printer = printers.get_preset_with_vendor_profile(printer);
-        // Use the same name lookup as load_installed_filaments, not UI aliases or fuzzy matching.
-        // A model's defaults can cover different nozzles, but at least one must cover this variant.
-        const bool has_default = model != nullptr && std::any_of(model->default_materials.begin(), model->default_materials.end(),
-            [&](const std::string &name) {
-                const Preset *filament = filaments.find_preset(name, false);
-                return filament != nullptr && filament->is_system &&
-                       is_compatible_with_printer(filaments.get_preset_with_vendor_profile(*filament), active_printer);
-            });
-        if (!has_default) {
-            found = true;
-            BOOST_LOG_TRIVIAL(error) << "Printer preset \"" << printer.name << "\" (vendor \"" << printer.vendor->name
-                << "\", model \"" << printer.config.opt_string("printer_model") << "\", variant \""
-                << printer.config.opt_string("printer_variant")
-                << "\") has no compatible system filament in its model's \"default_materials\". "
-                   "Add at least one full filament preset name compatible with this printer variant:\n"
-                << preset_file_uri(printer.file);
-        }
-
-        if (model != nullptr && checked_models.insert(model).second) {
-            for (const std::string &name : model->default_materials) {
-                const Preset *filament = filaments.find_preset(name, false);
-                if (filament == nullptr || !filament->is_system) {
-                    found = true;
-                    BOOST_LOG_TRIVIAL(error) << "Printer model \"" << model->name << "\" (vendor \"" << printer.vendor->name
-                        << "\") names the unknown system filament \"" << name
-                        << "\" in its \"default_materials\":\n" << preset_file_uri(printer.file);
-                }
-            }
-        }
-
-        if (printer.config.has("default_filament_profile")) {
-            for (const std::string &name : printer.config.opt<ConfigOptionStrings>("default_filament_profile")->values) {
-                // A ";"-separated list can leave an empty trailing segment; formatting noise, not a name.
-                if (name.empty())
-                    continue;
-                const Preset *filament = filaments.find_preset(name, false);
-                if ((filament == nullptr || !filament->is_system) && reported_unknown_profiles.insert(name).second) {
-                    found = true;
-                    BOOST_LOG_TRIVIAL(error) << "Printer preset \"" << printer.name << "\" (vendor \"" << printer.vendor->name
-                        << "\", model \"" << printer.config.opt_string("printer_model") << "\", variant \""
-                        << printer.config.opt_string("printer_variant")
-                        << "\") names the unknown system filament \"" << name
-                        << "\" in its \"default_filament_profile\":\n" << preset_file_uri(printer.file);
-                }
-            }
-        }
-    }
-    return found;
-}
-
-// Inlong: a filament is matched from the AMS by (filament_id + printer compatibility).
-// For any one printer, at most one instantiated filament preset with a given
-// filament_id may be compatible - otherwise the AMS match is ambiguous and the
-// runtime silently picks whichever loads first. This validator-only check flags
-// any printer that has two or more compatible filament presets sharing a filament_id.
-bool PresetBundle::check_duplicate_filament_subtypes() const
-{
-    // Pre-collect system filament presets (each carries its effective filament_id,
-    // inherited from its @base at load time), grouped by vendor so we only test a
-    // printer against its own vendor's filaments. A vendor's compatible_printers
-    // only names that vendor's printers, so same-vendor scoping is correctness
-    // preserving and avoids an O(all printers x all filaments) sweep. The one
-    // exception is the Inlong filament library: its presets have empty
-    // compatible_printers (= compatible with every printer, minus the alias-shadowing
-    // exclusions that is_compatible_with_printer checks via m_excluded_from), so they
-    // are tested against every vendor's printers as well.
-    std::map<std::string, std::vector<const Preset *>> filaments_by_vendor;
-    for (const auto &preset : filaments) {
-        if (!preset.is_system || preset.filament_id.empty() || preset.vendor == nullptr)
-            continue;
-        filaments_by_vendor[preset.vendor->name].push_back(&preset);
-    }
-
-    const std::vector<const Preset *> no_filaments;
-    const auto library_it = filaments_by_vendor.find(INLONG_FILAMENT_LIBRARY);
-    const std::vector<const Preset *> &library_filaments = library_it == filaments_by_vendor.end() ? no_filaments : library_it->second;
-
-    bool found_duplicates = false;
-    for (const auto &printer : printers) {
-        if (!printer.is_system || printer.vendor == nullptr)
-            continue;
-        auto vendor_it = filaments_by_vendor.find(printer.vendor->name);
-        const std::vector<const Preset *> &vendor_filaments = vendor_it == filaments_by_vendor.end() ? no_filaments : vendor_it->second;
-        if (vendor_filaments.empty() && library_filaments.empty())
-            continue;
-
-        const PresetWithVendorProfile active_printer = printers.get_preset_with_vendor_profile(printer);
-        // std::map keeps the reported errors in a deterministic (sorted) order.
-        std::map<std::string, std::vector<const Preset *>> by_filament_id;
-        for (const Preset *fil : vendor_filaments)
-            if (is_compatible_with_printer(filaments.get_preset_with_vendor_profile(*fil), active_printer))
-                by_filament_id[fil->filament_id].push_back(fil);
-        if (&vendor_filaments != &library_filaments)
-            for (const Preset *fil : library_filaments)
-                if (is_compatible_with_printer(filaments.get_preset_with_vendor_profile(*fil), active_printer))
-                    by_filament_id[fil->filament_id].push_back(fil);
-
-        for (const auto &entry : by_filament_id) {
-            if (entry.second.size() < 2)
-                continue;
-            found_duplicates = true;
-            // List each conflicting preset with a clickable file:// URI on its own
-            // line, so the profile author can jump straight to the files to fix.
-    // A preset from another bundle (the Inlong filament library) is tagged with
-            // its vendor so the source bundle is obvious.
-            std::string presets;
-            for (const Preset *p : entry.second) {
-                presets += "\n    - " + p->name;
-                if (p->vendor != nullptr && p->vendor->name != printer.vendor->name)
-                    presets += " [" + p->vendor->name + "]";
-                presets += "\n      " + preset_file_uri(p->file);
-            }
-            BOOST_LOG_TRIVIAL(error)
-                << "Ambiguous AMS filament match: " << entry.second.size()
-                << " filament presets share filament_id \"" << entry.first
-                << "\" and are all compatible with printer \"" << printer.name
-                << "\". When matching an AMS spool the slicer cannot tell them apart and"
-                   " silently picks whichever loads first." << presets;
-        }
-    }
-
-    // Print the troubleshooting guidance once, not per error, to keep the log readable.
-    if (found_duplicates)
-        BOOST_LOG_TRIVIAL(error) << "\n========================================\n"
-            << "How to fix \"Ambiguous AMS filament match\" errors: make sure only ONE filament"
-               " preset with a given filament_id is compatible with each printer. Either"
-               "\n    (a) remove the overlapping printer from a preset's \"compatible_printers\""
-               " list (e.g. a '@printer' preset over-claiming a nozzle that already has its own"
-               " '@printer 0.x nozzle' preset), or"
-               "\n    (b) if these are genuinely different materials, give each its own"
-               " \"filament_id\" - a common cause is a wrong \"inherits\" pointing at another"
-               " material's @base preset.";
-
-    return found_duplicates;
-}
-
-// Inlong: BundleMetadata method implementations
 bool BundleMetadata::load_from_json(const std::string& path)
 {
     try {
@@ -9246,7 +8944,6 @@ bool BundleMetadata::save_to_json(const std::string& path) const
                 for (const auto& name : names)
                 {
                     arr.push_back(boost::filesystem::path(name).filename().string());
-                    std::string test = boost::filesystem::path(name).filename().string();
                 }
                 return arr;
             };
@@ -9287,13 +8984,6 @@ bool PresetBundle::load_vendor_cache(const boost::filesystem::path& dir, const s
     const Semver version = boost::filesystem::exists(profile) ? get_version_from_json(profile.string())
                                                               : Semver::inf();
     return this->load_vendor_cache_impl((dir / (vendor_name + ".opc")).string(), vendor_name, version, base_bundle, flags);
-}
-
-bool PresetBundle::load_vendor_cache(const std::string& cache_path, const std::string& expected_vendor_name,
-                                     const Semver& expected_vendor_version, const PresetBundle* base_bundle)
-{
-    return this->load_vendor_cache_impl(cache_path, expected_vendor_name, expected_vendor_version,
-                                       base_bundle, LoadConfigBundleAttribute::LoadSystem);
 }
 
 bool PresetBundle::load_vendor_cache_impl(const std::string& cache_path, const std::string& expected_vendor_name,

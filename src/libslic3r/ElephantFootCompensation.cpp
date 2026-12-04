@@ -609,14 +609,6 @@ ExPolygon elephant_foot_compensation(const ExPolygon &input_expoly, double min_c
 		else {
 			// Something went wrong, don't compensate.
 			out = input_expoly;
-#ifdef TESTS_EXPORT_SVGS
-			if (out_vec.size() > 1) {
-				static int iRun = 0;
-				SVG::export_expolygons(debug_out_path("elephant_foot_compensation-many_contours-%d.svg", iRun ++).c_str(),
-					{ { { input_expoly },   { "gray", "black", "blue", coord_t(scale_(0.02)), 0.5f, "black", coord_t(scale_(0.05)) } },
-					  { { out_vec },		{ "gray", "black", "blue", coord_t(scale_(0.02)), 0.5f, "black", coord_t(scale_(0.05)) } } });
-			}
-#endif /* TESTS_EXPORT_SVGS */
 			assert(out_vec.size() == 1);
 		}
 	}

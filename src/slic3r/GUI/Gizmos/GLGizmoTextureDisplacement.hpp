@@ -2,7 +2,6 @@
 #define slic3r_GLGizmoTextureDisplacement_hpp_
 
 #include "GLGizmoPainterBase.hpp"
-#include "libslic3r/TextureBake/TextureBakeDebug.hpp"
 #include "libslic3r/TextureDisplacement.hpp"
 #include "slic3r/GUI/AnimatedTexture.hpp"
 #include "slic3r/GUI/GLModel.hpp"
@@ -80,11 +79,7 @@ public:
                                                          const Transform3d                           &texture_frame,
                                                          const TextureDisplacementPrepareParams      &params,
                                                          const TextureColorSettings                  &color_settings,
-                                                         const DisplacementProgressFn                &progress,
-                                                         // Optional step capture: receives the mesh
-                                                         // after the remesh and after the refinement,
-                                                         // so a debug run can show the whole recipe.
-                                                         BakeStageRecorder                           *debug = nullptr);
+                                                         const DisplacementProgressFn                &progress);
     // The volume's eight texture-displacement masks, gathered into the array every pure function here
     // (and every job input) takes.
     static TextureDisplacementFacetsData facets_data_of(const ModelVolume &mv);
@@ -253,8 +248,8 @@ public:
         bool switched    = false; // Fast was switched on for the highlight, so Normal comes back once it is gone
         bool keep_normal = false; // the user picked Normal in the View row while the highlight was shown
         // The view to apply this frame (0 Normal, 1 Fast), or -1 for none. `view` is the one on screen, numbered as
-        // apply_view_mode() takes it; `debug_open` a debug stage on screen, which holds Normal itself.
-        int  step(bool shown_now, int view, bool debug_open);
+        // apply_view_mode() takes it.
+        int  step(bool shown_now, int view);
         // A View row button clicked, the active one included. The row is drawn after step() in the same frame,
         // so `shown` is this frame's.
         void picked(int view)
@@ -855,24 +850,6 @@ private:
     bool  m_remesh_keep_sharp_edges  = true;
     void  remesh_model();
 
-    // ---- Bake stage debug view ----
-    //
-    // A bake is a chain of stages that each rewrite the whole mesh, so when the result looks wrong the
-    // only useful question is which stage made it wrong. "Capture stages" runs the same recipe Bake
-    // runs, keeps every intermediate mesh, and draws the selected one through the ordinary
-    // true-displacement preview - so this needs no rendering code of its own.
-    //
-    // The run commits nothing: TextureDisplacementDebugJob never touches the Model.
-    std::vector<BakeStageSnapshot> m_debug_stages;
-    // Which stage is on screen. -1 means the debug view is off and the live preview owns
-    // m_preview_glmodel again; rebuild_preview() checks this before replacing it.
-    int  m_debug_stage          = -1;
-    bool m_debug_in_progress    = false;
-    // The open / non-manifold counts come from a sort over every half-edge, which on a multi-million
-    // triangle stage costs more than the stage did. On by default because a stage that tore the mesh
-    // is exactly what this exists to find.
-    bool m_debug_check_topology = true;
-
     // World-millimetre area of everything painted on `mv`, cached on the mesh and the paint generation:
     // it is what the refinement has to cover, so it is what says whether a budget can pay for a
     // resolution. 0 when nothing is painted.
@@ -889,18 +866,6 @@ private:
     const V2Resolution &v2_recommendation(const ModelVolume &mv);
     V2Resolution        m_v2_rec;
     std::string         m_v2_rec_key;
-
-    // Queues the capture run. Uses Standard mode's recipe (remesh, refine, displace) unless Pro mode
-    // has already prepared the mesh or the experimental pipeline is on, either of which has nothing
-    // to prepare.
-    void run_stage_debug();
-    // Puts stage `index` on screen. A stage over the memory cap has counts but no geometry and is
-    // skipped.
-    void show_debug_stage(int index);
-    // Drops the captured stages and hands m_preview_glmodel back to the live preview.
-    void exit_debug_view();
-    // The panel: capture button, stage list, and what each stage produced.
-    void render_debug_stage_panel(ModelVolume *mv);
 
     // Live, pre-bake preview of the true displaced geometry (built by the same algorithm Bake
     // uses). Empty/uninitialized whenever nothing is painted yet, in which case the gizmo falls

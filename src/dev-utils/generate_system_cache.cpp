@@ -1,12 +1,10 @@
 #include "libslic3r/PresetBundle.hpp"
-#include "libslic3r/Preset.hpp"
 #include "libslic3r/Utils.hpp"
 
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/filesystem.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/directory.hpp>
-#include <boost/log/trivial.hpp>
 #include <boost/program_options.hpp>
 #include <boost/program_options/options_description.hpp>
 #include <boost/program_options/value_semantic.hpp>
@@ -15,8 +13,6 @@
 #include <exception>
 #include <cstddef>
 #include <iostream>
-#include <memory>
-#include "libslic3r/Config.hpp"
 
 using namespace Slic3r;
 namespace fs = boost::filesystem;
@@ -60,28 +56,11 @@ int main(int argc, char* argv[])
     set_data_dir(profiles_path);
     set_resources_dir(fs::path(profiles_path).parent_path().make_preferred().string());
 
-    const fs::path user_dir = fs::path(data_dir()) / PRESET_USER_DIR;
-    if (!fs::exists(user_dir))
-        fs::create_directories(user_dir);
-
-    AppConfig app_config;
-    app_config.set("preset_folder", "default");
-
-    auto preset_bundle = std::make_unique<PresetBundle>();
-    preset_bundle->set_is_validation_mode(true);
-    preset_bundle->set_default_suppressed(true);
-    preset_bundle->set_generate_vendor_caches(true);
-    // Empty == every vendor. Otherwise only this vendor (plus the always-loaded
-    // Inlong filament library) is parsed, so only its <vendor>.opc is written.
-    preset_bundle->set_vendor_to_validate(vendor);
-
     std::cout << "Loading system presets from: " << profiles_path
               << (vendor.empty() ? "" : " (vendor: " + vendor + ")") << "\n";
 
     try {
-        // In validation mode data_dir() is the profiles directory set above, so the
-        // loader writes each <vendor>.opc next to its <vendor>.json as it parses it.
-        preset_bundle->load_presets(app_config, ForwardCompatibilitySubstitutionRule::EnableSilent);
+        PresetBundle::generate_system_caches(profiles_path, vendor);
     } catch (const std::exception& ex) {
         std::cerr << "Failed to load presets: " << ex.what() << "\n";
         return 1;

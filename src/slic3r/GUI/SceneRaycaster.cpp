@@ -22,27 +22,6 @@ namespace GUI {
 static_assert((int) SceneRaycaster::EIdBase::Volume > PartPlateList::MAX_PLATES_COUNT * PartPlate::GRABBER_COUNT, "EIdBase::Volume too small");
 
 SceneRaycaster::SceneRaycaster() {
-#if ENABLE_RAYCAST_PICKING_DEBUG
-    // hit point
-    m_sphere.init_from(its_make_sphere(1.0, double(PI) / 16.0));
-    m_sphere.set_color(ColorRGBA::YELLOW());
-
-    // hit normal
-    GLModel::Geometry init_data;
-    init_data.format = { GLModel::Geometry::EPrimitiveType::Lines, GLModel::Geometry::EVertexLayout::P3 };
-    init_data.color = ColorRGBA::YELLOW();
-    init_data.reserve_vertices(2);
-    init_data.reserve_indices(2);
-
-    // vertices
-    init_data.add_vertex((Vec3f)Vec3f::Zero());
-    init_data.add_vertex((Vec3f)Vec3f::UnitZ());
-
-    // indices
-    init_data.add_line(0, 1);
-
-    m_line.init_from(std::move(init_data));
-#endif // ENABLE_RAYCAST_PICKING_DEBUG
 }
 
 std::shared_ptr<SceneRaycasterItem> SceneRaycaster::add_raycaster(EType type, int id, const MeshRaycaster& raycaster,
@@ -164,9 +143,6 @@ SceneRaycaster::HitResult SceneRaycaster::hit(const Vec2d& mouse_pos, const Came
         return ret;
     };
 
-#if ENABLE_RAYCAST_PICKING_DEBUG
-    const_cast<std::optional<HitResult>*>(&m_last_hit)->reset();
-#endif // ENABLE_RAYCAST_PICKING_DEBUG
 
     HitResult ret;
 
@@ -228,72 +204,9 @@ SceneRaycaster::HitResult SceneRaycaster::hit(const Vec2d& mouse_pos, const Came
     if (ret.is_valid())
         ret.raycaster_id = decode_id(ret.type, ret.raycaster_id);
 
-#if ENABLE_RAYCAST_PICKING_DEBUG
-    *const_cast<std::optional<HitResult>*>(&m_last_hit) = ret;
-#endif // ENABLE_RAYCAST_PICKING_DEBUG
     return ret;
 }
 
-#if ENABLE_RAYCAST_PICKING_DEBUG
-void SceneRaycaster::render_hit(const Camera& camera)
-{
-    if (!m_last_hit.has_value() || !(*m_last_hit).is_valid())
-        return;
-
-    GLShaderProgram* shader = wxGetApp().get_shader("flat");
-    shader->start_using();
-
-    shader->set_uniform("projection_matrix", camera.get_projection_matrix());
-
-    const Transform3d sphere_view_model_matrix = camera.get_view_matrix() * Geometry::translation_transform((*m_last_hit).position.cast<double>()) *
-        Geometry::scale_transform(4.0 * camera.get_inv_zoom());
-    shader->set_uniform("view_model_matrix", sphere_view_model_matrix);
-    m_sphere.render();
-
-    Eigen::Quaterniond q;
-    Transform3d m = Transform3d::Identity();
-    m.matrix().block(0, 0, 3, 3) = q.setFromTwoVectors(Vec3d::UnitZ(), (*m_last_hit).normal.cast<double>()).toRotationMatrix();
-
-    const Transform3d line_view_model_matrix = sphere_view_model_matrix * m * Geometry::scale_transform(10.0);
-    shader->set_uniform("view_model_matrix", line_view_model_matrix);
-    m_line.render();
-
-    shader->stop_using();
-}
-
-size_t SceneRaycaster::active_beds_count() const {
-    size_t count = 0;
-    for (const auto& b : m_bed) {
-        if (b->is_active())
-            ++count;
-    }
-    return count;
-}
-size_t SceneRaycaster::active_volumes_count() const {
-    size_t count = 0;
-    for (const auto& v : m_volumes) {
-        if (v->is_active())
-            ++count;
-    }
-    return count;
-}
-size_t SceneRaycaster::active_gizmos_count() const {
-    size_t count = 0;
-    for (const auto& g : m_gizmos) {
-        if (g->is_active())
-            ++count;
-    }
-    return count;
-}
-size_t SceneRaycaster::active_fallback_gizmos_count() const {
-    size_t count = 0;
-    for (const auto& g : m_fallback_gizmos) {
-        if (g->is_active())
-            ++count;
-    }
-    return count;
-}
-#endif // ENABLE_RAYCAST_PICKING_DEBUG
 
 std::vector<std::shared_ptr<SceneRaycasterItem>>* SceneRaycaster::get_raycasters(EType type)
 {

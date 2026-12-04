@@ -470,22 +470,6 @@ def snap_to_crease(tris, crease, distance=0.07):
     return [tuple(snap(np.asarray(v, float)) for v in t) for t in tris]
 
 
-def sliver_mesh(seed=5):
-    """A mesh carrying the thin triangles refinement inherits from a model's own triangulation."""
-    rng = np.random.default_rng(seed)
-    tris = tri_mesh(7, jitter=0.4, seed=seed)
-    out = []
-    for t in tris:
-        if rng.random() < 0.45:
-            a, b, c = (np.asarray(v, float) for v in t)
-            mid = (b + c) * 0.5
-            a = mid + (a - mid) * 0.08  # all but flattened onto the opposite edge
-            out.append((a, b, c))
-        else:
-            out.append(t)
-    return out
-
-
 def draw_profile(draw, size, height_1d, baseline=0.62, amplitude=0.30):
     """A side view of a surface, as a filled region under its profile."""
     n = len(height_1d)
@@ -765,10 +749,6 @@ def main():
     save_png("preserve_edges_on.png",
              raster(lambda d, sz: (draw_mesh(d, sz, snap_to_crease(across, crease, 0.13)),
                                    draw_line(d, sz, crease)), SIZE))
-
-    # Thin triangles, and the same mesh without them.
-    save_png("collapse_slivers_off.png", raster(lambda d, sz: draw_mesh(d, sz, sliver_mesh()), SIZE))
-    save_png("collapse_slivers_on.png", raster(lambda d, sz: draw_mesh(d, sz, tri_mesh(7, jitter=0.4, seed=5)), SIZE))
 
     # Smoothing the geometry after the texture is in it: the steps relax out of the surface.
     stepped_profile = np.floor(profile_wave(GIF_SIZE, periods=2.0) * 5.0) / 4.0

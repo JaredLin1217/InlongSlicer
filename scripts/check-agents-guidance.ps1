@@ -74,8 +74,6 @@ foreach ($path in @(
     '.agents/docs/runbooks/agents-operator-guide.md',
     'AGENTS.override.md', 'docs/agents/consumer-publication-policy.json',
     '.agents/docs/agents/runtime-policy.json',
-    'tests/CATCH2.md', 'tests/fff_print/test_helpers.hpp',
-    'scripts/inlong_extra_profile_check.py',
     'InlongSlicer_doc/orcaslicer_to_inlongslicer_migration.md'
 )) {
     if (-not (Test-Path -LiteralPath (Join-Path $Root $path) -PathType Leaf)) {

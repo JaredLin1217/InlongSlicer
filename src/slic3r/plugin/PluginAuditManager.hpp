@@ -216,16 +216,6 @@ public:
     // stdlib: the only code a root frame's coverage passes through. Valid after install_hook().
     static bool is_stdlib_file(const std::string& filename);
 
-    // Answers permission prompts in place of the dialog, for tests. Production never sets it.
-    using PermissionPrompt = std::function<bool(const std::string& event_name, const std::vector<std::string>& targets)>;
-    static void set_permission_prompt_for_testing(PermissionPrompt prompt);
-
-    // Answers the combined permission-request prompt in place of the dialog, receiving the message
-    // it would show. Tests run without a wxApp, so this seam also stands in for the app check.
-    // Production never sets it.
-    using PermissionMessagePrompt = std::function<bool(const std::string& message)>;
-    static void set_permission_message_prompt_for_testing(PermissionMessagePrompt prompt);
-
     bool verbose_events = true;
 
 private:

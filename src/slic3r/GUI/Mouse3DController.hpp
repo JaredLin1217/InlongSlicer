@@ -8,7 +8,6 @@
 #include <map>
 #include <string>
 #include <array>
-#define ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT 0
 
 #include "libslic3r/Point.hpp"
 
@@ -62,8 +61,6 @@ class Mouse3DController
         // Do not process button presses from 3DConnexion device, let the user map the 3DConnexion keys in 3DConnexion driver.
         bool 					 buttons_enabled { false };
         // The default value of 15 for max_size seems to work fine on all platforms
-        // The effects of changing this value can be tested by setting ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT to 1
-        // and playing with the imgui dialog which shows by pressing CTRL+M
         size_t 					 input_queue_max_size { 15 };
         // Whether to swap Y/Z axes or not.
         bool 					 swap_yz{ false };
@@ -125,18 +122,6 @@ class Mouse3DController
         bool process_mouse_wheel();
 #endif /* WIN32 */
 
-#if ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
-        Vec3d               get_first_vector_of_type(unsigned int type) const {
-            std::scoped_lock<std::mutex> lock(m_input_queue_mutex);
-            auto it = std::find_if(m_input_queue.begin(), m_input_queue.end(), [type](const QueueItem& item) { return item.type_or_buttons == type; });
-            return (it == m_input_queue.end()) ? Vec3d::Zero() : it->vector;
-        }
-        size_t              input_queue_size_current() const { 
-        	std::scoped_lock<std::mutex> lock(m_input_queue_mutex); 
-        	return m_input_queue.size(); 
-        }
-        std::atomic<size_t> input_queue_max_size_achieved;
-#endif // ENABLE_3DCONNEXION_DEVICES_DEBUG_OUTPUT
 
         // Apply the 3DConnexion events stored in the input queue, reset the input queue.
         // Returns true if any change to the camera took place.

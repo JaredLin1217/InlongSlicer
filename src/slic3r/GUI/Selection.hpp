@@ -186,9 +186,6 @@ private:
 
     std::optional<std::pair<Vec3d, double>> m_bounding_sphere;
 
-#if ENABLE_RENDER_SELECTION_CENTER
-    GLModel m_vbo_sphere;
-#endif // ENABLE_RENDER_SELECTION_CENTER
 
     GLModel m_arrow;
     GLModel m_curved_arrow;
@@ -383,9 +380,6 @@ public:
     void erase();
 
     void render(float scale_factor = 1.0);
-#if ENABLE_RENDER_SELECTION_CENTER
-    void render_center(bool gizmo_is_dragging);
-#endif // ENABLE_RENDER_SELECTION_CENTER
     //BBS: GUI refactor: add uniform scale from gizmo
     void render_sidebar_hints(const std::string& sidebar_field, bool uniform_scale);
 

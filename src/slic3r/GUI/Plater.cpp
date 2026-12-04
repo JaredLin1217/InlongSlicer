@@ -7341,9 +7341,6 @@ struct Plater::priv
     void reset_project_dirty_after_save() { m_undo_redo_stack_main.mark_current_as_saved(); dirty_state.reset_after_save(); }
     void reset_project_dirty_initial_presets() { dirty_state.reset_initial_presets(); }
 
-#if ENABLE_PROJECT_DIRTY_STATE_DEBUG_WINDOW
-    void render_project_state_debug_window() const { dirty_state.render_debug_window(); }
-#endif // ENABLE_PROJECT_DIRTY_STATE_DEBUG_WINDOW
 
     enum class UpdateParams {
         FORCE_FULL_SCREEN_REFRESH          = 1,
@@ -15631,9 +15628,6 @@ void Plater::update_project_dirty_from_presets() { p->update_project_dirty_from_
 int  Plater::save_project_if_dirty(const wxString& reason) { return p->save_project_if_dirty(reason); }
 void Plater::reset_project_dirty_after_save() { p->reset_project_dirty_after_save(); }
 void Plater::reset_project_dirty_initial_presets() { p->reset_project_dirty_initial_presets(); }
-#if ENABLE_PROJECT_DIRTY_STATE_DEBUG_WINDOW
-void Plater::render_project_state_debug_window() const { p->render_project_state_debug_window(); }
-#endif // ENABLE_PROJECT_DIRTY_STATE_DEBUG_WINDOW
 
 void Plater::normalize_bed_types(bool multi_bed_changed)
 {

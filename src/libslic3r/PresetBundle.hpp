@@ -213,24 +213,8 @@ public:
     // on disk are VendorCacheFile's business (PresetCacheFormat.hpp); what
     // lives here is how a cache's contents install into a bundle.
 
-    // The cache is not something a caller loads from: a vendor is loaded with
-    // load_vendor_configs_from_json, which comes from the cache whenever one covers
-    // it. What is public here is what the cache's own tests drive directly.
-
-    // Load a per-vendor cache into this bundle by installing its entries, with
-    // base_bundle's filament library as the inheritance base. Rejects (returns
-    // false, with this bundle left clean) unless VendorCacheFile::load accepts
-    // the file — see its contract for the version and identity checks — and
-    // every entry installs. Options this build no longer defines are dropped,
-    // not fatal — the payload names its own keys.
-    bool load_vendor_cache(const std::string& cache_path, const std::string& expected_vendor_name,
-                          const Semver& expected_vendor_version, const PresetBundle* base_bundle = nullptr);
-
-    // Enable writing a per-vendor cache after a JSON parse (off by default). Cache
-    // content is pure parse output, so the guard is policy, not correctness: only
-    // the deliberate generators (load_system_presets_from_json, the cache build
-    // tool) write files, not every incidental load a dialog performs.
-    void set_generate_vendor_caches(bool enable) { m_generate_vendor_caches = enable; }
+    // Build the caches shipped with the application from the same vendor JSON loader.
+    static void generate_system_caches(const boost::filesystem::path &profiles_dir, const std::string &vendor);
 
     static DynamicPrintConfig construct_full_config(Preset                         &in_printer_preset,
                                                     Preset                         &in_print_preset,
@@ -462,9 +446,6 @@ public:
     // Orca: update selected filament and print
     void           update_selections(AppConfig &config);
     void set_calibrate_printer(std::string name);
-
-    void set_is_validation_mode(bool mode) { validation_mode = mode; }
-    void set_vendor_to_validate(std::string vendor) { vendor_to_validate = vendor; }
 
     std::vector<std::vector<DynamicPrintConfig>> get_extruder_filament_info() const;
 
@@ -703,21 +684,8 @@ public:
         return      { Preset::TYPE_PRINTER, Preset::TYPE_SLA_PRINT, Preset::TYPE_SLA_MATERIAL };
     }
 
-    // Orca: for validation only.
-    bool has_errors(bool check_duplicate_filament_subtypes = false) const;
-
-    // Errors the last load recorded. What the cache's error accounting promises —
-    // a cache-served vendor reports what its parse would — is pinned against this.
+    // Number of preset errors reported by the current bundle.
     int error_count() const { return m_errors; }
-
-    // Orca: for validation only. Flag any system preset whose inherits / compatible_printers /
-    // compatible_prints references a deleted (unknown) or renamed (old) preset name.
-    bool check_preset_references() const;
-
-    // Validator-only: every system FFF printer variant needs a compatible system filament
-    // named in its model's default_materials, every name there and in the printer's
-    // default_filament_profile must resolve to a system filament.
-    bool check_printer_default_materials() const;
 
     // Load each vendor from its own directory. The filament library is loaded
     // first; other vendors resolve against it in parallel and merge in input order.
@@ -782,6 +750,7 @@ private:
 
     // Whether to (re)write a per-vendor cache after a JSON parse.
     bool m_generate_vendor_caches { false };
+    bool m_rebuild_vendor_caches { false };
     bool m_preserve_vendor_source_paths { false };
 
     // Vendor trees loaded by resolve_preset_config's manifest path, so every preset
@@ -795,13 +764,9 @@ private:
                                            ForwardCompatibilitySubstitutionRule compatibility_rule,
                                            std::string &error, bool allow_cache = false);
 
-    // Orca: validation only - flag any printer with two or more compatible
-    // filament presets sharing one filament_id (ambiguous AMS subtype match).
-    bool check_duplicate_filament_subtypes() const;
-
-    //std::pair<PresetsConfigSubstitutions, std::string> load_system_presets(ForwardCompatibilitySubstitutionRule compatibility_rule);
-    //BBS: add json related logic
-    std::pair<PresetsConfigSubstitutions, std::string> load_system_presets_from_json(ForwardCompatibilitySubstitutionRule compatibility_rule, bool write_caches = true);
+    std::pair<PresetsConfigSubstitutions, std::string> load_system_presets_from_json(
+        const boost::filesystem::path &profiles_dir, ForwardCompatibilitySubstitutionRule compatibility_rule,
+        bool write_caches, const std::string &vendor = {});
     // Update the multicolor information for filaments.
     void update_filament_multi_color();
     // Update renamed_from and alias maps of system profiles.
@@ -822,9 +787,6 @@ private:
     DynamicPrintConfig          full_fff_config(bool apply_extruder, std::optional<std::vector<int>> filament_maps=std::nullopt, std::optional<std::vector<int>> filament_volume_maps=std::nullopt) const;
     DynamicPrintConfig          full_sla_config() const;
 
-    // Orca: used for validation only
-    bool validation_mode = false;
-    std::string vendor_to_validate = "";
     int m_errors = 0;
 
     // The live SelectionExportBlockers.

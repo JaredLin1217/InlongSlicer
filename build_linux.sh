@@ -623,8 +623,6 @@ if [[ -n "${BUILD_INLONG}" ]] ; then
     if [[ -n "${BUILD_INLONG}" ]]; then
 	echo "Building Inlong Slicer ..."
 	print_and_run cmake --build $BUILD_DIR --config "${BUILD_CONFIG}" --target InlongSlicer
-	echo "Building Inlong Slicer profile validator .."
-	print_and_run cmake --build $BUILD_DIR --config "${BUILD_CONFIG}" --target InlongSlicer_profile_validator
 	echo "Building generate_system_cache ..."
 	print_and_run cmake --build $BUILD_DIR --config "${BUILD_CONFIG}" --target generate_system_cache
 	./scripts/run_gettext.sh

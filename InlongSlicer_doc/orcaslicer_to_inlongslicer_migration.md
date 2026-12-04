@@ -21,7 +21,7 @@ Inlong naming, color, asset, profile, package, and runtime identity listed here.
 | CMake project | `InlongSlicer` |
 | GUI wrapper target | `InlongSlicer_app_gui` |
 | Core library or executable target | `InlongSlicer` |
-| Profile validator target | `InlongSlicer_profile_validator` |
+| System preset cache target | `generate_system_cache` |
 | Windows GUI exe | `inlong-slicer.exe` |
 | Windows core DLL | `InlongSlicer.dll` |
 | Main exported entry | `inlongslicer_main` |
@@ -111,7 +111,7 @@ Every upstream merge must check the following areas.
   - `src/InlongSlicer.hpp`
   - `src/InlongSlicer_app_msvc.cpp`
 - Dev utilities:
-  - `src/dev-utils/InlongSlicer_profile_validator.cpp`
+  - `src/dev-utils/generate_system_cache.cpp`
   - platform templates under `src/dev-utils/platform`
 - Network and printer agents:
   - `InlongCloudServiceAgent`
@@ -152,7 +152,6 @@ asset sources together. Do not leave mixed brand accents.
 Run the automated color guard after every upstream merge:
 
 ```powershell
-python scripts\check_inlong_brand_colors.py
 ```
 
 ### Logos, Icons, And Images
@@ -220,18 +219,8 @@ Check all JSON keys and values:
 - `printer_variant`
 - any embedded profile names in process, machine, and filament presets
 
-After profile edits, run:
-
-```powershell
-python scripts\inlong_extra_profile_check.py
-build\src\Release\InlongSlicer_profile_validator.exe
-```
-
-If the validator is unavailable, build it first:
-
-```powershell
-cmake --build build --config Release --target InlongSlicer_profile_validator -- /m:4 /nr:false /v:m
-```
+After profile edits, build the vendor cache target and open the changed presets
+in InlongSlicer with the updated profiles.
 
 ### Calibration And Handy Models
 
@@ -289,8 +278,6 @@ Check every platform integration point:
   - Docker scripts and AppImage output names
 - CI:
   - `.github/workflows/build_*.yml`
-  - `.github/workflows/check_profiles.yml`
-  - `.github/workflows/check_locale.yml`
   - release artifact names
   - issue and PR templates
 
@@ -309,7 +296,6 @@ Keep documentation consistent:
 - `.agents/skills/inlong-branding-migration/SKILL.md`
 - `.claude/commands/*` if a matching legacy command exists
 - `.github/pull_request_template.md`
-- `tests/CLAUDE.md` if tests need workflow changes
 
 Do not duplicate the full checklist in many places. Link back to this document.
 
@@ -364,15 +350,12 @@ Classify every hit as one of:
 ```powershell
 Test-Path build\src\Release\inlong-slicer.exe
 Test-Path build\src\Release\InlongSlicer.dll
-Test-Path build\src\Release\InlongSlicer_profile_validator.exe
 ```
 
 7. Run targeted verification:
 
 ```powershell
-cmake --build build --config Release --target InlongSlicer_app_gui InlongSlicer_profile_validator -- /m:4 /nr:false /v:m
-python scripts\inlong_extra_profile_check.py
-build\src\Release\InlongSlicer_profile_validator.exe
+cmake --build build --config Release --target InlongSlicer_app_gui generate_system_cache
 ```
 
 8. After running the app, inspect the newest runtime log:
@@ -443,8 +426,7 @@ The 2.5 development profile tool is available as
 InlongFilamentLibrary retain their curated file/index order and legacy scalar
 spellings. Legacy presets without an explicit variant list retain their
 per-extruder vector layout. Explicit variant layouts, preset references, index
-coverage and deterministic identities are still checked. Run the native
-`InlongSlicer_profile_validator` as well to validate effective configurations.
+coverage and deterministic identities are checked by the profile authoring tool.
 
 The strict authoring mode remains available without that flag. Do not apply
 `normalize`, `fix-variants` or `update-index` across curated bundles merely to

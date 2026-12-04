@@ -37,7 +37,6 @@
 #include "slic3r/GUI/UVEditorCanvas.hpp"
 #include "slic3r/GUI/Jobs/TextureDisplacementBakeJob.hpp"
 #include "slic3r/GUI/Jobs/TextureDisplacementPrepareJob.hpp"
-#include "slic3r/GUI/Jobs/TextureDisplacementDebugJob.hpp"
 #include "slic3r/GUI/Jobs/TextureDisplacementPreviewJob.hpp"
 #include "slic3r/Utils/UndoRedo.hpp"
 #include "GLGizmoUtils.hpp"
@@ -68,7 +67,6 @@
 #include "slic3r/GUI/IconManager.hpp"
 #include <optional>
 #include "libslic3r/Config.hpp"
-#include "libslic3r/TextureBake/TextureBakeDebug.hpp"
 #include <ratio>
 #include <tbb/parallel_for.h>
 #include <algorithm>
@@ -744,9 +742,8 @@ void GLGizmoTextureDisplacement::render_painter_gizmo()
     // Over a preview, the paint feedback - the selectors' highlight in the Normal view, the tint in both -
     // is drawn only while a mouse button is down: during a stroke, a fill click included. Between strokes
     // it would cover the preview: the highlight buries it under a flat plane wherever the relief does not
-    // rise, and the tint washes it green. The debug view shows a captured stage rather than a preview, so
-    // it keeps the feedback.
-    const bool paint_feedback = is_painting() || m_debug_stage >= 0;
+    // rise, and the tint washes it green.
+    const bool paint_feedback = is_painting();
 
     // Whether the textured volume's selector - and with it a fill tool's contour - is drawn this frame.
     bool textured_selector_drawn = true;
@@ -776,7 +773,7 @@ void GLGizmoTextureDisplacement::render_painter_gizmo()
 
     // The model's colour paint, over whichever surface was drawn, left out where that surface's preview shows
     // paint of its own: every layer's for the Normal mesh, the active layer's otherwise.
-    const bool painted_colors_drawn = show_paint_overlay && m_debug_stage < 0 && render_painted_colors(use_true_preview);
+    const bool painted_colors_drawn = show_paint_overlay && render_painted_colors(use_true_preview);
 
     // Every other layer's paint, in muted grey, so all layers stay visible while one of them is edited. Drawn
     // before the active layer's tint so that one reads on top where the two overlap.
@@ -2410,12 +2407,6 @@ void GLGizmoTextureDisplacement::rebuild_preview()
     if (m_subdivide_editing && m_subdivide_adaptive)
         rebuild_subdivide_preview();
 
-    // The debug view owns m_preview_glmodel while it is up. A stage is a snapshot of a run that has
-    // already finished, so letting the live preview overwrite it would replace the thing being
-    // inspected with something else; leaving the view is explicit (its Close button).
-    if (m_debug_stage >= 0)
-        return;
-
     const ModelVolume *mv = texture_volume();
     if (mv == nullptr || !any_part_painted()) {
         m_preview_glmodel.reset();
@@ -2882,17 +2873,15 @@ int GLGizmoTextureDisplacement::view_mode() const
            m_uv_check_mode == UVCheckMode::Distortion ? 3 : 0;
 }
 
-int GLGizmoTextureDisplacement::IslandViewFollow::step(bool shown_now, int view, bool debug_open)
+int GLGizmoTextureDisplacement::IslandViewFollow::step(bool shown_now, int view)
 {
     shown = shown_now;
     if (!shown) {
-        // The view is back to Normal already if a debug stage took it, and Normal applied over a stage would
-        // queue a preview job that replaces the stage being inspected.
         const bool restore = switched && view == 1;
         switched = keep_normal = false;
         return restore ? 0 : -1;
     }
-    if (view != 0 || keep_normal || debug_open)
+    if (view != 0 || keep_normal)
         return -1;
     switched = true;
     return 1;
@@ -2901,7 +2890,7 @@ int GLGizmoTextureDisplacement::IslandViewFollow::step(bool shown_now, int view,
 void GLGizmoTextureDisplacement::follow_island_highlight()
 {
     const std::vector<int> *islands = island_highlight_selection();
-    const int view = m_island_view.step(islands != nullptr && !islands->empty(), view_mode(), m_debug_stage >= 0);
+    const int view = m_island_view.step(islands != nullptr && !islands->empty(), view_mode());
     if (view >= 0)
         apply_view_mode(view);
 }
@@ -6086,8 +6075,7 @@ TextureDisplacementPrepareResult GLGizmoTextureDisplacement::prepare_mesh(
     const indexed_triangle_set &base, const TextureDisplacementFacetsData &masks,
     const std::vector<TextureDisplacementLayer> &layers, const std::vector<Vec2f> &model_uv,
     const Transform3d &texture_frame, const TextureDisplacementPrepareParams &params,
-    const TextureColorSettings &color_settings, const DisplacementProgressFn &progress,
-    BakeStageRecorder *debug)
+    const TextureColorSettings &color_settings, const DisplacementProgressFn &progress)
 {
     TextureDisplacementPrepareResult out;
     const auto                       report = [&progress](int pct) { return !progress || progress(pct); };
@@ -6113,20 +6101,6 @@ TextureDisplacementPrepareResult GLGizmoTextureDisplacement::prepare_mesh(
                            (frame_normal * normal.cast<double>()).normalized().cast<float>());
         };
     };
-
-    // Stage capture for the debug view. Timed from the end of the previous stage, so the capture -
-    // a copy plus an edge scan - never lands inside the measurement it reports.
-    auto       stage_clock = std::chrono::steady_clock::now();
-    const auto capture     = [&](const char *name, const indexed_triangle_set &m,
-                             const std::string &detail = {}) {
-        if (debug == nullptr)
-            return;
-        const double ms =
-            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - stage_clock).count();
-        debug->capture(name, m.vertices, m.indices, ms, detail);
-        stage_clock = std::chrono::steady_clock::now();
-    };
-    capture("input", base, "as handed to prepare");
 
     TriangleMesh                  mesh(base);
     TextureDisplacementFacetsData current = masks;
@@ -6164,15 +6138,10 @@ TextureDisplacementPrepareResult GLGizmoTextureDisplacement::prepare_mesh(
             mesh    = std::move(new_mesh);
             current = std::move(carried);
             changed = true;
-            capture("remesh", mesh.its,
-                    "target " + std::to_string(params.remesh_edge_mm) + " mm" +
-                        (had_paint && !any ? ", paint lost" : ""));
             if (had_paint && !any) {
                 out.paint_lost = true;
                 return out;
             }
-        } else if (debug != nullptr) {
-            capture("remesh", mesh.its, "skipped: remeshing changed nothing");
         }
     }
     if (!report(50))
@@ -6246,10 +6215,6 @@ TextureDisplacementPrepareResult GLGizmoTextureDisplacement::prepare_mesh(
                 mesh    = TriangleMesh(std::move(refined));
                 current = masks_after_subdivision(mesh, source, paint);
                 changed = true;
-                capture("adaptive subdivide", mesh.its,
-                        params.subdiv_feature ? "feature adaptive" : "length only");
-            } else if (debug != nullptr) {
-                capture("adaptive subdivide", mesh.its, "skipped: already meets the criteria");
             }
 
             // 3. Cut the painted area along the texture's sharp steps so they bake as walls. The
@@ -6276,12 +6241,7 @@ TextureDisplacementPrepareResult GLGizmoTextureDisplacement::prepare_mesh(
                     mesh    = TriangleMesh(std::move(cut));
                     current = masks_after_subdivision(mesh, cut_source, paint);
                     changed = true;
-                    capture("step cut", mesh.its, std::to_string(cuts) + " triangles cut");
-                } else if (debug != nullptr) {
-                    capture("step cut", mesh.its, "skipped: the refined mesh has no steps left to cut");
                 }
-            } else if (debug != nullptr && params.cut_steps) {
-                capture("step cut", mesh.its, "skipped: not a step texture");
             }
         }
     }
@@ -6744,199 +6704,6 @@ void GLGizmoTextureDisplacement::bake_standard()
     params.subdiv_added_triangles = m_subdivide_budget_k * 1000;
     params.cut_steps              = true;
     queue_prepare(params, _u8L("Bake texture displacement"), /* then_bake */ true, {});
-}
-
-// ---------------------------------------------------------------------------------------------
-// Bake stage debug view
-// ---------------------------------------------------------------------------------------------
-
-void GLGizmoTextureDisplacement::run_stage_debug()
-{
-    ModelVolume *mv = texture_volume();
-    if (mv == nullptr || m_debug_in_progress || m_bake_in_progress || m_prepare_in_progress)
-        return;
-
-    update_model_object(); // flush the active layer's in-progress strokes, as a real bake would
-    if (!mv->is_texture_displacement_painted()) {
-        show_error(nullptr, _u8L("Nothing is painted, so there are no bake stages to capture."));
-        return;
-    }
-
-    // The default (one-run) pipeline refines as part of the bake, and Pro mode has the user prepare the
-    // mesh themselves with the controls above - in both cases there is no preparation to replay, and
-    // running one anyway would show stages the Bake button would not.
-    const bool run_prepare = !pro_mode() && !mv->texture_displacement_options.pipeline_v2;
-
-    TextureDisplacementPrepareParams params;
-    if (run_prepare) {
-        apply_standard_mode_presets(mv); // capture what the panel is showing, exactly as Bake does
-        params.remesh_edge_mm         = STD_REMESH_EDGE_MM;
-        params.remesh_sharp_deg       = STD_REMESH_SHARP_DEG;
-        params.subdiv_target_mm       = STD_SUBDIV_MAX_EDGE_MM;
-        params.subdiv_detail_mm       = STD_SUBDIV_DETAIL_MM;
-        params.subdiv_min_edge_mm     = STD_SUBDIV_MIN_EDGE_MM;
-        params.subdiv_border_mm       = STD_SUBDIV_BORDER_MM;
-        params.subdiv_color_edge_mm   = STD_SUBDIV_COLOR_MM;
-        params.subdiv_feature         = true;
-        params.subdiv_added_triangles = m_subdivide_budget_k * 1000;
-        params.cut_steps              = true;
-    }
-
-    // Free the previous run's meshes before the next one allocates its own: every stage is a full
-    // copy of the mesh, so holding two runs at once doubles what is already the expensive part.
-    exit_debug_view();
-
-    m_debug_in_progress = true;
-    queue_texture_displacement_debug(
-        *mv, color_settings_for(*mv), params, prepare_texture_frame(*mv), resting_drops({mv}).front(), run_prepare,
-        m_debug_check_topology,
-        [this](std::vector<BakeStageSnapshot> stages) {
-            m_debug_in_progress = false;
-            if (!stages.empty()) {
-                m_debug_stages = std::move(stages);
-                // Land on the last stage: that is what a real bake would have committed, and the
-                // question is usually what it looks like before stepping back to find where it went
-                // wrong.
-                show_debug_stage(int(m_debug_stages.size()) - 1);
-            }
-            m_parent.set_as_dirty();
-        });
-}
-
-void GLGizmoTextureDisplacement::show_debug_stage(int index)
-{
-    if (index < 0 || size_t(index) >= m_debug_stages.size())
-        return;
-    const BakeStageSnapshot &stage = m_debug_stages[size_t(index)];
-    if (stage.mesh.empty())
-        return; // over the memory cap: its counts are still listed, there is just nothing to draw
-
-    m_debug_stage = index;
-    // Drawn through the ordinary true-displacement preview, so the Fast view - a shader trick over
-    // the base mesh that never draws m_preview_glmodel - has to be left first.
-    m_use_shaded_preview = false;
-    m_preview_color_runs.clear();
-    m_preview_glmodel.reset();
-    // The stage is a capture of one part's run, so the other parts go back to being drawn as themselves
-    // rather than keeping a live preview the captured stages say nothing about.
-    m_part_previews.clear();
-
-    indexed_triangle_set its;
-    its.vertices = stage.mesh.vertices;
-    its.indices  = stage.mesh.indices;
-    m_preview_glmodel.init_from(its);
-    m_preview_glmodel.set_color(GLVolume::NEUTRAL_COLOR);
-    // Kept so the wireframe overlay draws this stage's edges rather than the base mesh's - which is
-    // most of the point, since what a refinement stage did is a change in the edges, not the surface.
-    m_preview_its = std::move(its);
-    refresh_wireframe();
-    m_parent.set_as_dirty();
-}
-
-void GLGizmoTextureDisplacement::exit_debug_view()
-{
-    const bool was_showing = m_debug_stage >= 0;
-    m_debug_stage          = -1;
-    m_debug_stages.clear();
-    m_debug_stages.shrink_to_fit();
-    if (was_showing)
-        rebuild_preview(); // hands m_preview_glmodel back to the live preview
-}
-
-void GLGizmoTextureDisplacement::render_debug_stage_panel(ModelVolume *mv)
-{
-    if (mv == nullptr)
-        return;
-
-    ImGui::Separator();
-    if (!ImGui::CollapsingHeader(_u8L("Bake stages (debug)").c_str()))
-        return;
-
-    m_imgui->disabled_begin(m_debug_in_progress || m_bake_in_progress || m_prepare_in_progress ||
-                            !mv->is_texture_displacement_painted());
-    if (m_imgui->button(m_debug_in_progress ? _L("Capturing...") : _L("Capture stages")))
-        run_stage_debug();
-    m_imgui->disabled_end();
-    if (ImGui::IsItemHovered())
-        panel_tooltip(_u8L("Run the same bake the Bake button runs, keeping the mesh after every "
-                           "stage, and step through them here. Nothing is committed to the model - "
-                           "this is for finding which stage a bad result came from."));
-
-    ImGui::SameLine();
-    m_imgui->bbl_checkbox(_L("Check topology"), m_debug_check_topology);
-    if (ImGui::IsItemHovered())
-        panel_tooltip(_u8L("Count open and non-manifold edges after each stage, which is how a stage "
-                           "that tore the mesh is spotted. It scans every edge, so it adds noticeably "
-                           "to the capture on a fine bake."));
-
-    if (m_debug_stages.empty())
-        return;
-
-    // Stage list. Selecting one draws it; the wireframe overlay is what makes a refinement stage
-    // readable, so it is worth leaving on while stepping.
-    ImGui::BeginChild("##bake_stages", ImVec2(0.f, m_imgui->scaled(9.f)), true,
-                      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize);
-    for (size_t i = 0; i < m_debug_stages.size(); ++i) {
-        const BakeStageSnapshot &st = m_debug_stages[i];
-        char                     label[256];
-        std::snprintf(label, sizeof(label), "%zu. %-18s %8zu tris %8.1f ms##stage%zu", i,
-                      st.name.c_str(), st.triangles, st.ms, i);
-        if (ImGui::Selectable(label, int(i) == m_debug_stage) && !st.mesh.empty())
-            show_debug_stage(int(i));
-    }
-    ImGui::EndChild();
-
-    // Prev / next, so stepping does not mean aiming at a list entry.
-    m_imgui->disabled_begin(m_debug_stage <= 0);
-    if (m_imgui->button(_L("< Previous")))
-        show_debug_stage(m_debug_stage - 1);
-    m_imgui->disabled_end();
-    ImGui::SameLine();
-    m_imgui->disabled_begin(m_debug_stage < 0 || size_t(m_debug_stage + 1) >= m_debug_stages.size());
-    if (m_imgui->button(_L("Next >")))
-        show_debug_stage(m_debug_stage + 1);
-    m_imgui->disabled_end();
-    ImGui::SameLine();
-    if (m_imgui->button(_L("Close")))
-        exit_debug_view();
-
-    if (m_debug_stage >= 0 && size_t(m_debug_stage) < m_debug_stages.size()) {
-        const BakeStageSnapshot &st = m_debug_stages[size_t(m_debug_stage)];
-        m_imgui->text(from_u8(st.name) + ": " + std::to_string(st.triangles) + " " +
-                      _u8L("triangles") + ", " + std::to_string(st.vertices) + " " + _u8L("vertices"));
-        if (!st.detail.empty())
-            m_imgui->text(from_u8(st.detail));
-        if (st.topology_checked) {
-            // Zero on both counts is the claim every stage's header makes; anything else is the bug.
-            const std::string topo = _u8L("Open edges") + ": " + std::to_string(st.open_edges) + "   " +
-                                     _u8L("Non-manifold") + ": " + std::to_string(st.non_manifold_edges) +
-                                     "   " + _u8L("Degenerate") + ": " + std::to_string(st.degenerate);
-            if (st.open_edges > 0 || st.non_manifold_edges > 0)
-                m_imgui->warning_text(from_u8(topo));
-            else
-                m_imgui->text(topo);
-        }
-    }
-
-    double total_ms = 0.0;
-    for (const BakeStageSnapshot &st : m_debug_stages)
-        total_ms += st.ms;
-    char total[128];
-    std::snprintf(total, sizeof(total), "%s: %.1f ms", _u8L("Total").c_str(), total_ms);
-    m_imgui->text(total);
-
-    if (m_imgui->button(_L("Write stage meshes"))) {
-        const std::string dir =
-            (boost::filesystem::temp_directory_path() / "orca-bake-stages").string();
-        const size_t written = dump_bake_stages(m_debug_stages, dir);
-        if (written > 0)
-            show_info(nullptr, from_u8(_u8L("Wrote the stage meshes as OBJ files to:") + "\n" + dir));
-        else
-            show_error(nullptr, _u8L("Could not write the stage meshes."));
-    }
-    if (ImGui::IsItemHovered())
-        panel_tooltip(_u8L("Write every captured stage out as an OBJ file, so they can be opened "
-                           "side by side in a mesh viewer."));
 }
 
 void GLGizmoTextureDisplacement::queue_prepare(const TextureDisplacementPrepareParams &params,
@@ -8574,46 +8341,8 @@ void GLGizmoTextureDisplacement::on_render_input_window(float x, float y, float 
         }
     }
 
-    // Shown in both modes. The pipeline switch, the two v2 experiments and the stage debugger are
-    // developer controls: kept, but off the panel unless this is flipped.
-    static constexpr bool SHOW_PIPELINE_DEV_CONTROLS = false;
-    if (mv != nullptr) {
-        TextureDisplacementOptions &opts = mv->texture_displacement_options;
+    if (mv != nullptr)
         ImGui::Separator();
-        if (SHOW_PIPELINE_DEV_CONTROLS) {
-            // The classic path is the opt-in: the one-run pipeline is the default, and its resolution
-            // control lives in the footer next to Bake (see below).
-            bool classic = !opts.pipeline_v2;
-            if (m_imgui->bbl_checkbox(_L("Experimental: classic bake pipeline"), classic)) {
-                opts.pipeline_v2       = !classic;
-                m_preview_params_dirty = true;
-            }
-            hover_tip(_u8L("Bake by moving the vertices the mesh already has, after preparing it (remesh, "
-                           "adaptive subdivision, and a cut along sharp steps in the texture). Keeps the "
-                           "topology, which is what colors need. The default pipeline instead refines, "
-                           "cleans up sliver triangles, displaces and simplifies in one run; nothing needs "
-                           "preparing first, but it does not produce colors yet."));
-        }
-        if (SHOW_PIPELINE_DEV_CONTROLS && opts.pipeline_v2) {
-            // Keeping the relief above the plate is not a checkbox: it is unconditional, in both pipelines
-            // (see build_texture_displacement()).
-            m_preview_params_dirty |= m_imgui->bbl_checkbox(_L("Align mesh to texture edges"), opts.v2_relocate);
-            hover_tip(_u8L("Slide vertices sideways onto the edges in the texture before displacing them. "
-                           "Displacement can only move vertices up and down, so without this a sharp step "
-                           "in the image lands wherever the triangles happen to be and comes out as a "
-                           "staircase. Moving the vertices onto the step first gives a straight wall at the "
-                           "same triangle count."));
-            m_preview_params_dirty |= m_imgui->bbl_checkbox(_L("Clean up slivers"), opts.v2_regularize);
-            hover_tip(_u8L("Collapse the thin triangles refinement inherits from the model's own "
-                           "tessellation, before displacement samples them. A sliver's three corners "
-                           "land on three unrelated parts of the texture, which is what makes the "
-                           "relief look jagged."),
-                      { { "collapse_slivers_off.png", _L("Off") }, { "collapse_slivers_on.png", _L("On") } });
-        }
-        // Below both pipelines' own settings, because it replays whichever of them is selected.
-        if (SHOW_PIPELINE_DEV_CONTROLS)
-            render_debug_stage_panel(mv);
-    }
 
     // Content height, for next frame's body size. The cursor position is scroll-compensated, so this is the
     // height of everything above, whether or not it is scrolled.

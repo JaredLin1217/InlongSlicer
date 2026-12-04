@@ -39,11 +39,3 @@ target_include_directories(hints SYSTEM
 
 # Add any compile features or definitions if needed
 target_compile_features(hints INTERFACE cxx_std_17)
-
-# Check if encoding_check function is available
-if(COMMAND encoding_check)
-    encoding_check(hintsToPot)
-endif()
-
-
-

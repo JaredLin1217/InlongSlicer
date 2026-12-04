@@ -52,9 +52,8 @@ consumer. It is not an Agents distribution provider.
   `build_release_vs2022.bat`.
 - Full packaging uses the `install` target; the scoped Inlong package uses
   `install_only_inlong` when configured.
-- Profile changes must run `python scripts/inlong_extra_profile_check.py` and,
-  when built, `build/src/Release/InlongSlicer_profile_validator.exe` for each
-  affected vendor.
+- Open the affected printer, material, and process presets in the application
+  after rebuilding their vendor caches.
 - Build output under `build/` is generated local state. Do not hand-edit or
   treat it as tracked source evidence.
 

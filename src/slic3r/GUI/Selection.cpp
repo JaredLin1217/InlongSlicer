@@ -166,9 +166,6 @@ bool Selection::init()
 {
     m_arrow.init_from(straight_arrow(10.0f, 5.0f, 5.0f, 10.0f, 1.0f));
     m_curved_arrow.init_from(circular_arrow(16, 10.0f, 5.0f, 10.0f, 5.0f, 1.0f));
-#if ENABLE_RENDER_SELECTION_CENTER
-    m_vbo_sphere.init_from(its_make_sphere(0.75, PI / 12.0));
-#endif // ENABLE_RENDER_SELECTION_CENTER
 
     return true;
 }
@@ -2017,34 +2014,6 @@ void Selection::render(float scale_factor)
     render_synchronized_volumes();
 }
 
-#if ENABLE_RENDER_SELECTION_CENTER
-void Selection::render_center(bool gizmo_is_dragging)
-{
-    if (!m_valid || is_empty())
-        return;
-
-    GLShaderProgram* shader = wxGetApp().get_shader("flat");
-    if (shader == nullptr)
-        return;
-
-    shader->start_using();
-
-    const Vec3d center = gizmo_is_dragging ? m_cache.dragging_center : get_bounding_box().center();
-
-    glsafe(::glDisable(GL_DEPTH_TEST));
-
-    const Camera& camera = wxGetApp().plater()->get_camera();
-    Transform3d view_model_matrix = camera.get_view_matrix() * Geometry::assemble_transform(center);
-
-    shader->set_uniform("view_model_matrix", view_model_matrix);
-    shader->set_uniform("projection_matrix", camera.get_projection_matrix());
-
-    m_vbo_sphere.set_color(ColorRGBA::WHITE());
-    m_vbo_sphere.render();
-
-    shader->stop_using();
-}
-#endif // ENABLE_RENDER_SELECTION_CENTER
 
 //BBS: GUI refactor, add uniform scale from gizmo
 void Selection::render_sidebar_hints(const std::string& sidebar_field, bool uniform_scale)
@@ -2457,89 +2426,6 @@ void Selection::update_type()
         v->disabled = requires_disable ? (v->object_idx() != object_idx) || (v->instance_idx() != instance_idx) : false;
     }*/
 
-#if ENABLE_SELECTION_DEBUG_OUTPUT
-    std::cout << "Selection: ";
-    std::cout << "mode: ";
-    switch (m_mode)
-    {
-    case Volume:
-    {
-        std::cout << "Volume";
-        break;
-    }
-    case Instance:
-    {
-        std::cout << "Instance";
-        break;
-    }
-    }
-
-    std::cout << " - type: ";
-
-    switch (m_type)
-    {
-    case Invalid:
-    {
-        std::cout << "Invalid" << std::endl;
-        break;
-    }
-    case Empty:
-    {
-        std::cout << "Empty" << std::endl;
-        break;
-    }
-    case WipeTower:
-    {
-        std::cout << "WipeTower" << std::endl;
-        break;
-    }
-    case SingleModifier:
-    {
-        std::cout << "SingleModifier" << std::endl;
-        break;
-    }
-    case MultipleModifier:
-    {
-        std::cout << "MultipleModifier" << std::endl;
-        break;
-    }
-    case SingleVolume:
-    {
-        std::cout << "SingleVolume" << std::endl;
-        break;
-    }
-    case MultipleVolume:
-    {
-        std::cout << "MultipleVolume" << std::endl;
-        break;
-    }
-    case SingleFullObject:
-    {
-        std::cout << "SingleFullObject" << std::endl;
-        break;
-    }
-    case MultipleFullObject:
-    {
-        std::cout << "MultipleFullObject" << std::endl;
-        break;
-    }
-    case SingleFullInstance:
-    {
-        std::cout << "SingleFullInstance" << std::endl;
-        break;
-    }
-    case MultipleFullInstance:
-    {
-        std::cout << "MultipleFullInstance" << std::endl;
-        break;
-    }
-    case Mixed:
-    {
-        std::cout << "Mixed" << std::endl;
-        break;
-    }
-    }
-#endif // ENABLE_SELECTION_DEBUG_OUTPUT
 }
 
 void Selection::set_caches()

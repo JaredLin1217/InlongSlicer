@@ -1704,9 +1704,6 @@ bool persist_grant(const std::string& plugin_key, AuditEventCategory category, b
     return persisted;
 }
 
-static PluginAuditManager::PermissionPrompt s_permission_prompt_for_testing;
-static PluginAuditManager::PermissionMessagePrompt s_permission_message_prompt_for_testing;
-
 static const char* audit_category_name(AuditEventCategory category)
 {
     switch (category) {
@@ -1754,9 +1751,6 @@ bool request_permission(AuditEventCategory category, const std::string& plugin_k
     BOOST_LOG_TRIVIAL(info) << "[AUDIT PROMPT] plugin=" << plugin_key << " event=" << event_name
                             << " category=" << audit_category_name(category) << " targets=[" << targets_text << "]"
                             << (by_event && !keys.empty() ? " grant=" + keys.front() : std::string{});
-
-    if (s_permission_prompt_for_testing)
-        return s_permission_prompt_for_testing(event_name, shown);
 
     if (wxTheApp == nullptr || GUI::wxGetApp().is_closing())
         return false;
@@ -2004,12 +1998,7 @@ bool PluginAuditManager::request_permissions(const std::string& plugin_key, cons
     };
 
     bool granted = false;
-    if (PluginAuditDetail::s_permission_message_prompt_for_testing) {
-        // Tests run without a wxApp to host the dialog: hand the seam the message it would show.
-        wxString message = build_message(descriptor.name, missing_buckets).text;
-        append_permission_dialog_tip(message);
-        granted = PluginAuditDetail::s_permission_message_prompt_for_testing(message.utf8_string());
-    } else if (wxTheApp == nullptr || GUI::wxGetApp().is_closing()) {
+    if (wxTheApp == nullptr || GUI::wxGetApp().is_closing()) {
         return false;
     } else if (wxIsMainThread()) {
         granted = PluginAuditDetail::prompt_for_permission_message(build_message(descriptor.name, missing_buckets));
@@ -2153,16 +2142,6 @@ void PluginAuditManager::release_frames(std::vector<PyObject*>& frames)
     m_has_last_violation   = has_violation;
     m_last_violation       = violation;
     PyErr_SetRaisedException(error);
-}
-
-void PluginAuditManager::set_permission_prompt_for_testing(PermissionPrompt prompt)
-{
-    PluginAuditDetail::s_permission_prompt_for_testing = std::move(prompt);
-}
-
-void PluginAuditManager::set_permission_message_prompt_for_testing(PermissionMessagePrompt prompt)
-{
-    PluginAuditDetail::s_permission_message_prompt_for_testing = std::move(prompt);
 }
 
 int PluginAuditManager::audit_hook(const char* event, PyObject* args, void* user_data)

@@ -54,10 +54,6 @@
 #include <cstring>
 #include <wx/thread.h>
 
-#ifndef NDEBUG
-//#define PRINTER_FILE_SYSTEM_TEST
-#endif
-
 using json = nlohmann::json;
 
 std::string last_system_error() {
@@ -122,28 +118,6 @@ PrinterFileSystem::PrinterFileSystem()
 #endif
     }
     m_session.owner = this;
-#ifdef PRINTER_FILE_SYSTEM_TEST
-    auto time = wxDateTime::Now();
-    wxString path = "D:\\work\\pic\\";
-    for (int i = 0; i < 10; ++i) {
-        auto name = wxString::Format(L"gcode-%02d.3mf", i + 1);
-        m_file_list.push_back({name.ToUTF8().data(), "", time.GetTicks(), 26937, i < 5 ? FF_DOWNLOAD : 0, default_thumbnail});
-        std::ifstream ifs((path + name).ToUTF8().data(), std::ios::binary);
-        if (ifs)
-            ParseThumbnail(m_file_list.back(), ifs);
-        time.Add(wxDateSpan::Days(-1));
-    }
-    m_file_list.swap(m_file_list_cache[{F_MODEL, ""}]);
-    time = wxDateTime::Now();
-    for (int i = 0; i < 100; ++i) {
-        auto name = wxString::Format(L"img-%03d.jpg", i + 1);
-        wxImage im(path + name);
-        m_file_list.push_back({name.ToUTF8().data(), "", time.GetTicks(), 26937, i < 20 ? FF_DOWNLOAD : 0, i > 3 ? im : default_thumbnail});
-        time.Add(wxDateSpan::Days(-1));
-    }
-    m_file_list[0].thumbnail = default_thumbnail;
-    m_file_list.swap(m_file_list_cache[{F_TIMELAPSE, ""}]);
-#endif
 }
 
 PrinterFileSystem::~PrinterFileSystem()
@@ -1807,15 +1781,11 @@ void PrinterFileSystem::Reconnect(boost::unique_lock<boost::mutex> &l, int resul
         m_cond.timed_wait(l, boost::posix_time::seconds(10));
     }
 
-#ifdef PRINTER_FILE_SYSTEM_TEST
-    PostCallback([this] { SendChangedEvent(EVT_FILE_CHANGED); });
-#else
     PostCallback([this] {
         m_task_flags = 0;
         m_status     = Status::ListSyncing;
         SendChangedEvent(EVT_STATUS_CHANGED, m_status);
         });
-#endif
 }
 
 
