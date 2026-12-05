@@ -186,6 +186,7 @@ struct SupportParameters {
         this->bottom_contact_pattern = support_contact_pattern_or_interface(object_config.support_bottom_contact_pattern, this->interface_pattern);
         this->top_contact_wall_count = std::max(0, object_config.support_top_contact_wall_count.value);
         this->bottom_contact_wall_count = std::max(0, object_config.support_bottom_contact_wall_count.value);
+        this->contact_wall_overlap = object_config.support_contact_wall_overlap.value * 0.01;
         this->top_interface_wall_count = std::max(0, object_config.support_top_interface_wall_count.value);
         this->bottom_interface_wall_count = std::max(0, object_config.support_bottom_interface_wall_count.value);
 
@@ -275,6 +276,7 @@ struct SupportParameters {
                                                                                                           std::numeric_limits<double>::max();
 
         support_style = object_config.support_style;
+        tree_support_wall_seam_gap = {object_config.tree_support_wall_seam_gap.value, object_config.tree_support_wall_seam_gap.percent};
         support_interface_pattern = object_config.support_interface_pattern;
         if (support_style != smsDefault) {
             if ((support_style == smsSnug || support_style == smsGrid) && is_tree(object_config.support_type)) support_style = smsDefault;
@@ -358,6 +360,7 @@ struct SupportParameters {
     coordf_t 				bottom_contact_density;
     int                     top_contact_wall_count;
     int                     bottom_contact_wall_count;
+    double                  contact_wall_overlap;
     int                     top_interface_wall_count;
     int                     bottom_interface_wall_count;
     // Density of the raft interface and contact layers.
@@ -369,6 +372,7 @@ struct SupportParameters {
     // Density of the base raft layers.
     coordf_t 				raft_base_density;
     SupportMaterialStyle    support_style = smsDefault;
+    FloatOrPercent          tree_support_wall_seam_gap;
     SupportMaterialInterfacePattern interface_pattern = smipAuto;
     SupportMaterialInterfacePattern top_contact_pattern = smipAuto;
     SupportMaterialInterfacePattern bottom_contact_pattern = smipAuto;

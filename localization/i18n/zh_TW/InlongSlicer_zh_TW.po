@@ -22344,6 +22344,12 @@ msgstr "分支直徑隨高度逐漸變粗的角度。若角度設為 0，分支�
 msgid "Support wall loops"
 msgstr "支撐牆層數"
 
+msgid "Support wall seam gap"
+msgstr "支撐牆接縫間隔"
+
+msgid "Controls the end of an organic tree support wall in millimeters or as a percentage of the support nozzle diameter. Positive values leave a gap. Negative values overlap the start. Zero closes the wall."
+msgstr "調整有機樹支撐牆的收尾，可用毫米或支撐噴嘴直徑的百分比設定。正值留縫，負值與起點重疊，零值閉合。"
+
 # AI Translated
 msgid "This setting specifies the count of support walls in the range of [0,2]. 0 means auto."
 msgstr "此設定指定支撐牆的層數，範圍為 [0,2]。0 表示自動。"
@@ -26715,8 +26721,8 @@ msgid "Only display printers with changes to printer, filament, and process pres
 msgstr "僅顯示列印裝置、線材和列印參數預設有變更的列印裝置。"
 
 # AI Translated
-msgid "Only display the filament names with changes to filament presets."
-msgstr "僅顯示線材預設有變更的線材名稱。"
+msgid "Select the user filament presets to export."
+msgstr "選取要匯出的使用者線材預設。"
 
 # AI Translated
 msgid "Only printer names with user printer presets will be displayed, and each preset you choose will be exported as a ZIP archive."
@@ -42768,6 +42774,14 @@ msgstr ""
 
 msgid "Bottom contact line spacing"
 msgstr "底部接觸面線間距"
+
+msgid "Contact fill/wall overlap"
+msgstr "接觸面與牆重疊"
+
+msgid ""
+"Extends the fill of the top and bottom support contact layers into their perimeter walls. "
+"The percentage is relative to the contact line width. Zero uses the normal line spacing at the wall."
+msgstr "讓頂部與底部支撐接觸面的填充延伸到外框牆內。百分比以接觸面線寬計算。設為零時，填充與牆之間使用正常線距。"
 
 msgid "Spacing between extrusion lines in the support contact layer directly above the object. Set to -1 to use Bottom interface spacing. Zero means a solid contact layer. This does not change the Z gap between the support and the object."
 msgstr "模型正上方第一層支撐接觸層內擠出線之間的間隙。設為 -1 時使用「底部接觸面間距」；設為 0 時為實心接觸層。此參數不改變支撐與模型之間的 Z 間距。"

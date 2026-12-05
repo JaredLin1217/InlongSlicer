@@ -125,7 +125,8 @@ std::map<std::string, std::vector<SimpleSettingData>>  SettingsFactory::OBJECT_C
                     {"support_object_first_layer_gap","",37},
                     {"support_top_contact_wall_count", "",38},{"support_bottom_contact_wall_count", "",39},
                     {"support_top_interface_wall_count", "",40},{"support_bottom_interface_wall_count", "",41},
-                    {"leading_brim_length", "",42},{"extra_brim_width", "",43}
+                    {"leading_brim_length", "",42},{"extra_brim_width", "",43},
+                    {"support_contact_wall_overlap", "",44}
                     }},
     { L("Speed"), {{"support_speed", "",12}, {"support_interface_speed", "",13}
                   }}

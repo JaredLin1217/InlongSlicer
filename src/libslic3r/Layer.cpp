@@ -381,19 +381,17 @@ void Layer::simplify_support_path(ExtrusionPath * path)
 {
     if (path != nullptr && path->overhang_degree == -999.0)
         return;
-    if (path != nullptr && !path->polyline.fitting_result.empty() &&
+    const bool prepared = !path->polyline.fitting_result.empty() &&
         (path->overhang_degree == TreeSupport3D::organic_support_fitted_body_marker ||
-         path->overhang_degree == TreeSupport3D::organic_support_bridge_height_marker)) return;
-    const auto &print_config = this->object()->print()->config();
-    const bool spiral_mode = print_config.spiral_mode;
-    const bool enable_arc_fitting = print_config.enable_arc_fitting.value == ArcFittingMode::Enabled;
-    const auto scaled_resolution = scaled<double>(print_config.resolution.value);
-    if (enable_arc_fitting &&
-        !spiral_mode) {
-        path->simplify_by_fitting_arc(SCALED_SUPPORT_RESOLUTION);
-    } else {
-        path->simplify(scaled_resolution);
+         path->overhang_degree == TreeSupport3D::organic_support_bridge_height_marker);
+    if (!prepared) {
+        const auto &print_config = this->object()->print()->config();
+        if (print_config.enable_arc_fitting.value == ArcFittingMode::Enabled && !print_config.spiral_mode)
+            path->simplify_by_fitting_arc(SCALED_SUPPORT_RESOLUTION);
+        else
+            path->simplify(scaled<double>(print_config.resolution.value));
     }
+    TreeSupport3D::finish_organic_support_wall_seam(*path);
 }
 //BBS: method to simplify support path
 void Layer::simplify_support_multi_path(ExtrusionMultiPath* multipath)

@@ -461,17 +461,12 @@ static wxBoxSizer *create_preset_tree(wxWindow *parent, std::pair<std::string, s
     return sizer;
 }
 
-static std::string get_vendor_name(std::string& preset_name)
+static std::string get_vendor_name(const std::string &preset_name)
 {
-    if (preset_name.empty()) return "";
-    std::string vendor_name = preset_name.substr(preset_name.find_first_not_of(' ')); //remove the name prefix space
-    size_t index_at = vendor_name.find(" ");
-    if (std::string::npos == index_at) {
-        return vendor_name;
-    } else {
-        vendor_name = vendor_name.substr(0, index_at);
-        return vendor_name;
-    }
+    const size_t start = preset_name.find_first_not_of(' ');
+    if (start == std::string::npos) return {};
+    const std::string vendor_name = preset_name.substr(start);
+    return vendor_name.substr(0, vendor_name.find(' '));
 }
 
 static wxBoxSizer *create_select_filament_preset_checkbox(wxWindow *                                    parent,
@@ -3957,13 +3952,13 @@ void ExportConfigsDialog::select_curr_radiobox(std::vector<std::pair<RadioBox *,
                     m_preset_sizer->Add(create_checkbox(m_presets_window, preset.second, printer_name, m_preset), 0, wxEXPAND | wxTOP | wxLEFT | wxRIGHT, FromDIP(5));
                 }
                 m_serial_text->SetLabel(_L("Only display printers with changes to printer, filament, and process presets are displayed."));
-            }else if (export_type == m_exprot_type.filament_bundle) {
-                for (std::pair<std::string, std::vector<std::pair<std::string, Preset*>>> filament_name_to_preset : m_filament_name_to_presets) {
-                    if (filament_name_to_preset.second.empty()) continue;
-                    wxString filament_name = wxString::FromUTF8(filament_name_to_preset.first);
+            } else if (export_type == m_exprot_type.filament_bundle || export_type == m_exprot_type.filament_preset) {
+                for (const auto &[name, presets] : m_filament_name_to_presets) {
+                    if (presets.empty()) continue;
+                    wxString filament_name = wxString::FromUTF8(name);
                     m_preset_sizer->Add(create_checkbox(m_presets_window, filament_name, m_printer_name), 0, wxEXPAND | wxTOP | wxLEFT | wxRIGHT, FromDIP(5));
                 }
-                m_serial_text->SetLabel(_L("Only display the filament names with changes to filament presets."));
+                m_serial_text->SetLabel(_L("Select the user filament presets to export."));
             } else if (export_type == m_exprot_type.printer_preset) {
                 for (std::pair<std::string, Preset *> preset : m_printer_presets) {
                     if (preset.second->is_system) continue;
@@ -3972,13 +3967,6 @@ void ExportConfigsDialog::select_curr_radiobox(std::vector<std::pair<RadioBox *,
                                         FromDIP(5));
                 }
                 m_serial_text->SetLabel(_L("Only printer names with user printer presets will be displayed, and each preset you choose will be exported as a ZIP archive."));
-            } else if (export_type == m_exprot_type.filament_preset) {
-                for (std::pair<std::string, std::vector<std::pair<std::string, Preset *>>> filament_name_to_preset : m_filament_name_to_presets) {
-                    if (filament_name_to_preset.second.empty()) continue;
-                    wxString filament_name = wxString::FromUTF8(filament_name_to_preset.first);
-                    m_preset_sizer->Add(create_checkbox(m_presets_window, filament_name, m_printer_name), 0, wxEXPAND | wxTOP | wxLEFT | wxRIGHT, FromDIP(5));
-                }
-                m_serial_text->SetLabel(_L("Only the filament names with user filament presets will be displayed,\nand all user filament presets in each filament name you select will be exported as a ZIP archive."));
             } else if (export_type == m_exprot_type.process_preset) {
                 for (std::pair<std::string, std::vector<Preset *>> presets : m_process_presets) {
                     Preset *      printer_preset = preset_bundle->printers.find_preset(presets.first, false);
@@ -4154,7 +4142,10 @@ ExportConfigsDialog::ExportCase ExportConfigsDialog::archive_filament_bundle_to_
 
     for (std::pair<::CheckBox *, std::string> checkbox_filament_name : m_printer_name) {
         if (checkbox_filament_name.first->GetValue()) {
-            std::string filament_name = checkbox_filament_name.second;
+            const std::string &filament_name = checkbox_filament_name.second;
+            const auto iter = m_filament_name_to_presets.find(filament_name);
+            if (iter == m_filament_name_to_presets.end() || iter->second.empty())
+                return ExportCase::ADD_FILE_FAIL;
 
             json          bundle_structure;
             NetworkAgent *agent = wxGetApp().getAgent();
@@ -4177,16 +4168,8 @@ ExportConfigsDialog::ExportCase ExportConfigsDialog::archive_filament_bundle_to_
                 return ExportCase::INITIALIZE_FAIL;
             }
 
-            std::unordered_map<std::string, std::vector<std::pair<std::string, Preset *>>>::iterator iter = m_filament_name_to_presets.find(filament_name);
-            if (m_filament_name_to_presets.end() == iter) {
-                BOOST_LOG_TRIVIAL(info) << "Filament name do not find, filament name:" << filament_name;
-                continue;
-            }
             std::set<std::pair<std::string, std::string>> vendor_to_filament_name;
-            for (std::pair<std::string, Preset *> printer_name_to_preset : iter->second) {
-                std::string printer_vendor = printer_name_to_preset.first;
-                if (printer_vendor.empty()) continue;
-                Preset *    filament_preset = printer_name_to_preset.second;
+            for (const auto &[printer_vendor, filament_preset] : iter->second) {
                 if (vendor_to_filament_name.find(std::make_pair(printer_vendor, filament_preset->name)) != vendor_to_filament_name.end()) continue;
                 vendor_to_filament_name.insert(std::make_pair(printer_vendor, filament_preset->name));
                 std::string preset_path     = boost::filesystem::path(filament_preset->file).make_preferred().string();
@@ -4214,6 +4197,10 @@ ExportConfigsDialog::ExportCase ExportConfigsDialog::archive_filament_bundle_to_
                 BOOST_LOG_TRIVIAL(info) << "Filament preset json add successful: " << filament_preset->name;
             }
 
+            if (vendor_structure.empty()) {
+                mz_zip_writer_end(&zip_archive);
+                return ExportCase::ADD_FILE_FAIL;
+            }
             for (const auto& vendor_name_to_json : vendor_structure) {
                 json j;
                 std::string printer_vendor = vendor_name_to_json.first;
@@ -4307,6 +4294,7 @@ ExportConfigsDialog::ExportCase ExportConfigsDialog::archive_filament_preset_to_
         }
     }
 
+    if (config_paths.empty()) return ExportCase::ADD_FILE_FAIL;
     ExportCase save_result = save_presets_to_zip(export_file, config_paths);
     if (ExportCase::CASE_COUNT != save_result) return save_result;
 
@@ -4493,17 +4481,24 @@ void ExportConfigsDialog::data_init()
     }
     const std::deque<Preset> &filament_presets = preset_bundle.filaments.get_presets();
     for (const Preset &filament_preset : filament_presets) {
-        if (!filament_preset.can_overwrite()) continue;
-        Preset *new_filament_preset = new Preset(filament_preset);
-        const Preset *base_filament_preset = preset_bundle.filaments.get_preset_base(*new_filament_preset);
-
-        if (base_filament_preset == nullptr) {
-            BOOST_LOG_TRIVIAL(error) << __FUNCTION__ << " Failed to find base preset";
-            continue;
+        if (!filament_preset.is_user() || filament_preset.file.empty()) continue;
+        std::string export_name = filament_preset.name;
+        std::string machine_name;
+        const size_t suffix = export_name.rfind(" @");
+        if (suffix != std::string::npos && suffix > 0) {
+            const std::string printer_name = export_name.substr(suffix + 2);
+            if (preset_bundle.printers.find_preset(printer_name, false) != nullptr) {
+                machine_name = printer_name;
+                export_name.resize(suffix);
+            }
         }
-        std::string filament_preset_name = base_filament_preset->name;
-        std::string machine_name         = get_machine_name(filament_preset_name);
-        m_filament_name_to_presets[get_filament_name(filament_preset_name)].push_back(std::make_pair(get_vendor_name(machine_name), new_filament_preset));
+        if (machine_name.empty()) {
+            if (const Preset *base = preset_bundle.filaments.get_preset_base(filament_preset))
+                machine_name = get_machine_name(base->name);
+        }
+        std::string printer_vendor = get_vendor_name(machine_name);
+        if (printer_vendor.empty()) printer_vendor = "Generic";
+        m_filament_name_to_presets[export_name].emplace_back(std::move(printer_vendor), new Preset(filament_preset));
     }
 }
 

@@ -7823,6 +7823,17 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionInt(1));
 
+    def = this->add("support_contact_wall_overlap", coPercent);
+    def->label = L("Contact fill/wall overlap");
+    def->category = L("Support");
+    def->tooltip = L("Extends the fill of the top and bottom support contact layers into their perimeter walls. "
+                     "The percentage is relative to the contact line width. Zero uses the normal line spacing at the wall.");
+    def->sidetext = "%";
+    def->min = 0;
+    def->max = 100;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionPercent(10));
+
     def = this->add("support_top_interface_wall_count", coInt);
     def->label = L("Top interface wall loops");
     def->category = L("Support");
@@ -8356,6 +8367,16 @@ void PrintConfigDef::init_fff_params()
     def->max = 2;
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionInt(0));
+
+    def = this->add("tree_support_wall_seam_gap", coFloatOrPercent);
+    def->label = L("Support wall seam gap");
+    def->category = L("Support");
+    def->tooltip = L("Controls the end of an organic tree support wall in millimeters or as a percentage of the support nozzle diameter. "
+                     "Positive values leave a gap. Negative values overlap the start. Zero closes the wall.");
+    def->sidetext = L("mm or %");
+    def->min = -100;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloatOrPercent(-2., true));
 
     def = this->add("tree_support_with_infill", coBool);
     def->label = L("Tree support with infill");

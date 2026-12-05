@@ -1104,7 +1104,7 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, in
     for (auto el : {"tree_support_branch_angle", "tree_support_branch_distance", "tree_support_branch_diameter", "tree_support_auto_brim", "tree_support_brim_width"})
         toggle_line(el, support_is_normal_tree, -1, _L("Enable tree supports and select a style other than Organic or Default to show this setting."));
     // settings specific to organic trees
-    for (auto el : {"tree_support_branch_angle_organic", "tree_support_branch_distance_organic", "tree_support_branch_diameter_organic", "tree_support_tip_diameter", "tree_support_top_rate", "tree_support_branch_diameter_angle"})
+    for (auto el : {"tree_support_branch_angle_organic", "tree_support_branch_distance_organic", "tree_support_branch_diameter_organic", "tree_support_tip_diameter", "tree_support_top_rate", "tree_support_branch_diameter_angle", "tree_support_wall_seam_gap"})
         toggle_line(el, support_is_organic, -1, _L("Enable tree supports with the Organic or Default style to show this setting."));
     for (auto el : {"support_tip_turn_angle", "support_tip_xy_distance_percent", "support_tip_z_distance_percent"}) {
         toggle_line(el, support_is_organic, -1, _L("Enable tree supports with the Organic or Default style to show this setting."));
@@ -1135,6 +1135,10 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, in
         config->opt_int("support_interface_top_layers") : config->opt_int("support_interface_bottom_layers");
     for (auto el : {"support_bottom_contact_wall_count", "support_bottom_interface_wall_count"})
         toggle_field(el, have_support_material && bottom_interface_layers > 0);
+    const bool have_contact_walls =
+        (config->opt_int("support_interface_top_layers") > 0 && config->opt_int("support_top_contact_wall_count") > 0) ||
+        (bottom_interface_layers > 0 && config->opt_int("support_bottom_contact_wall_count") > 0);
+    toggle_field("support_contact_wall_overlap", have_support_material && have_contact_walls);
 
     bool can_ironing_support = have_raft || (have_support_material && config->opt_int("support_interface_top_layers") > 0);
     toggle_field("support_ironing", can_ironing_support, -1, _L("Enable a raft, or enable supports with top interface layers, to use support ironing."));

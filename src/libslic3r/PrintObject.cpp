@@ -1607,6 +1607,7 @@ bool PrintObject::invalidate_state_by_config_options(
             || opt_key == "support_interface_pattern"
             || opt_key == "support_top_contact_wall_count"
             || opt_key == "support_bottom_contact_wall_count"
+            || opt_key == "support_contact_wall_overlap"
             || opt_key == "support_top_interface_wall_count"
             || opt_key == "support_bottom_interface_wall_count"
             || opt_key == "support_interface_loop_pattern"
@@ -1645,7 +1646,8 @@ bool PrintObject::invalidate_state_by_config_options(
             || opt_key == "tree_support_branch_angle"
             || opt_key == "tree_support_branch_angle_organic"
             || opt_key == "tree_support_angle_slow"
-            || opt_key == "tree_support_wall_count") {
+            || opt_key == "tree_support_wall_count"
+            || opt_key == "tree_support_wall_seam_gap") {
             steps.emplace_back(posSupportMaterial);
         } else if (
                opt_key == "bottom_shell_layers"
@@ -4774,67 +4776,50 @@ void PrintObject::clip_fill_surfaces()
     }
 }
 
-// Preserve collections, ordering and complete loops when clipping paths. Only
-// a genuinely cut loop becomes open paths; keeping whole loops lets the normal
-// seam and perimeter consumers handle the projected contour continuously.
-template<class Transform>
-static void transform_feature_entity(const ExtrusionEntity &entity, ExtrusionEntityCollection &destination,
-                                     const Transform &transform, bool preserve_nonplanar)
+// Generate the complete embedded island with the standard wall generator at
+// the destination layer height. It gives the walls, gap fill and fill boundary
+// one common geometry, including islands that share a side with a native wall.
+static void make_embedded_feature_walls(const PrintObject &object, const LayerRegion &target,
+                                        ExPolygons &footprint, ExtrusionEntityCollection &walls,
+                                        ExtrusionEntityCollection &gaps, SurfaceCollection &fill,
+                                        ExPolygons &fill_no_overlap)
 {
-    if (const auto *collection = dynamic_cast<const ExtrusionEntityCollection*>(&entity)) {
-        ExtrusionEntityCollection result;
-        result.no_sort = collection->no_sort;
-        if (!collection->can_reverse())
-            result.set_reverse();
-        for (const ExtrusionEntity *child : collection->entities)
-            transform_feature_entity(*child, result, transform, preserve_nonplanar);
-        if (!result.empty())
-            destination.append(std::move(result));
-    } else if (const auto *loop = dynamic_cast<const ExtrusionLoop*>(&entity)) {
-        ExtrusionPaths paths;
-        bool intact = true;
-        for (const ExtrusionPath &path : loop->paths)
-            intact = transform(path, paths) && intact;
-        if (paths.empty())
-            return;
-        if (intact) {
-            ExtrusionLoop result(*loop);
-            result.paths = std::move(paths);
-            destination.append(std::move(result));
-        } else
-            destination.append(std::move(paths));
-    } else if (const auto *multi = dynamic_cast<const ExtrusionMultiPath*>(&entity)) {
-        ExtrusionPaths paths;
-        bool intact = true;
-        for (const ExtrusionPath &path : multi->paths)
-            intact = transform(path, paths) && intact;
-        if (paths.empty())
-            return;
-        if (intact) {
-            ExtrusionMultiPath result(*multi);
-            result.paths = std::move(paths);
-            destination.append(std::move(result));
-        } else
-            destination.append(std::move(paths));
-    } else if (const auto *path = dynamic_cast<const ExtrusionPath*>(&entity)) {
-        // Non-planar paths carry extra Z data that cannot be discarded by XY
-        // clipping. Their unchanged clones are also protected during planning.
-        if (path->z_contoured) {
-            if (preserve_nonplanar)
-                destination.append(entity);
-        }
-        else {
-            ExtrusionPaths paths;
-            transform(*path, paths);
-            destination.append(std::move(paths));
-        }
-    } else if (preserve_nonplanar)
-        destination.append(entity);
+    const Layer &layer = *target.layer();
+    const PrintRegionConfig &config = target.region().config();
+    SurfaceCollection slices;
+    // A surface texture belongs to the native model surface.
+    const LayerRegionPtrs buried_regions;
+    double rotation = 0.;
+    if (config.align_infill_direction_to_model) {
+        const auto matrix = object.trafo().matrix();
+        rotation = std::atan2(double(matrix(1, 0)), double(matrix(0, 0)));
+    }
+    PerimeterGenerator generator(&slices, &buried_regions, layer.height, layer.slice_z,
+        target.flow(frPerimeter), &config, &object.config(), &object.print()->config(),
+        false, rotation, &walls, &gaps, &fill, &fill_no_overlap);
+    generator.layer_id = int(layer.id());
+    footprint = generator.printable_slices(footprint);
+    if (footprint.empty())
+        return;
+    slices.append(footprint, stInternal);
+    generator.ext_perimeter_flow = target.flow(frExternalPerimeter);
+    generator.solid_infill_flow = target.flow(frSolidInfill);
+    generator.overhang_flow = target.bridging_flow(frPerimeter, object.config().thick_bridges);
+    if (layer.upper_layer != nullptr) {
+        generator.upper_slices = &layer.upper_layer->lslices;
+        generator.upper_slices_same_region = &layer.upper_layer->get_region(target.region().print_object_region_id())->slices;
+    }
+    ExPolygons lower;
+    if (layer.lower_layer != nullptr) {
+        lower = generator.printable_slices(layer.lower_layer->lslices);
+        generator.lower_slices = &lower;
+    }
+    if (object.config().wall_generator.value == PerimeterGeneratorType::Arachne)
+        generator.process_arachne();
+    else
+        generator.process_classic();
 }
 
-// Reinforce the outline of an adjacent feature inside the sliced model. Keep
-// this separate from horizontal shell discovery: evstAll already discovers
-// solid shells elsewhere, but still needs feature paths (including gap fill).
 static void enhance_surface_features(PrintObject &object, const std::function<void()> &throw_if_canceled)
 {
     if (object.print()->config().spiral_mode)
@@ -4843,241 +4828,193 @@ static void enhance_surface_features(PrintObject &object, const std::function<vo
     const LayerPtrs &layers = object.layers();
     for (size_t region_id = 0; region_id < object.num_printing_regions(); ++region_id) {
         const PrintRegionConfig &config = object.printing_region(region_id).config();
-        const int top_layers = std::max(0, config.top_feature_embed_layers.value);
-        const int bottom_layers = std::max(0, config.bottom_feature_extend_layers.value);
-        if (!config.surface_feature_enhance_mode || (top_layers == 0 && bottom_layers == 0))
+        const int top_layers = config.top_feature_embed_layers.value;
+        const int bottom_layers = config.bottom_feature_extend_layers.value;
+        if (!config.surface_feature_enhance_mode || (top_layers <= 0 && bottom_layers <= 0))
             continue;
 
-        auto feature_area = [](const LayerRegion &region, bool top) {
-            ExPolygons feature;
-            // Typed slices retain the actual exterior classification even if
-            // the configured shell count converted a fill surface to internal.
-            for (const Surface &surface : region.slices.surfaces)
-                if ((top && surface.surface_type == stTop) ||
-                    (!top && (surface.surface_type == stBottom || surface.surface_type == stBottomBridge)))
-                    feature.emplace_back(surface.expolygon);
-            if (feature.empty())
-                return feature;
-            const coord_t width = std::max(region.flow(frPerimeter).scaled_width(),
-                                           region.flow(frExternalPerimeter).scaled_width());
-            return offset_ex(union_ex(feature), float(width * (std::max(1, region.region().config().wall_loops.value) + 1)));
-        };
-
-        // Snapshot before modifying any layer. Otherwise overlapping top/bottom
-        // windows would copy newly injected paths and exceed the chosen depth.
-        std::vector<ExtrusionEntityCollection> original_perimeters, original_thin_fills;
-        std::vector<ExPolygons> sliced_areas;
-        original_perimeters.reserve(layers.size());
-        original_thin_fills.reserve(layers.size());
-        sliced_areas.reserve(layers.size());
-        for (const Layer *layer : layers) {
+        std::vector<ExPolygons> sliced_areas(layers.size());
+        std::vector<Polygons> solid_fill(layers.size());
+        for (size_t i = 0; i < layers.size(); ++i) {
             throw_if_canceled();
-            const LayerRegion &region = *layer->regions()[region_id];
-            original_perimeters.emplace_back(region.perimeters);
-            original_thin_fills.emplace_back(region.thin_fills);
-            sliced_areas.emplace_back(union_ex(to_expolygons(region.slices.surfaces)));
+            const LayerRegion &region = *layers[i]->regions()[region_id];
+            sliced_areas[i] = union_ex(to_expolygons(region.slices.surfaces));
+            for (const Surface &surface : region.fill_surfaces.surfaces)
+                if (surface.is_solid())
+                    polygons_append(solid_fill[i], to_polygons(surface.expolygon));
+            solid_fill[i] = union_(solid_fill[i]);
         }
-
-        struct Projection {
-            size_t source_idx;
-            ExPolygons area;
+        const bool interface_shells = object.config().interface_shells.value;
+        const auto adjacent_slice = [&](size_t i) -> const ExPolygons& {
+            return interface_shells ? sliced_areas[i] : layers[i]->lslices;
         };
-        std::vector<std::vector<Projection>> projections(layers.size());
+        const auto feature_footprint = [&](size_t trigger, size_t source, bool top) {
+            const LayerRegion &region = *layers[trigger]->regions()[region_id];
+            ExPolygons skin;
+            for (const Surface &surface : region.slices.surfaces)
+                if (top ? surface.is_top() : surface.is_bottom())
+                    skin.emplace_back(surface.expolygon);
+            if (skin.empty())
+                return skin;
+
+            const Flow outer = region.flow(frExternalPerimeter);
+            const Flow inner = region.flow(frPerimeter);
+            const float radius = 0.5f * float(outer.scaled_width());
+            const float band = float(outer.scaled_width() +
+                std::max(0, config.wall_loops.value - 1) * inner.scaled_spacing() +
+                region.flow(frSolidInfill).scaled_spacing());
+            // Only actual exposed material able to carry a bead seeds a
+            // feature. In particular, a narrow step of a taper is ordinary skin.
+            const ExPolygons exposed = offset_ex(diff_ex(union_ex(skin), adjacent_slice(source)), -radius);
+            if (exposed.empty())
+                return exposed;
+            const Polygons near_step = offset(exposed, radius + band);
+            const ExPolygons &trigger_shape = sliced_areas[trigger];
+            const Polygons shared_edge = diff(offset(trigger_shape, radius), offset(trigger_shape, -radius));
+            const auto is_feature_boundary = [&](const Polygon &boundary) {
+                const Polylines changed = diff_pl(boundary.split_at_first_point(), shared_edge);
+                return !changed.empty() && diff_pl(changed, near_step).empty();
+            };
+
+            ExPolygons result;
+            for (const ExPolygon &island : sliced_areas[source]) {
+                if (is_feature_boundary(island.contour)) {
+                    result.push_back(island);
+                } else {
+                    // A hole can be a complete feature in an otherwise
+                    // unchanged island. Reserve just its surrounding material.
+                    for (Polygon hole : island.holes) {
+                        if (!is_feature_boundary(hole))
+                            continue;
+                        hole.make_counter_clockwise();
+                        expolygons_append(result, intersection_ex(ExPolygons{island}, offset(hole, band)));
+                    }
+                }
+            }
+            return union_ex(result);
+        };
+
+        struct Feature {
+            size_t source;
+            ExPolygons footprint;
+        };
+        std::vector<Feature> features;
+        std::vector<std::vector<size_t>> requests(layers.size());
+        const auto queue_feature = [&](size_t trigger, bool top, int depth) {
+            const size_t source = top ? trigger + 1 : trigger - 1;
+            ExPolygons footprint = feature_footprint(trigger, source, top);
+            if (footprint.empty())
+                return;
+            const size_t id = features.size();
+            features.push_back({source, std::move(footprint)});
+            for (int step = 0; step < depth; ++step) {
+                if (top ? size_t(step) > trigger : trigger + size_t(step) >= layers.size())
+                    break;
+                requests[top ? trigger - size_t(step) : trigger + size_t(step)].push_back(id);
+            }
+        };
         for (size_t trigger = 0; trigger < layers.size(); ++trigger) {
             throw_if_canceled();
-            const LayerRegion &region = *layers[trigger]->regions()[region_id];
-            if (top_layers > 0 && trigger + 1 < layers.size()) {
-                const ExPolygons feature = feature_area(region, true);
-                if (!feature.empty())
-                    for (int step = 0; step < top_layers && size_t(step) <= trigger; ++step)
-                        projections[trigger - size_t(step)].push_back({trigger + 1, feature});
-            }
-            if (bottom_layers > 0 && trigger > 0) {
-                const ExPolygons feature = feature_area(region, false);
-                if (!feature.empty())
-                    for (int step = 0; step < bottom_layers && trigger + size_t(step) < layers.size(); ++step)
-                        projections[trigger + size_t(step)].push_back({trigger - 1, feature});
-            }
+            if (top_layers > 0 && trigger + 1 < layers.size())
+                queue_feature(trigger, true, top_layers);
+            if (bottom_layers > 0 && trigger > 0)
+                queue_feature(trigger, false, bottom_layers);
         }
 
-        for (size_t target_idx = 0; target_idx < layers.size(); ++target_idx) {
-            auto &requests = projections[target_idx];
-            if (requests.empty())
+        for (size_t i = 0; i < layers.size(); ++i) {
+            if (requests[i].empty())
                 continue;
             throw_if_canceled();
-            LayerRegion &target = *layers[target_idx]->regions()[region_id];
-
-            // Resolve overlapping windows deterministically. The closest real
-            // feature wins; later requests cannot cut or duplicate its paths.
-            const auto distance = [target_idx](size_t source) {
-                return source > target_idx ? source - target_idx : target_idx - source;
+            LayerRegion &target = *layers[i]->regions()[region_id];
+            const auto distance = [&](size_t id) {
+                const size_t source = features[id].source;
+                return source > i ? source - i : i - source;
             };
-            std::stable_sort(requests.begin(), requests.end(), [&](const Projection &a, const Projection &b) {
-                return distance(a.source_idx) < distance(b.source_idx);
-            });
-            ExtrusionEntityCollection projected_perimeters, projected_thin_fills;
-            Polygons reserved_spacing;
-            const auto protect_nonplanar = [&](const ExtrusionPath &path) {
-                if (path.z_contoured)
-                    path.polygons_covered_by_spacing(reserved_spacing, float(SCALED_EPSILON));
-            };
-            for_each_extrusion_path(original_perimeters[target_idx], protect_nonplanar);
-            for_each_extrusion_path(original_thin_fills[target_idx], protect_nonplanar);
-            reserved_spacing = union_(reserved_spacing);
+            std::stable_sort(requests[i].begin(), requests[i].end(),
+                [&](size_t a, size_t b) { return distance(a) < distance(b); });
 
-            for (const Projection &request : requests) {
-                const ExPolygons allowed = intersection_ex(request.area, sliced_areas[target_idx], ApplySafetyOffset::Yes);
-                if (allowed.empty())
+            // Keep native walls and their gap fill. The new shell is inset
+            // from this reservation by the standard perimeter generator.
+            Polygons reserved;
+            const auto reserve_wall = [&](const ExtrusionPath &path) {
+                if (!path.is_force_no_extrusion())
+                    path.polygons_covered_by_spacing(reserved, float(SCALED_EPSILON));
+            };
+            for_each_extrusion_path(target.perimeters, reserve_wall);
+            for_each_extrusion_path(target.thin_fills, reserve_wall);
+            const Flow wall_flow = target.flow(frPerimeter);
+            const auto reserve_skin = [&](size_t adjacent, bool top) {
+                ExPolygons skin;
+                for (const Surface &surface : target.slices.surfaces)
+                    if (top ? surface.is_top() : surface.is_bottom())
+                        skin.push_back(surface.expolygon);
+                if (skin.empty())
+                    return;
+                const Flow flow = target.flow(top ? frTopSolidInfill : frSolidInfill);
+                const float radius = 0.5f * float(flow.scaled_spacing());
+                const float overlap = float(scale_(config.top_bottom_infill_wall_overlap.get_abs_value(
+                    0.5 * (flow.spacing() + wall_flow.spacing()))));
+                const ExPolygons exposed = diff_ex(union_ex(skin), adjacent_slice(adjacent));
+                polygons_append(reserved, offset(offset_ex(exposed, -radius),
+                    radius + std::max(0.f, radius - overlap)));
+            };
+            if (i + 1 < layers.size())
+                reserve_skin(i + 1, true);
+            if (i > 0)
+                reserve_skin(i - 1, false);
+            ExPolygons available = diff_ex(sliced_areas[i], union_(reserved));
+
+            Polygons replaced;
+            SurfaceCollection embedded_fill;
+            ExPolygons embedded_no_overlap;
+            for (const size_t id : requests[i]) {
+                throw_if_canceled();
+                const Feature &feature = features[id];
+                ExPolygons footprint = intersection_ex(feature.footprint, available);
+                if (footprint.empty())
                     continue;
-                // Cache per width for Arachne. Only earlier projected features
-                // (and protected non-planar paths) are blockers here, never the
-                // old target wall beads: coverage does not imply alignment.
-                std::map<float, Polygons> centerline_domains;
-                const float height = float(layers[target_idx]->height);
-                const auto domain_for_width = [&](float width) -> const Polygons& {
-                    auto domain = centerline_domains.find(width);
-                    if (domain == centerline_domains.end()) {
-                        const Flow flow(width, height, 0.f);
-                        Polygons area = to_polygons(offset_ex(allowed, -float(scale_(width * 0.5f))));
-                        if (!reserved_spacing.empty())
-                            area = diff(area, offset(reserved_spacing, 0.5f * float(flow.scaled_spacing())));
-                        domain = centerline_domains.emplace(width, std::move(area)).first;
-                    }
-                    return domain->second;
-                };
-                const auto project_path = [&](const ExtrusionPath &source, ExtrusionPaths &paths) {
-                    throw_if_canceled();
-                    if (source.z_contoured || source.is_force_no_extrusion() ||
-                        (!is_perimeter(source.role()) && source.role() != erGapFill))
-                        return false;
-                    const float width_correction = height * float(1. - 0.25 * PI);
-                    if (source.width <= width_correction + float(EPSILON))
-                        return false;
-                    const Polyline line = source.polyline.to_polyline();
-                    const Polygons &nominal_domain = domain_for_width(source.width);
-                    const bool nominal_intact = diff_pl(Polylines{line}, nominal_domain).empty();
-                    // Elephant-foot compensation or a locally narrower target
-                    // can move the boundary without removing the feature's
-                    // centerline. Reduce bead width before discarding its path;
-                    // never relax the destination shape or print vanishing flow.
-                    const float minimum_width = std::max(0.5f * source.width, width_correction + float(EPSILON));
-                    const Polygons &minimum_domain = nominal_intact ? nominal_domain : domain_for_width(minimum_width);
-                    const bool intact = nominal_intact || diff_pl(Polylines{line}, minimum_domain).empty();
-                    const Polylines fragments = intact ? Polylines{line} : intersection_pl(Polylines{line}, minimum_domain);
-                    for (const Polyline &fragment : fragments) {
-                        if (!fragment.is_valid())
-                            continue;
-                        float width = source.width;
-                        if (!nominal_intact && !diff_pl(Polylines{fragment}, nominal_domain).empty()) {
-                            float lo = minimum_width, hi = source.width;
-                            // Find the widest full bead that fits this entire
-                            // fragment. The existing extrusion-path machinery
-                            // supports the resulting variable widths and flow.
-                            while (hi - lo > 0.0005f) {
-                                throw_if_canceled();
-                                const float mid = 0.5f * (lo + hi);
-                                if (diff_pl(Polylines{fragment}, domain_for_width(mid)).empty())
-                                    lo = mid;
-                                else
-                                    hi = mid;
-                            }
-                            width = lo;
-                        }
-                        const Flow flow(width, height, 0.f);
-                        ExtrusionPath copy(Polyline3(fragment), source);
-                        copy.width = flow.width();
-                        copy.height = flow.height();
-                        copy.mm3_per_mm = flow.mm3_per_mm();
-                        if (is_bridge(copy.role()))
-                            copy.set_extrusion_role(erPerimeter);
-                        paths.emplace_back(std::move(copy));
-                    }
-                    return intact;
-                };
-                ExtrusionEntityCollection new_perimeters, new_thin_fills;
-                for (const ExtrusionEntity *entity : original_perimeters[request.source_idx].entities)
-                    transform_feature_entity(*entity, new_perimeters, project_path, false);
-                for (const ExtrusionEntity *entity : original_thin_fills[request.source_idx].entities)
-                    transform_feature_entity(*entity, new_thin_fills, project_path, false);
-                new_perimeters.polygons_covered_by_spacing(reserved_spacing, float(SCALED_EPSILON));
-                new_thin_fills.polygons_covered_by_spacing(reserved_spacing, float(SCALED_EPSILON));
-                reserved_spacing = union_(reserved_spacing);
-                projected_perimeters.append(std::move(new_perimeters.entities));
-                projected_thin_fills.append(std::move(new_thin_fills.entities));
+                ExtrusionEntityCollection walls, gaps;
+                SurfaceCollection fill;
+                ExPolygons no_overlap;
+                make_embedded_feature_walls(object, target, footprint, walls, gaps, fill, no_overlap);
+                if (walls.empty())
+                    continue;
+
+                target.perimeters.append(std::move(walls.entities));
+                target.thin_fills.append(std::move(gaps.entities));
+
+                // Use the source feature's solid footprint and retain any
+                // solid material required by the receiving layer. Infill is
+                // generated once at the receiving layer's normal flow.
+                ExPolygons fill_area = to_expolygons(std::move(fill.surfaces));
+                for (const Surface &surface : target.fill_surfaces.surfaces) {
+                    if (!surface.is_bridge() && surface.surface_type != stSecondInternalBridge &&
+                        surface.surface_type != stInternalAfterExternalBridge)
+                        continue;
+                    embedded_fill.append(intersection_ex(fill_area, surface.expolygon), surface);
+                    fill_area = diff_ex(fill_area, surface.expolygon);
+                }
+                const Polygons solid = union_(solid_fill[i], solid_fill[feature.source]);
+                embedded_fill.append(intersection_ex(fill_area, solid), stInternalSolid);
+                embedded_fill.append(diff_ex(fill_area, solid), stInternal);
+                expolygons_append(embedded_no_overlap, std::move(no_overlap));
+
+                available = diff_ex(available, footprint);
+                polygons_append(replaced, to_polygons(std::move(footprint)));
             }
 
-            if (projected_perimeters.empty() && projected_thin_fills.empty())
+            if (replaced.empty())
                 continue;
-            Polygons projected_spacing, projected_covered;
-            projected_perimeters.polygons_covered_by_spacing(projected_spacing, float(SCALED_EPSILON));
-            projected_thin_fills.polygons_covered_by_spacing(projected_spacing, float(SCALED_EPSILON));
-            projected_perimeters.polygons_covered_by_width(projected_covered, float(SCALED_EPSILON));
-            projected_thin_fills.polygons_covered_by_width(projected_covered, float(SCALED_EPSILON));
-            projected_spacing = union_(projected_spacing);
-            projected_covered = union_(projected_covered);
-
-            // Replace conflicting original wall portions, using the normal
-            // bead spacing on both sides rather than allowing double extrusion.
-            // Paths from the same source retain their legitimate mutual overlap.
-            std::map<coord_t, Polygons> wall_keepouts;
-            const auto trim_original = [&](const ExtrusionPath &source, ExtrusionPaths &paths) {
-                throw_if_canceled();
-                if (source.z_contoured) {
-                    paths.push_back(source);
-                    return true;
-                }
-                const Flow flow = is_bridge(source.role()) ? Flow::bridging_flow(source.width, 0.f) :
-                    Flow(source.width, source.height, 0.f);
-                const coord_t spacing = flow.scaled_spacing();
-                auto keepout = wall_keepouts.find(spacing);
-                if (keepout == wall_keepouts.end())
-                    keepout = wall_keepouts.emplace(spacing,
-                        offset(projected_spacing, 0.5f * float(spacing))).first;
-                const Polyline line = source.polyline.to_polyline();
-                const bool intact = intersection_pl(Polylines{line}, keepout->second).empty();
-                const Polylines fragments = intact ? Polylines{line} : diff_pl(Polylines{line}, keepout->second);
-                for (const Polyline &fragment : fragments)
-                    if (fragment.is_valid())
-                        paths.emplace_back(Polyline3(fragment), source);
-                return intact;
-            };
-            Polygons old_covered;
-            original_perimeters[target_idx].polygons_covered_by_width(old_covered, float(SCALED_EPSILON));
-            original_thin_fills[target_idx].polygons_covered_by_width(old_covered, float(SCALED_EPSILON));
-            ExtrusionEntityCollection perimeters, thin_fills;
-            perimeters.no_sort = target.perimeters.no_sort;
-            thin_fills.no_sort = target.thin_fills.no_sort;
-            for (const ExtrusionEntity *entity : original_perimeters[target_idx].entities)
-                transform_feature_entity(*entity, perimeters, trim_original, true);
-            for (const ExtrusionEntity *entity : original_thin_fills[target_idx].entities)
-                transform_feature_entity(*entity, thin_fills, trim_original, true);
-            perimeters.append(std::move(projected_perimeters.entities));
-            thin_fills.append(std::move(projected_thin_fills.entities));
-            target.perimeters.swap(perimeters);
-            target.thin_fills.swap(thin_fills);
-
-            // Refill freed wall bands, not the entire model. Keep exterior
-            // surface types and metadata; former internal walls remain solid.
-            Polygons new_covered;
-            target.perimeters.polygons_covered_by_width(new_covered, float(SCALED_EPSILON));
-            target.thin_fills.polygons_covered_by_width(new_covered, float(SCALED_EPSILON));
-            const SurfaceCollection old_fill = std::move(target.fill_surfaces);
+            replaced = union_(replaced);
+            SurfaceCollection old_fill = std::move(target.fill_surfaces);
             target.fill_surfaces.clear();
             for (const Surface &surface : old_fill.surfaces)
-                target.fill_surfaces.append(diff_ex(ExPolygons{surface.expolygon}, projected_covered, ApplySafetyOffset::Yes), surface);
-            const ExPolygons freed = intersection_ex(diff_ex(old_covered, union_(new_covered)), sliced_areas[target_idx]);
-            const ExPolygons refill_area = diff_ex(freed, to_polygons(old_fill.surfaces));
-            for (const Surface &surface : target.slices.surfaces) {
-                Surface refill(surface);
-                if (refill.surface_type == stInternal)
-                    refill.surface_type = stInternalSolid;
-                target.fill_surfaces.append(intersection_ex(refill_area, ExPolygons{surface.expolygon}), refill);
-            }
-            // Gap-fill generation uses these cached domains too. Leaving the
-            // original perimeter-era domains would hide the freed wall bands
-            // from it, even though the new fill surfaces include those bands.
-            target.fill_expolygons = diff_ex(union_ex(target.fill_expolygons, freed), projected_covered);
-            target.fill_no_overlap_expolygons = diff_ex(union_ex(target.fill_no_overlap_expolygons, freed), projected_covered);
+                target.fill_surfaces.append(diff_ex(ExPolygons{surface.expolygon}, replaced), surface);
+            target.fill_expolygons = union_ex(diff_ex(target.fill_expolygons, replaced),
+                to_expolygons(embedded_fill.surfaces));
+            target.fill_no_overlap_expolygons = union_ex(diff_ex(target.fill_no_overlap_expolygons, replaced),
+                embedded_no_overlap);
+            target.fill_surfaces.append(std::move(embedded_fill.surfaces));
         }
     }
 }

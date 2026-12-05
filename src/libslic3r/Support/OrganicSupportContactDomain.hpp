@@ -326,9 +326,14 @@ public:
     static bool prepare_candidate(ExtrusionPath &path, bool fit_arcs, double resolution,
         const OrganicSupportPolygonGeometry &interior)
     {
+        // Finish the seam on the accepted contour after fitting keeps its original start.
+        const auto finish = [&path] {
+            finish_organic_support_wall_seam(path);
+            return true;
+        };
         if (interior.polygons.empty()) {
             prepare_organic_support_path_geometry(path, fit_arcs, resolution);
-            return true;
+            return finish();
         }
         const Points3 original = path.polyline.points;
         prepare_organic_support_path_geometry(path, fit_arcs, resolution);
@@ -336,12 +341,12 @@ public:
             const BoundingBox window = get_extents<true>(line.points).inflated(4 * SCALED_EPSILON);
             return intersection_pl(Polylines{line}, organic_support_clipped_candidates(window, interior)).empty();
         };
-        if (clear(organic_support_deposited_polyline(path.polyline))) return true;
+        if (clear(organic_support_deposited_polyline(path.polyline))) return finish();
         Polyline3 linear(original);
         if (!clear(linear.to_polyline())) return false;
         path.polyline = std::move(linear);
         freeze_organic_support_linear_geometry(path);
-        return true;
+        return finish();
     }
 
     bool prepare_candidate(ExtrusionPath &path, double print_z, bool fit_arcs, double resolution) const

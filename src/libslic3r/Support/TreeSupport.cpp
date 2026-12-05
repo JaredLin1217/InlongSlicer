@@ -1801,7 +1801,8 @@ void TreeSupport::generate_toolpaths()
                             fill_params.flow = interface_base_flow;
                             fill_support_interface_with_walls(temp_support_fills->entities, ExPolygons{poly},
                                 filler_Roof1stLayer.get(), fill_params, interface_role, interface_base_flow,
-                                m_support_params.top_contact_wall_count, fill_params.fill_concentric_gaps);
+                                m_support_params.top_contact_wall_count, fill_params.fill_concentric_gaps, nullptr,
+                                m_support_params.contact_wall_overlap);
                         }
                         temp_support_fills->no_sort = true; // make sure loops are first
                         if (!temp_support_fills->entities.empty())
@@ -1835,7 +1836,8 @@ void TreeSupport::generate_toolpaths()
                         fill_support_interface_with_walls(ts_layer->support_fills.entities, polys,
                             filler_floor, fill_params, interface_role, interface_base_flow,
                             interface_as_base ? 0 : bottom_contact_layer ? m_support_params.bottom_contact_wall_count :
-                            m_support_params.bottom_interface_wall_count, !interface_as_base && fill_params.fill_concentric_gaps);
+                            m_support_params.bottom_interface_wall_count, !interface_as_base && fill_params.fill_concentric_gaps,
+                            nullptr, bottom_contact_layer ? m_support_params.contact_wall_overlap : 0.);
                     } else if (area_group.type == SupportLayer::RoofType) {
                         // roof_areas
                         bool interface_as_base = area_group.interface_as_base;

@@ -3480,6 +3480,7 @@ void TabPrint::build()
         optgroup->append_single_option_line("support_bottom_contact_pattern", "support_settings_advanced#interface-pattern");
         optgroup->append_single_option_line("support_bottom_contact_wall_count", "support_settings_advanced#support-wall-loops");
         optgroup->append_single_option_line("support_bottom_contact_spacing", "support_settings_advanced#interface-spacing");
+        optgroup->append_single_option_line("support_contact_wall_overlap");
 
         //optgroup = page->new_optgroup(L("Options for support material and raft"));
 
@@ -3488,6 +3489,7 @@ void TabPrint::build()
         optgroup->append_single_option_line("support_top_z_distance", "support_settings_advanced#z-distance");
         optgroup->append_single_option_line("support_bottom_z_distance", "support_settings_advanced#z-distance");
         optgroup->append_single_option_line("tree_support_wall_count", "support_settings_advanced#support-wall-loops");
+        optgroup->append_single_option_line("tree_support_wall_seam_gap");
         optgroup->append_single_option_line("support_base_pattern", "support_settings_advanced#base-pattern");
         optgroup->append_single_option_line("support_base_pattern_spacing", "support_settings_advanced#base-pattern-spacing");
         optgroup->append_single_option_line("support_angle", "support_settings_advanced#pattern-angle");

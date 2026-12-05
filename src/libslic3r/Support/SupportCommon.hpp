@@ -168,7 +168,8 @@ void fill_support_interface_with_walls(
     const Flow           &flow,
     int                   wall_count,
     bool                  preserve_narrow_regions = false,
-    const ExPolygons     *wall_regions = nullptr);
+    const ExPolygons     *wall_regions = nullptr,
+    double                wall_overlap = 0.);
 
 void fill_expolygons_with_sheath_generate_paths(
     ExtrusionEntitiesPtr &dst,
@@ -182,7 +183,8 @@ void fill_expolygons_with_sheath_generate_paths(
     bool                  no_sort,
     bool                  fill_concentric_gaps = false,
     bool                  connect_support_zigzag = false,
-    bool                  respect_extrusion_width = false);
+    bool                  respect_extrusion_width = false,
+    const FloatOrPercent *organic_wall_seam_gap = nullptr);
 
 // Return every logical filament which may be selected for this support role.
 // An explicit assignment has one result; "current filament" is intentionally

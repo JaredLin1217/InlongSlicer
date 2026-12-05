@@ -18633,6 +18633,12 @@ msgstr ""
 msgid "Support wall loops"
 msgstr ""
 
+msgid "Support wall seam gap"
+msgstr ""
+
+msgid "Controls the end of an organic tree support wall in millimeters or as a percentage of the support nozzle diameter. Positive values leave a gap. Negative values overlap the start. Zero closes the wall."
+msgstr ""
+
 msgid "This setting specifies the count of support walls in the range of [0,2]. 0 means auto."
 msgstr ""
 
@@ -22126,7 +22132,7 @@ msgstr ""
 msgid "Only display printers with changes to printer, filament, and process presets are displayed."
 msgstr ""
 
-msgid "Only display the filament names with changes to filament presets."
+msgid "Select the user filament presets to export."
 msgstr ""
 
 msgid "Only printer names with user printer presets will be displayed, and each preset you choose will be exported as a ZIP archive."
@@ -34574,6 +34580,14 @@ msgid ""
 msgstr ""
 
 msgid "Bottom contact line spacing"
+msgstr ""
+
+msgid "Contact fill/wall overlap"
+msgstr ""
+
+msgid ""
+"Extends the fill of the top and bottom support contact layers into their perimeter walls. "
+"The percentage is relative to the contact line width. Zero uses the normal line spacing at the wall."
 msgstr ""
 
 msgid "Spacing between extrusion lines in the support contact layer directly above the object. Set to -1 to use Bottom interface spacing. Zero means a solid contact layer. This does not change the Z gap between the support and the object."

@@ -13,6 +13,30 @@ inline constexpr double organic_support_fitted_body_marker = -997.;
 inline constexpr double organic_support_bridge_height_marker = -998.;
 inline constexpr double organic_support_template_marker = -999.;
 
+class OrganicSupportWallPath final : public ExtrusionPathOriented
+{
+public:
+    OrganicSupportWallPath(const Polyline &contour, double mm3_per_mm, float width, float height, double seam_gap)
+        : ExtrusionPathOriented(erSupportMaterial, mm3_per_mm, width, height), m_seam_gap(seam_gap)
+    {
+        polyline = Polyline3(contour);
+    }
+
+    ExtrusionEntity *clone() const override { return new OrganicSupportWallPath(*this); }
+    ExtrusionEntity *clone_move() override { return new OrganicSupportWallPath(std::move(*this)); }
+
+    void finish_seam();
+
+private:
+    double m_seam_gap;
+};
+
+inline void finish_organic_support_wall_seam(ExtrusionPath &path)
+{
+    if (auto *wall = dynamic_cast<OrganicSupportWallPath *>(&path))
+        wall->finish_seam();
+}
+
 // Deposited slabs must use the same Z lattice as the machine writer. A
 // nominal touching pair can otherwise overlap by one export quantum.
 inline double organic_support_emitted_z(double z)

@@ -1074,7 +1074,8 @@ void fill_support_interface_with_walls(
     const Flow           &flow,
     int                   wall_count,
     bool                  preserve_narrow_regions,
-    const ExPolygons     *wall_regions)
+    const ExPolygons     *wall_regions,
+    double                wall_overlap)
 {
     if (regions.empty())
         return;
@@ -1094,6 +1095,9 @@ void fill_support_interface_with_walls(
     if (wall_count == 0) wall_regions = nullptr;
     const float spacing = float(flow.scaled_spacing());
     const float half_width = 0.5f * float(flow.scaled_width());
+    // The fill can enter the wall bead but must stay on the interior side of its centerline.
+    const float overlap = std::clamp(float(wall_overlap * flow.scaled_width()), 0.f,
+        std::max(0.f, spacing - 2.f * float(SCALED_EPSILON)));
     ExPolygons fill_regions;
     for (const ExPolygon &region : wall_regions == nullptr ? regions : *wall_regions) {
         int generated_walls = 0;
@@ -1117,14 +1121,10 @@ void fill_support_interface_with_walls(
         if (generated_walls == 0)
             fill_regions.push_back(region);
         else
-            // Fill::fill_surface applies another half-spacing inset. Keep its
-            // first centerline one normal spacing from the innermost wall;
-            // do not print the original outer concentric ring a second time.
-            // Derive fill from the wall actually printed. Independent offsets
-            // of the original region can disagree along a rounded/concave
-            // boundary and the later keepout then cuts a concentric ring apart.
+            // Fill::fill_surface applies another half-spacing inset. Inset from
+            // the actual wall to leave one spacing less the requested overlap.
             expolygons_append(fill_regions, offset_ex(inner_wall_centers,
-                -0.5f * spacing - 2.f * SCALED_EPSILON));
+                -0.5f * spacing + overlap - 2.f * SCALED_EPSILON));
     }
     // A stepped landing has one structural rim but several physical contact
     // patches. Its wall follows the complete parent section; only the true
@@ -1137,7 +1137,7 @@ void fill_support_interface_with_walls(
     if (first_fill > first_entity) {
         for (size_t idx = first_entity; idx < first_fill; ++idx)
             dst[idx]->polygons_covered_by_spacing(wall_keepout, 1.f);
-        wall_keepout = offset(union_(wall_keepout), 0.5f * spacing - float(SCALED_EPSILON));
+        wall_keepout = offset(union_(wall_keepout), 0.5f * spacing - overlap - float(SCALED_EPSILON));
         // Plan links in the safe center domain, rather than connecting across
         // a concave wall and cutting that connection into isolated fragments.
         // Account for Fill::fill_surface's normal inset exactly once, keeping
@@ -1151,9 +1151,8 @@ void fill_support_interface_with_walls(
     fill_expolygons_generate_paths(dst, std::move(fill_regions), filler, effective_params,
         float(effective_params.density), role, flow);
     if (first_fill > first_entity && dst.size() > first_fill) {
-        // Offset contours alone do not guarantee the normal wall/fill spacing
-        // at concave corners: rectilinear end connections may cut that corner.
-        // Clip only interior paths against the actual walls, not the footprint.
+        // Rectilinear connections may cut concave corners. Use the same wall
+        // clearance for the connectors and the clipped fill paths.
         ExtrusionEntitiesPtr clipped;
         for (size_t idx = first_fill; idx < dst.size(); ++idx) {
             const auto *path = dynamic_cast<const ExtrusionPath*>(dst[idx]);
@@ -1223,6 +1222,53 @@ static Polylines draw_perimeters(const ExPolygon &expoly, double clip_length)
     return polylines;
 }
 
+void TreeSupport3D::OrganicSupportWallPath::finish_seam()
+{
+    if (m_seam_gap == 0. || !polyline.is_valid() || polyline.first_point() != polyline.last_point())
+        return;
+
+    if (m_seam_gap > 0.) {
+        // Leave at least one bead width of the wall.
+        const double max_gap = std::max(0., polyline.length() - scale_(width));
+        polyline.clip_end(std::min(m_seam_gap, max_gap));
+    } else if (TreeSupport3D::organic_support_export_has_arc(polyline)) {
+        ExtrusionPaths overlap;
+        ExtrusionLoop(*this).clip_end(m_seam_gap, &overlap);
+        if (overlap.size() > 1)
+            polyline.append(overlap.back().polyline);
+    } else {
+        // Repeat a prefix of the contour, at most one complete circuit.
+        double remaining_overlap = -m_seam_gap;
+        const size_t contour_size = polyline.points.size();
+        for (size_t i = 1; i < contour_size && remaining_overlap > 0.; ++i) {
+            const Point3 from = polyline.points[i - 1];
+            const Point3 to = polyline.points[i];
+            const double length = (to.cast<double>() - from.cast<double>()).norm();
+            if (length == 0.)
+                continue;
+            polyline.append(remaining_overlap < length ? lerp(from, to, remaining_overlap / length) : to);
+            remaining_overlap -= length;
+        }
+    }
+    m_seam_gap = 0.;
+}
+
+static void append_organic_support_walls(ExtrusionEntitiesPtr &dst, Polylines walls, const Flow &flow,
+    const FloatOrPercent &seam_gap, bool can_reverse)
+{
+    const double gap = scale_(seam_gap.get_abs_value(flow.nozzle_diameter()));
+    if (gap == 0.) {
+        extrusion_entities_append_paths(dst, std::move(walls), erSupportMaterial, flow.mm3_per_mm(), flow.width(),
+            flow.height(), can_reverse);
+        return;
+    }
+
+    dst.reserve(dst.size() + walls.size());
+    for (const Polyline &wall : walls)
+        if (wall.is_valid())
+            dst.push_back(new TreeSupport3D::OrganicSupportWallPath(wall, flow.mm3_per_mm(), flow.width(), flow.height(), gap));
+}
+
 void tree_supports_generate_paths(
     ExtrusionEntitiesPtr    &dst,
     const Polygons          &polygons,
@@ -1230,8 +1276,7 @@ void tree_supports_generate_paths(
     const SupportParameters &support_params)
 {
     if (support_params.support_style == smsTreeOrganic) {
-        // Organic trunks are complete contour roads. Avoid the generic seam
-        // anchor, which can project into a hollow branch without a bead below.
+        // Keep the seam on the organic contour so the extrusion stays on the branch wall.
         auto printable_contours = [&](const ExPolygon &region) {
             Polylines result = draw_perimeters(region, 0.);
             // A mesh-union pinhole smaller than one bead cannot have a
@@ -1251,10 +1296,10 @@ void tree_supports_generate_paths(
             walls->no_sort = true;
             if (region.area() > support_params.tree_branch_diameter_double_wall_area_scaled)
                 for (const ExPolygon &inner : offset2_ex({region}, -1.5 * flow.scaled_width(), 0.5 * flow.scaled_width()))
-                    extrusion_entities_append_paths(walls->entities, printable_contours(inner),
-                        ExtrusionRole::erSupportMaterial, flow.mm3_per_mm(), flow.width(), flow.height(), false);
-            extrusion_entities_append_paths(walls->entities, printable_contours(region),
-                ExtrusionRole::erSupportMaterial, flow.mm3_per_mm(), flow.width(), flow.height(), false);
+                    append_organic_support_walls(walls->entities, printable_contours(inner), flow,
+                        support_params.tree_support_wall_seam_gap, false);
+            append_organic_support_walls(walls->entities, printable_contours(region), flow,
+                support_params.tree_support_wall_seam_gap, false);
             for (ExtrusionEntity *wall : walls->entities)
                 wall->set_reverse();
             if (!walls->empty())
@@ -1471,7 +1516,8 @@ void fill_expolygons_with_sheath_generate_paths(
     bool                     no_sort,
     bool                     fill_concentric_gaps,
     bool                     connect_support_zigzag,
-    bool                     respect_extrusion_width)
+    bool                     respect_extrusion_width,
+    const FloatOrPercent    *organic_wall_seam_gap)
 {
     if (polygons.empty())
         return;
@@ -1516,7 +1562,11 @@ void fill_expolygons_with_sheath_generate_paths(
             eec->no_sort = true;
         }
         ExtrusionEntitiesPtr &out = no_sort ? eec->entities : dst;
-        extrusion_entities_append_paths(out, draw_perimeters(expoly, clip_length), ExtrusionRole::erSupportMaterial, flow.mm3_per_mm(), flow.width(), flow.height());
+        if (organic_wall_seam_gap)
+            append_organic_support_walls(out, draw_perimeters(expoly, 0.), flow, *organic_wall_seam_gap, true);
+        else
+            extrusion_entities_append_paths(out, draw_perimeters(expoly, clip_length), erSupportMaterial,
+                flow.mm3_per_mm(), flow.width(), flow.height());
         // Fill in the rest.
         fill_expolygons_generate_paths(out, offset_ex(expoly, float(-0.4 * spacing)), filler, fill_params, density, role, flow);
         if (no_sort && ! eec->empty())
@@ -5044,6 +5094,9 @@ size_t generate_support_toolpaths(
                         wall_regions = union_safety_offset_ex(*layer_ex.layer->contact_polygons);
                     if (!wall_regions.empty())
                         support_layer.support_islands = union_ex(support_layer.support_islands, wall_regions);
+                    const double wall_overlap =
+                        (interface_layer_type == InterfaceLayerType::TopContact ||
+                         interface_layer_type == InterfaceLayerType::BottomContact) ? support_params.contact_wall_overlap : 0.;
                     const size_t before_interface_fill = layer_ex.extrusions.size();
                     fill_support_interface_with_walls(layer_ex.extrusions, fill_regions, filler, fill_params,
                         interface_role, interface_flow, wall_count,
@@ -5053,7 +5106,7 @@ size_t generate_support_toolpaths(
                         // from the choice of row-connection algorithm.
                         preserve_organic_narrow_regions &&
                             (legacy_fill_pattern == ipConcentric || legacy_fill_pattern == ipRectilinear),
-                        wall_regions.empty() ? nullptr : &wall_regions);
+                        wall_regions.empty() ? nullptr : &wall_regions, wall_overlap);
                     if (first_bed_interface && layer_ex.extrusions.size() == before_interface_fill)
                         for (const ExPolygon &region : fill_regions)
                             extrusion_entities_append_paths(layer_ex.extrusions, draw_perimeters(region, 0.),
@@ -5195,7 +5248,8 @@ size_t generate_support_toolpaths(
                         support_params, sheath, no_sort, false,
                         support_body_uses_zigzag_connections(
                             config.support_base_pattern, density, is_tree(config.support_type)),
-                        !is_tree(config.support_type));
+                        !is_tree(config.support_type),
+                        support_params.support_style == smsTreeOrganic ? &support_params.tree_support_wall_seam_gap : nullptr);
                 }
             }
             };
