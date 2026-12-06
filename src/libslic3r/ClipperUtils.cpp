@@ -883,13 +883,19 @@ Slic3r::Polygons union_(const Slic3r::Polygons &subject, const PolyFillType fill
 }
 
 Slic3r::Polygons union_(const Slic3r::Polygons &subject, const Slic3r::Polygons &subject2)
-    {
-        // BBS
-        Polygons polys = subject;
-        for (const Polygon& poly : subject2)
-            polys.push_back(poly);
-        return union_(polys);
-    }
+{
+    C2::Paths64 paths, out;
+    paths.reserve(subject.size() + subject2.size());
+    for (const Polygons *polygons : { &subject, &subject2 })
+        for (const Polygon &polygon : *polygons) {
+            C2::Path64 &path = paths.emplace_back();
+            path.reserve(polygon.points.size());
+            for (const Point &point : polygon.points)
+                path.emplace_back(point.x(), point.y());
+        }
+    c2_clip(C2::ClipType::Union, paths, {}, C2::FillRule::NonZero, out);
+    return c2_to_polygons(out);
+}
 
 // Clipper2 builds the PolyTree in one pass without Clipper1's slowdown on shared edges (#117).
 template <typename TSubject, typename TClip>

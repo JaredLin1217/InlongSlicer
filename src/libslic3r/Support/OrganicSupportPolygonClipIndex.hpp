@@ -34,9 +34,9 @@ public:
     // Visit only original edges. The range bounds include the last edge's
     // successor, so the same tree also encloses the complete edge boxes.
     template<class Visit>
-    bool visit_edges(const Points &points, const BoundingBox &window, Visit &&visit) const
+    bool visit_edges(const Points &points, const BoundingBox &window, Visit &&visit, bool closed = true) const
     {
-        if (points.size() < 3) return true;
+        if (points.size() < (closed ? 3 : 2)) return true;
         auto edge = [&](const Point &a, const Point &b) {
             return a == b || std::max(a.x(), b.x()) < window.min.x() ||
                 std::min(a.x(), b.x()) > window.max.x() || std::max(a.y(), b.y()) < window.min.y() ||
@@ -57,7 +57,7 @@ public:
             };
             if (!walk(walk, 0)) return false;
         }
-        return edge(points.back(), points.front());
+        return !closed || edge(points.back(), points.front());
     }
 
     Points clip(const Points &points, const BoundingBox &box) const {

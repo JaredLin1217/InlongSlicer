@@ -1203,20 +1203,34 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
         auto layer = m_object->get_layer(layer_nr);
         auto lower_layer = layer->lower_layer;
 
-        // add support for every 1mm height for sharp tails
+        const bool organic = m_support_params.support_style == smsTreeOrganic;
+        // A narrow ridge can inherit a sharp-tail label after it is already
+        // supported by the preceding model layer. Only genuine tip contacts
+        // may bypass the overhang angle on the propagated portion.
+        const bool check_propagated_tails = organic && !belt_ovh_active && !has_tilt &&
+            layer_nr >= enforce_support_layers;
         ExPolygons sharp_tail_overhangs;
         if (lower_layer == nullptr)
             sharp_tail_overhangs = layer->sharp_tails;
         else {
-            ExPolygons lower_layer_expanded = offset_ex(lower_layer->lslices_extrudable, SCALED_RESOLUTION);
+            const ExPolygons lower_layer_expanded = offset_ex(lower_layer->lslices_extrudable, SCALED_RESOLUTION);
+            ExPolygons propagated_tails;
             for (size_t i = 0; i < layer->sharp_tails_height.size();i++) {
                 ExPolygons areas = diff_clipped({ layer->sharp_tails[i]}, lower_layer_expanded);
-                float accum_height = layer->sharp_tails_height[i];
+                const float accum_height = layer->sharp_tails_height[i];
                 if (!areas.empty() && int(accum_height * 10) % 5 == 0) {
-                    append(sharp_tail_overhangs, areas);
-                    has_sharp_tails = true;
+                    append(check_propagated_tails && accum_height > layer->height + EPSILON ?
+                        propagated_tails : sharp_tail_overhangs, std::move(areas));
                 }
             }
+            if (!propagated_tails.empty()) {
+                const float reach = scaled<float>(lower_layer->height / tan(threshold_rad));
+                ExPolygons supported = offset_ex(lower_layer->lslices, reach, SUPPORT_SURFACES_OFFSET_PARAMETERS);
+                if (!m_tip_contact_masks[layer_nr].empty())
+                    supported = diff_ex(supported, m_tip_contact_masks[layer_nr]);
+                append(sharp_tail_overhangs, diff_ex(propagated_tails, supported));
+            }
+            has_sharp_tails |= !sharp_tail_overhangs.empty();
         }
 
         if (layer_nr < blockers.size()) {
@@ -1249,11 +1263,16 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
 		int nDetected = layer->loverhangs.size();
         // enforcers now follow same logic as normal support. See STUDIO-3692
         if (layer_nr < enforcers.size() && lower_layer) {
-            ExPolygons enforced_overhangs   = intersection_ex(diff_ex(layer->lslices_extrudable, lower_layer->lslices_extrudable), enforcers[layer_nr]);
+            // Organic contact walls are fitted to the model outline. Using
+            // the extrudable-only slice here can omit the painted edge before
+            // the contact planner has tested the actual model clearance.
+            const ExPolygons &model_slice = organic ? layer->lslices : layer->lslices_extrudable;
+            const ExPolygons &lower_slice = organic ? lower_layer->lslices : lower_layer->lslices_extrudable;
+            ExPolygons enforced_overhangs = intersection_ex(diff_ex(model_slice, lower_slice), enforcers[layer_nr]);
             if (!enforced_overhangs.empty()) {
                 // Keep the exact manual contact mask. The 0.8 mm expansion below
                 // is a tree-planning aid and must not define the printed interface.
-                if (stype == stTree)
+                if (stype == stTree || organic)
                     m_manual_contact_masks[layer_nr] = union_ex(enforced_overhangs);
                 // FIXME this is a hack to make enforcers work on steep overhangs. See STUDIO-7538.
                 enforced_overhangs = diff_ex(offset_ex(enforced_overhangs, enforcer_overhang_offset), lower_layer->lslices_extrudable);

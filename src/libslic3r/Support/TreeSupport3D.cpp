@@ -30,6 +30,8 @@
 #include "BeltFloorContext.hpp"
 #include "OrganicSupportLayerPlan.hpp"
 #include "OrganicSupportPathBearing.hpp"
+#include "SupportPolygonAccumulator.hpp"
+#include "../ClipperUnionOffset.hpp"
 #include "libslic3r/Support/TreeSupportCommon.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/Support/TreeModelVolumes.hpp"
@@ -868,7 +870,7 @@ static std::pair<size_t, size_t> farthest_contour_vertices(const Points &points)
  * \param second[in] The second Polygon.
  * \return The union of both Polygons
  */
-[[nodiscard]] static Polygons safe_union(const Polygons first, const Polygons second = {})
+[[nodiscard]] static Polygons safe_union(const Polygons &first, const Polygons &second = {})
 {
     // unionPolygons can slowly remove Polygons under certain circumstances, because of rounding issues (Polygons that have a thin area).
     // This does not cause a problem when actually using it on large areas, but as influence areas (representing centerpoints) can be very thin, this does occur so this ugly workaround is needed
@@ -891,7 +893,7 @@ static std::pair<size_t, size_t> farthest_contour_vertices(const Points &points)
 
     Polygons result;
     if (! first.empty() || ! second.empty()) {
-        result = union_(first, second);
+        result = second.empty() ? union_(first) : union_(first, second);
         if (result.empty()) {
             BOOST_LOG_TRIVIAL(debug) << "Caught an area destroying union, enlarging areas a bit.";
             // just take the few lines we have, and offset them a tiny bit. Needs to be offsetPolylines, as offset may aleady have problems with the area.
@@ -965,9 +967,25 @@ static std::pair<size_t, size_t> farthest_contour_vertices(const Points &points)
         ret = offset(ret, distance - steps * step_size, jtRound, scaled<float>(0.01));
     ret = polygons_simplify(ret, scaled<double>(0.015));
 
-    if (do_final_difference)
-        ret = diff(ret, collision_trimmed());
-    return union_(ret);
+    return do_final_difference ? diff(ret, collision_trimmed()) : union_(ret);
+}
+
+static coordf_t organic_interface_xy_clearance(const PrintObject &object, const SupportParameters &params, bool contact_wall)
+{
+    if (params.gap_xy <= EPSILON)
+        return 0.;
+    const Flow &flow = params.support_material_interface_flow;
+    // Interface walls are inset by half the extrusion width. An unwalled
+    // fill needs the additional difference between width and spacing.
+    const coordf_t fill_margin = contact_wall ? 0. : 0.5 * (flow.width() - flow.spacing());
+    return params.gap_xy + object.print()->config().resolution.value + fill_margin;
+}
+
+static bool organic_bed_contact_has_wall_clearance(const SupportParameters &params, size_t layer_idx)
+{
+    // The shallow roof can bear directly on the plate or on a tip in the
+    // first layer above it. Deeper roofs retain clearance for trunk infill.
+    return params.top_contact_wall_count > 0 && layer_idx <= params.num_top_interface_layers + 1;
 }
 
 class RichInterfacePlacer : public InterfacePlacer {
@@ -1008,8 +1026,28 @@ public:
                 unscaled<coordf_t>(config.xy_distance);
             mask.polygons = to_polygons(TreeSupportInternal::interface_collision(
                 m_print_object, model_layer, xy_distance, slicing_parameters.gap_support_object));
+            const auto &blockers = volumes.support_blockers();
+            if (layer_idx < blockers.size())
+                append(mask.polygons, blockers[layer_idx]);
         });
         return mask.polygons;
+    }
+
+    Polygons model_contact_collision(size_t layer_idx, size_t model_layer, bool contact_wall) const
+    {
+        Polygons keepout = this->interface_collision(layer_idx);
+        if (!support_parameters.independent_top_contact_layer_height)
+            return keepout;
+
+        const coordf_t cap = m_print_object.get_layer(model_layer)->bottom_z() - slicing_parameters.gap_support_object;
+        const coordf_t clearance = organic_interface_xy_clearance(m_print_object, support_parameters, contact_wall);
+        for (size_t i = layer_idx + 1; i < model_layer; ++i) {
+            const Layer &layer = *m_print_object.get_layer(i);
+            if (layer.bottom_z() >= cap - EPSILON)
+                break;
+            append(keepout, clearance > EPSILON ? offset(layer.lslices, scale_(clearance)) : to_polygons(layer.lslices));
+        }
+        return keepout;
     }
 
     const Polygons &roof_forbidden(size_t layer_idx) const
@@ -1446,23 +1484,23 @@ struct RoofAboveTips
     {
         const size_t depth = layers.size();
         placer.add_roofs(std::move(layers), top_layer);
-        placer.add_points_along_lines(std::move(tips), top_layer - depth, 0, depth, 0);
+        if (!tips.empty())
+            placer.add_points_along_lines(std::move(tips), top_layer - depth, 0, depth, 0);
     }
 };
 
-enum class RoofLayout { LowerTips, ContactEnvelope, SteppedContactEnvelope };
+enum class RoofLayout { LowerTips, SteppedContactEnvelope };
 
 static std::optional<RoofAboveTips> plan_roof_above_tips(
-    const ExPolygon &overhang, const Polygons &envelope, size_t layer_idx, coord_t connect_length,
+    const Polygons &envelope, size_t layer_idx, coord_t connect_length,
     const TreeSupportMeshGroupSettings &settings, RichInterfacePlacer &placer,
     RoofLayout layout = RoofLayout::LowerTips)
 {
     const TreeSupportSettings &config = placer.config;
-    const size_t depth = settings.support_roof_layers;
-    assert(depth > 0 && layer_idx > depth);
-    const LayerIndex tip_layer = layer_idx - depth;
-    const bool continuous_contact = layout != RoofLayout::LowerTips;
     const bool stepped_contact = layout == RoofLayout::SteppedContactEnvelope;
+    const bool reaches_bed = stepped_contact && layer_idx <= settings.support_roof_layers;
+    const size_t depth = reaches_bed ? layer_idx + 1 : settings.support_roof_layers;
+    assert(depth > 0 && (reaches_bed || layer_idx > depth));
     const float advance = 0.5f * config.support_roof_line_width;
     // The stack can follow a slope half a bead per layer. Reserve this
     // reach below its contact envelope before choosing the tree tips.
@@ -1474,38 +1512,47 @@ static std::optional<RoofAboveTips> plan_roof_above_tips(
             stack_envelopes.emplace_back(offset(envelope, dtt * advance, jtRound));
     }
     const Polygons &anchor_domain = stepped_contact ? stack_envelopes.back() : envelope;
-    const Polygons tip_centers = diff_clipped(anchor_domain, placer.volumes.getCollision(config.min_radius, tip_layer, false));
-    if (tip_centers.empty())
-        return {};
-    Polylines lines = generate_support_infill_lines(tip_centers, placer.support_parameters, true,
-        tip_layer, settings.support_roof_line_distance);
-    if (lines.empty())
-        lines = to_polylines(tip_centers);
-    // Neighboring footprints must share at least a full bead at the handoff.
-    const coord_t tip_pitch = stepped_contact ? std::min(connect_length,
-        std::max(config.min_radius, 2 * config.min_radius - config.support_roof_line_width)) :
-        std::min(connect_length, config.min_radius);
-    auto sample_tips = [&](const Polylines &paths) {
-        return split_lines(convert_lines_to_internal(placer.volumes, config,
-            ensure_maximum_distance_polyline(paths, tip_pitch, 1), tip_layer),
-            [&](const std::pair<Point, LineStatus> &point) {
-                return evaluate_point_for_next_layer_function(placer.volumes, config, tip_layer, point);
-            }).first;
-    };
-    LineInformations tips = sample_tips(lines);
-    Polygons bearing = tip_footprint(tips, config.min_radius);
-    // Infill sampling can stop short of the ends of the anchor domain. Use its
-    // legal rim only where the chosen tips have left it without bearing.
-    const Polylines exposed_rim = diff_pl(offset(tip_centers, -scaled<float>(0.005), jtMiter, 1.2), bearing);
-    if (!exposed_rim.empty()) {
-        LineInformations rim_tips = sample_tips(exposed_rim);
-        if (!rim_tips.empty()) {
-            append(bearing, tip_footprint(rim_tips, config.min_radius));
-            bearing = union_(bearing);
-            append(tips, std::move(rim_tips));
+    LineInformations tips;
+    Polygons bearing;
+    if (reaches_bed) {
+        bearing = diff_clipped(intersection(anchor_domain, placer.volumes.m_bed_area),
+            placer.interface_collision(0));
+    } else {
+        const LayerIndex tip_layer = layer_idx - depth;
+        const Polygons candidate_centers = stepped_contact && config.min_radius > advance ?
+            offset(anchor_domain, config.min_radius - advance, jtRound) : anchor_domain;
+        const Polygons tip_centers = diff_clipped(candidate_centers, placer.volumes.getCollision(config.min_radius, tip_layer, false));
+        if (tip_centers.empty())
+            return {};
+        Polylines lines = generate_support_infill_lines(tip_centers, placer.support_parameters, true,
+            tip_layer, settings.support_roof_line_distance);
+        if (lines.empty())
+            lines = to_polylines(tip_centers);
+        // Neighboring footprints must share at least a full bead at the handoff.
+        const coord_t tip_pitch = stepped_contact ? std::min(connect_length,
+            std::max(config.min_radius, 2 * config.min_radius - config.support_roof_line_width)) :
+            std::min(connect_length, config.min_radius);
+        auto sample_tips = [&](const Polylines &paths) {
+            return split_lines(convert_lines_to_internal(placer.volumes, config,
+                ensure_maximum_distance_polyline(paths, tip_pitch, 1), tip_layer),
+                [&](const std::pair<Point, LineStatus> &point) {
+                    return evaluate_point_for_next_layer_function(placer.volumes, config, tip_layer, point);
+                }).first;
+        };
+        tips = sample_tips(lines);
+        bearing = tip_footprint(tips, config.min_radius);
+        // Infill sampling can stop short of the ends of the anchor domain.
+        const Polylines exposed_rim = diff_pl(offset(tip_centers, -scaled<float>(0.005), jtMiter, 1.2), bearing);
+        if (!exposed_rim.empty()) {
+            LineInformations rim_tips = sample_tips(exposed_rim);
+            if (!rim_tips.empty()) {
+                append(bearing, tip_footprint(rim_tips, config.min_radius));
+                bearing = union_(bearing);
+                append(tips, std::move(rim_tips));
+            }
         }
     }
-    if (tips.empty())
+    if (bearing.empty())
         return {};
 
     std::vector<Polygons> roofs(depth);
@@ -1521,44 +1568,56 @@ static std::optional<RoofAboveTips> plan_roof_above_tips(
             return {};
     }
 
-    if (continuous_contact) {
-        // Keep the existing tip placement unless the new stack can carry the
-        // complete printable strip, including its ends.
-        const Polygons printable = opening(roofs.front(), advance);
-        const Polygons footprint = offset(printable, advance, jtRound);
-        if (area(diff(to_polygons(overhang), footprint)) > tiny_area_threshold())
-            return {};
-    }
     return RoofAboveTips{std::move(roofs), std::move(tips)};
 }
 
-static bool place_model_contact(
-    const ExPolygon &part, const ExPolygons &model_slice, size_t layer_idx, coord_t connect_length,
-    const TreeSupportMeshGroupSettings &settings, RichInterfacePlacer &placer, Polygons &planned)
+static Polygons place_model_contact(
+    const ExPolygons &parts, const ExPolygons &model_slice, const Polygons &keepout, size_t layer_idx, coord_t connect_length,
+    const TreeSupportMeshGroupSettings &settings, RichInterfacePlacer &placer, Polygons &planned,
+    Polygons *planned_roof = nullptr)
 {
-    const ExPolygons on_model = intersection_ex(ExPolygons{part}, model_slice);
-    if (on_model.empty())
-        return false;
-    ExPolygons demand = diff_ex(on_model, placer.interface_collision(layer_idx));
-    if (demand.empty())
-        return false;
-
-    std::vector<RoofAboveTips> stacks;
-    stacks.reserve(demand.size());
     const TreeSupportSettings &config = placer.config;
-    for (const ExPolygon &patch : demand) {
-        const Polygons envelope = offset(patch, config.support_roof_line_width, jtRound);
-        auto stack = plan_roof_above_tips(patch, envelope, layer_idx, connect_length, settings, placer, RoofLayout::ContactEnvelope);
-        if (!stack)
-            stack = plan_roof_above_tips(patch, envelope, layer_idx, connect_length, settings, placer, RoofLayout::SteppedContactEnvelope);
-        if (!stack)
-            return false;
-        stacks.push_back(std::move(*stack));
+    const float half_width = 0.5f * config.support_roof_line_width;
+    ExPolygons contact = intersection_ex(parts, model_slice);
+    if (planned_roof) {
+        // Like the slim tree's enforcers, give the painted strip a printable
+        // width before applying model clearance. Clipping the thin projection
+        // first can leave isolated tips even when a roof fits beside the edge.
+        const float reach = std::clamp(float(config.min_radius), half_width, 2.f * half_width);
+        contact = offset_ex(contact, reach, jtRound);
     }
-    for (RoofAboveTips &stack : stacks)
-        std::move(stack).place(placer, layer_idx);
-    append(planned, to_polygons(std::move(demand)));
-    return true;
+    const ExPolygons demand = diff_ex(contact, keepout);
+    Polygons completed;
+    bool fully_covered = !demand.empty();
+    for (const ExPolygon &patch : demand) {
+        const Polygons envelope = diff_clipped(offset(patch, config.support_roof_line_width, jtRound), keepout);
+        auto stack = plan_roof_above_tips(envelope, layer_idx, connect_length, settings, placer, RoofLayout::SteppedContactEnvelope);
+        if (!stack) {
+            fully_covered = false;
+            continue;
+        }
+        // Keep the portions that fit a continuous bead beside the model. An
+        // obstructed end of one strip must not turn every strip into tip disks.
+        const ExPolygons cores = offset_ex(union_ex(stack->layers.front()), -half_width);
+        Polygons printable;
+        for (const ExPolygon &core : cores) {
+            const Point span = core.contour.bounding_box().size();
+            if (std::max(span.x(), span.y()) >= config.support_roof_line_width)
+                append(printable, offset(core, half_width, jtRound));
+        }
+        Polygons served = intersection(to_polygons(patch), printable);
+        if (served.empty()) {
+            fully_covered = false;
+            continue;
+        }
+        fully_covered &= patch.area() - area(served) <= tiny_area_threshold();
+        append(completed, offset(served, half_width, jtRound));
+        append(planned, std::move(served));
+        if (planned_roof)
+            append(*planned_roof, stack->layers.front());
+        std::move(*stack).place(placer, layer_idx);
+    }
+    return fully_covered ? Polygons{} : diff(to_polygons(parts), completed);
 }
 
 /*!
@@ -1578,6 +1637,7 @@ static void generate_initial_areas(
     const std::vector<Polygons>     &overhangs,
     std::vector<SupportElements>    &move_bounds,
     InterfacePlacer                 &interface_placer,
+    std::vector<Polygons>           &painted_contact_roofs,
     std::function<void()>            throw_on_cancel)
 {
     using                           AvoidanceType = TreeModelVolumes::AvoidanceType;
@@ -1634,62 +1694,99 @@ static void generate_initial_areas(
     int                                             raft_contact_layer_idx;
     // Layers with their overhang regions.
     std::vector<std::pair<size_t, const Polygons*>>  raw_overhangs;
+    const SupportParameters &support_parameters = interface_placer.support_parameters;
+    const SlicingParameters &slicing_parameters = interface_placer.slicing_parameters;
+    const bool planar_contacts = roof_enabled && config.raft_layers.empty() && volumes.m_belt_floor.empty();
+    const bool plan_slope_contacts = planar_contacts && is_auto(print_object.config().support_type.value) &&
+        config.support_rests_on_model &&
+        tree_support.m_vertical_enforcer_points.empty();
+    const auto &painted_masks = tree_support.manual_contact_masks();
+    const bool plan_painted_contacts = planar_contacts && std::any_of(painted_masks.begin(), painted_masks.end(),
+        [](const ExPolygons &mask) { return !mask.empty(); });
 
     {
         const size_t num_raft_layers     = config.raft_layers.size();
-        const size_t first_support_layer = std::max(int(num_raft_layers) - int(z_distance_delta), 1);
+        const bool first_contact_above_bed = (plan_slope_contacts || plan_painted_contacts) &&
+            support_parameters.independent_top_contact_layer_height &&
+            z_distance_delta < print_object.layer_count() &&
+            print_object.get_layer(z_distance_delta)->bottom_z() - slicing_parameters.gap_support_object >=
+                slicing_parameters.first_print_layer_height + slicing_parameters.min_layer_height - EPSILON;
+        const size_t first_support_layer = first_contact_above_bed ? 0 :
+            std::max(int(num_raft_layers) - int(z_distance_delta), 1);
         num_support_layers  = size_t(std::max(0, int(print_object.layer_count()) + int(num_raft_layers) - int(z_distance_delta)));
         raft_contact_layer_idx = generate_raft_contact(print_object, config, interface_placer);
         // Enumerate layers for which the support tips may be generated from overhangs above.
-        raw_overhangs.reserve(num_support_layers - first_support_layer);
+        raw_overhangs.reserve(num_support_layers);
         for (size_t layer_idx = first_support_layer; layer_idx < num_support_layers; ++ layer_idx)
             if (const size_t overhang_idx = layer_idx + z_distance_delta; ! overhangs[overhang_idx].empty())
                 raw_overhangs.push_back({ layer_idx, &overhangs[overhang_idx] });
     }
 
-    RichInterfacePlacer rich_interface_placer{ interface_placer, volumes, print_object, force_tip_to_roof, num_support_layers, move_bounds };
-    const SupportParameters &support_parameters = interface_placer.support_parameters;
+    RichInterfacePlacer rich_interface_placer{ interface_placer, volumes, print_object,
+        force_tip_to_roof, num_support_layers, move_bounds };
     const double contact_width = support_parameters.support_material_interface_flow.width();
     const double contact_span = contact_width + (support_parameters.top_contact_fill_pattern == ipConcentric ?
         support_parameters.top_contact_spacing : 0.0);
     const float contact_inset = scaled<float>(0.5 * contact_span);
-    const bool plan_slope_contacts = roof_enabled && is_auto(print_object.config().support_type.value) &&
-        config.support_rests_on_model && config.raft_layers.empty() && volumes.m_belt_floor.empty() &&
-        tree_support.m_vertical_enforcer_points.empty();
-    std::vector<Polygons> slope_contact_demands(plan_slope_contacts ? num_support_layers : 0);
+    std::vector<Polygons> slope_contact_demands((plan_slope_contacts || plan_painted_contacts) ? num_support_layers : 0);
+    painted_contact_roofs.resize(plan_painted_contacts ? num_support_layers : 0);
 
     tbb::parallel_for(tbb::blocked_range<size_t>(0, raw_overhangs.size()),
         [&print_object, &volumes, &config, &raw_overhangs, &mesh_group_settings, z_distance_delta, contact_inset,
          min_xy_dist, roof_enabled, num_support_roof_layers, extra_outset, circle_length_to_half_linewidth_change, connect_length,
-         plan_slope_contacts, &tree_support, &slope_contact_demands,
+         plan_slope_contacts, plan_painted_contacts, &support_parameters, &painted_masks, &tree_support,
+         &slope_contact_demands, &painted_contact_roofs,
          &rich_interface_placer, &throw_on_cancel](const tbb::blocked_range<size_t> &range) {
         for (size_t raw_overhang_idx = range.begin(); raw_overhang_idx < range.end(); ++ raw_overhang_idx) {
             size_t           layer_idx    = raw_overhangs[raw_overhang_idx].first;
             const Polygons  *overhang = raw_overhangs[raw_overhang_idx].second;
+            Polygons unfinished_paint;
             Polygons remaining;
-            if (plan_slope_contacts && layer_idx > num_support_roof_layers) {
+            if (plan_slope_contacts || plan_painted_contacts) {
                 const size_t model_idx = layer_idx + z_distance_delta;
                 const Layer &model_layer = *print_object.get_layer(model_idx);
-                const bool has_enforcer = std::any_of(model_layer.loverhangs.begin(), model_layer.loverhangs.end(),
-                    [&](const ExPolygon &part) {
-                        const auto type = tree_support.overhang_types.find(&part);
-                        return type != tree_support.overhang_types.end() && type->second == TreeSupport::Enforced;
-                    });
-                if (!has_enforcer) {
-                    Polygons &planned = slope_contact_demands[layer_idx];
+                const ExPolygons &painted = painted_masks[model_idx];
+                Polygons &planned = slope_contact_demands[layer_idx];
+                if (plan_painted_contacts && !painted.empty()) {
+                    // Plan each painted patch before the enlarged enforcer
+                    // regions are used to sample the remaining branches.
+                    // The widened strip can contain infill as well as a wall.
+                    const Polygons keepout = rich_interface_placer.model_contact_collision(layer_idx, model_idx, false);
+                    Polygons &roofs = painted_contact_roofs[layer_idx];
+                    place_model_contact(painted, model_layer.lslices, keepout, layer_idx,
+                        connect_length, mesh_group_settings, rich_interface_placer, planned, &roofs);
+                    if (!roofs.empty()) {
+                        unfinished_paint = diff_clipped(*overhang, roofs);
+                        overhang = &unfinished_paint;
+                    }
+                }
+                if (plan_slope_contacts && !overhang->empty()) {
+                    ExPolygons painted_and_detected;
+                    if (!painted.empty()) {
+                        // The enlarged enforcer contours guide tip placement.
+                        // Printed roofs use the model and the painted surface.
+                        Polygons contact_regions = to_polygons(painted);
+                        for (const ExPolygon &part : model_layer.loverhangs)
+                            if (tree_support.overhang_types.at(&part) != TreeSupport::Enforced)
+                                append(contact_regions, to_polygons(part));
+                        painted_and_detected = intersection_ex(model_layer.lslices, contact_regions);
+                    }
+                    const ExPolygons &model_slice = painted.empty() ? model_layer.lslices : painted_and_detected;
+                    const Polygons keepout = rich_interface_placer.model_contact_collision(layer_idx, model_idx,
+                        organic_bed_contact_has_wall_clearance(support_parameters, layer_idx));
                     for (ExPolygon &part : union_ex(*overhang)) {
-                        if (part.area() >= sqr<double>(config.support_roof_line_width) / 2 &&
-                            place_model_contact(part, model_layer.lslices, layer_idx, connect_length,
-                                mesh_group_settings, rich_interface_placer, planned))
-                            continue;
-                        append(remaining, to_polygons(std::move(part)));
+                        if (part.area() >= sqr<double>(config.support_roof_line_width) / 2)
+                            append(remaining, place_model_contact({part}, model_slice, keepout, layer_idx,
+                                connect_length, mesh_group_settings, rich_interface_placer, planned));
+                        else
+                            append(remaining, to_polygons(std::move(part)));
                     }
                     if (!planned.empty())
                         overhang = &remaining;
                 }
             }
             const Polygons &overhang_raw = *overhang;
-            if (overhang_raw.empty())
+            if (layer_idx == 0 || overhang_raw.empty())
                 continue;
 
             const Polygons &relevant_forbidden = rich_interface_placer.roof_forbidden(layer_idx);
@@ -1817,7 +1914,7 @@ static void generate_initial_areas(
                         const Polygons envelope = config.support_rests_on_model ?
                             to_polygons(TreeSupportInternal::overhang_interface_envelope(part, config.xy_distance)) :
                             to_polygons(part);
-                        if (auto roof = plan_roof_above_tips(part, envelope, layer_idx, connect_length,
+                        if (auto roof = plan_roof_above_tips(envelope, layer_idx, connect_length,
                                 mesh_group_settings, rich_interface_placer)) {
                             append(lower_tip_roofs, roof->layers.front());
                             std::move(*roof).place(rich_interface_placer, layer_idx);
@@ -1841,6 +1938,46 @@ static void generate_initial_areas(
             }
         }
     });
+
+    const PrintObjectConfig &object_config = print_object.config();
+    if (plan_slope_contacts && !object_config.support_critical_regions_only.value &&
+        !(object_config.bridge_no_support.value && object_config.max_bridge_length.value > 0)) {
+        // Continue neighboring strips through a missed plane where the actual
+        // model face matches. Read the original plans so a new strip cannot
+        // propagate through several planes with no detected support.
+        std::vector<Polygons> continuations(slope_contact_demands.size());
+        std::optional<std::vector<Polygons>> painted_blockers;
+        const coord_t reach = config.support_roof_line_width;
+        for (size_t i = 1; i + 1 < slope_contact_demands.size(); ++i) {
+            const Polygons &below = slope_contact_demands[i - 1];
+            const Polygons &above = slope_contact_demands[i + 1];
+            const size_t model_idx = i + z_distance_delta;
+            if (below.empty() || above.empty() || overhangs[model_idx].empty())
+                continue;
+            const Polygons overlap = intersection(offset(below, reach, jtRound), offset(above, reach, jtRound));
+            const Polygons missing = diff_clipped(overlap, offset(slope_contact_demands[i], reach, jtRound));
+            if (missing.empty())
+                continue;
+            const Layer &model = *print_object.get_layer(model_idx);
+            Polygons keepout = rich_interface_placer.model_contact_collision(i, model_idx,
+                organic_bed_contact_has_wall_clearance(support_parameters, i));
+            const auto &blockers = volumes.support_blockers();
+            if (model_idx < blockers.size())
+                append(keepout, blockers[model_idx]);
+            if (!painted_blockers) {
+                painted_blockers.emplace();
+                print_object.project_and_append_custom_facets(false, EnforcerBlockerType::BLOCKER, *painted_blockers);
+            }
+            if (model_idx < painted_blockers->size())
+                append(keepout, (*painted_blockers)[model_idx]);
+            for (const ExPolygon &patch : diff_ex(intersection_ex(missing, model.lslices), keepout))
+                place_model_contact({patch}, model.lslices, keepout, i, connect_length,
+                    mesh_group_settings, rich_interface_placer, continuations[i]);
+            throw_on_cancel();
+        }
+        for (size_t i = 0; i < continuations.size(); ++i)
+            append(slope_contact_demands[i], std::move(continuations[i]));
+    }
 
     SupportGeneratorLayersPtr &top_contacts = interface_placer.top_contacts_mutable();
     for (size_t i = 0; i < slope_contact_demands.size(); ++i)
@@ -2137,6 +2274,13 @@ struct SupportElementInfluenceAreas {
 };
 
 struct SupportElementMerging {
+    struct Expansion {
+        coord_t delta;
+        std::optional<Polygons> to_buildplate;
+        std::optional<Polygons> to_model;
+        std::optional<Polygons> influence;
+    };
+
     SupportElementState                     state;
     /*!
      * \brief All elements in the layer above the current one that are supported by this element
@@ -2144,6 +2288,9 @@ struct SupportElementMerging {
     SupportElement::ParentIndices           parents;
 
     SupportElementInfluenceAreas            areas;
+    // Reuse an expansion while the branch is tried against other neighbours
+    // at this height. A successful merge replaces its geometry.
+    std::unique_ptr<Expansion>              expansion;
     // Bounding box of all influence areas.
     Eigen::AlignedBox<coord_t, 2>           bbox_data;
 
@@ -2502,7 +2649,7 @@ static bool merge_influence_areas_two_elements(
         return false;
 
     const bool dst_radius_bigger = support_element_collision_radius(config, dst.state) > support_element_collision_radius(config, src.state);
-    const SupportElementMerging &smaller_rad = dst_radius_bigger ? src : dst;
+    SupportElementMerging &smaller_rad = dst_radius_bigger ? src : dst;
     const SupportElementMerging &bigger_rad  = dst_radius_bigger ? dst : src;
     const coord_t real_radius_delta = std::abs(support_element_radius(config, bigger_rad.state) - support_element_radius(config, smaller_rad.state));
     {
@@ -2561,15 +2708,18 @@ static bool merge_influence_areas_two_elements(
     // If this area has any intersections with the influence area of the larger collision radius, a branch (of the larger collision radius) placed in this intersection, has already engulfed the branch of the smaller collision radius.
     // Because of this a merge may happen even if the influence areas (that represent possible center points of branches) do not intersect yet.
     // Remember that collision radius <= real radius as otherwise this assumption would be false.
-    const coord_t   smaller_collision_radius    = support_element_collision_radius(config, smaller_rad.state);
-    const Polygons &collision                   = volumes.getCollision(smaller_collision_radius, layer_idx - 1, use_min_radius);
-    auto            intersect_small_with_bigger = [real_radius_delta, smaller_collision_radius, &collision, &config](const Polygons &small, const Polygons &bigger) {
-        return intersection(
-            safe_offset_inc(
-                small, real_radius_delta, collision,
-                // -3 avoids possible rounding errors
-                2 * (config.xy_distance + smaller_collision_radius - 3), 0, 0),
-            bigger);
+    if (!smaller_rad.expansion || smaller_rad.expansion->delta != real_radius_delta)
+        smaller_rad.expansion = std::make_unique<SupportElementMerging::Expansion>(
+            SupportElementMerging::Expansion{real_radius_delta, {}, {}, {}});
+    auto intersect_small_with_bigger = [&](std::optional<Polygons> &expanded, const Polygons &small, const Polygons &bigger) {
+        if (!expanded) {
+            const coord_t radius = support_element_collision_radius(config, smaller_rad.state);
+            const Polygons &collision = volumes.getCollision(radius, layer_idx - 1, use_min_radius);
+            // -3 avoids possible rounding errors.
+            expanded = safe_offset_inc(small, real_radius_delta, collision,
+                2 * (config.xy_distance + radius - 3), 0, 0);
+        }
+        return intersection(*expanded, bigger);
     };
 //#define TREES_MERGE_RATHER_LATER
     Polygons intersect =
@@ -2577,6 +2727,7 @@ static bool merge_influence_areas_two_elements(
         intersection(
 #else
         intersect_small_with_bigger(
+        merging_to_bp ? smaller_rad.expansion->to_buildplate : smaller_rad.expansion->to_model,
 #endif
         merging_to_bp ? smaller_rad.areas.to_bp_areas : smaller_rad.areas.to_model_areas,
         merging_to_bp ? bigger_rad.areas.to_bp_areas : bigger_rad.areas.to_model_areas);
@@ -2594,6 +2745,7 @@ static bool merge_influence_areas_two_elements(
 #ifdef TREES_MERGE_RATHER_LATER
     intersect =
         intersect_small_with_bigger(
+            merging_to_bp ? smaller_rad.expansion->to_buildplate : smaller_rad.expansion->to_model,
             merging_to_bp ? smaller_rad.areas.to_bp_areas : smaller_rad.areas.to_model_areas,
             merging_to_bp ? bigger_rad.areas.to_bp_areas : bigger_rad.areas.to_model_areas);
 #endif
@@ -2612,7 +2764,8 @@ static bool merge_influence_areas_two_elements(
 
     // Rather unioning with "intersect" due to some rounding errors.
     Polygons influence_areas = safe_union(
-        intersect_small_with_bigger(smaller_rad.areas.influence_areas, bigger_rad.areas.influence_areas),
+        intersect_small_with_bigger(smaller_rad.expansion->influence,
+            smaller_rad.areas.influence_areas, bigger_rad.areas.influence_areas),
         intersect);
 
     Polygons to_model_areas;
@@ -2620,12 +2773,14 @@ static bool merge_influence_areas_two_elements(
         to_model_areas = new_state.to_model_gracious ?
             // Rather unioning with "intersect" due to some rounding errors.
             safe_union(
-                intersect_small_with_bigger(smaller_rad.areas.to_model_areas, bigger_rad.areas.to_model_areas),
+                intersect_small_with_bigger(smaller_rad.expansion->to_model,
+                    smaller_rad.areas.to_model_areas, bigger_rad.areas.to_model_areas),
                 intersect) :
             influence_areas;
 
     dst.parents.insert(dst.parents.end(), src.parents.begin(), src.parents.end());
     dst.state = new_state;
+    dst.expansion.reset();
     dst.areas.influence_areas = std::move(influence_areas);
     dst.areas.to_bp_areas.clear();
     dst.areas.to_model_areas.clear();
@@ -2642,6 +2797,7 @@ static bool merge_influence_areas_two_elements(
     dst.set_bbox(bbox);
     // Clear the source data.
     src.areas.clear();
+    src.expansion.reset();
     src.parents.clear();
     return true;
 }
@@ -2701,25 +2857,68 @@ static SupportElementMerging* merge_influence_areas_two_sets(
     assert(src_begin < src_end);
     assert(dst_begin < dst_end);
     assert(dst_end <= src_begin);
+
+    // Keep the original merge order. Bounds over blocks of slots let distant
+    // groups skip candidate checks even after an element moves to fill a hole.
+    using Box = Eigen::AlignedBox<coord_t, 2>;
+    constexpr size_t block_size = 16;
+    const auto expanded_bounds = [&config](const SupportElementMerging &element) {
+        const coord_t radius = support_element_radius(config, element.state);
+        const Point pad(radius, radius);
+        return Box(element.bbox().min() - pad, element.bbox().max() + pad);
+    };
+    const size_t dst_count = size_t(dst_end - dst_begin);
+    std::vector<Box> blocks(dst_count >= 2 * block_size ? (dst_count + block_size - 1) / block_size : 0);
+    const auto update_block = [&](const SupportElementMerging *slot) {
+        if (blocks.empty())
+            return;
+        const size_t index = size_t(slot - dst_begin) / block_size;
+        Box &box = blocks[index];
+        box.setEmpty();
+        const size_t begin = index * block_size;
+        const size_t end = std::min(begin + block_size, size_t(dst_end - dst_begin));
+        for (size_t i = begin; i < end; ++i)
+            box.extend(expanded_bounds(dst_begin[i]));
+    };
+    for (size_t i = 0; i < blocks.size(); ++i)
+        update_block(dst_begin + i * block_size);
+
+    const auto find_merge = [&](SupportElementMerging *begin, const SupportElementMerging &fixed, auto &&try_merge) {
+        if (blocks.empty() || begin == dst_end)
+            return std::find_if(begin, dst_end, try_merge);
+        const Box query = expanded_bounds(fixed);
+        while (begin != dst_end) {
+            const size_t index = size_t(begin - dst_begin);
+            const size_t count = std::min(block_size - index % block_size, size_t(dst_end - begin));
+            SupportElementMerging *end = begin + count;
+            if (query.intersects(blocks[index / block_size]))
+                if (SupportElementMerging *match = std::find_if(begin, end, try_merge); match != end)
+                    return match;
+            begin = end;
+        }
+        return dst_end;
+    };
+
     for (SupportElementMerging *src = src_begin; src != src_end; ++ src) {
-        SupportElementMerging         *dst      = dst_begin;
-        SupportElementMerging         *merged   = nullptr;
-        for (; dst != dst_end; ++ dst)
-            if (merge_influence_areas_two_elements(volumes, config, layer_idx, *dst, *src)) {
-                merged = dst ++;
-                if (src != src_begin)
-                    // Compactify src.
-                    *src = std::move(*src_begin);
-                ++ src_begin;
-                break;
-            }
-        for (; dst != dst_end;)
-            if (merge_influence_areas_two_elements(volumes, config, layer_idx, *merged, *dst)) {
-                // Compactify dst.
-                if (dst != -- dst_end)
-                    *dst = std::move(*dst_end);
-            } else
-                ++ dst;
+        SupportElementMerging *merged = find_merge(dst_begin, *src, [&](SupportElementMerging &dst) {
+            return merge_influence_areas_two_elements(volumes, config, layer_idx, dst, *src);
+        });
+        if (merged == dst_end)
+            continue;
+        if (src != src_begin)
+            *src = std::move(*src_begin);
+        ++src_begin;
+
+        SupportElementMerging *dst = merged + 1;
+        const auto merge_into_existing = [&](SupportElementMerging &other) {
+            return merge_influence_areas_two_elements(volumes, config, layer_idx, *merged, other);
+        };
+        while ((dst = find_merge(dst, *merged, merge_into_existing)) != dst_end) {
+            if (dst != --dst_end)
+                *dst = std::move(*dst_end);
+            update_block(dst);
+        }
+        update_block(merged);
     }
     // Compactify src elements that were not merged with dst to the end of dst.
     assert(dst_end <= src_begin);
@@ -3789,6 +3988,7 @@ static void organic_smooth_branches_avoid_collisions(
 static void place_organic_support_slabs(
     const PrintObject &object, const TreeSupport &tree_support, const TreeSupportSettings &config,
     const SupportParameters &params, size_t source_count, SupportGeneratorLayerStorage &storage,
+    const std::vector<Polygons> &painted_contact_roofs,
     SupportGeneratorLayersPtr &top, SupportGeneratorLayersPtr &bottom, SupportGeneratorLayersPtr &interfaces,
     SupportGeneratorLayersPtr &base_interfaces, SupportGeneratorLayersPtr &body,
     const std::function<void()> &throw_on_cancel)
@@ -3806,6 +4006,7 @@ static void place_organic_support_slabs(
         size_t         source;
         size_t         model;
         bool           tip;
+        bool           wall_clearance;
         Polygons       polygons;
     };
     std::vector<Contact> roofs, landings;
@@ -3842,8 +4043,8 @@ static void place_organic_support_slabs(
     // Reuse the same clearance masks for selecting the contact Z and
     // for clipping the physical slabs that intersect each model layer.
     struct ModelClearance {
-        std::array<std::once_flag, 3> ready;
-        std::array<Polygons, 3> masks;
+        std::array<std::once_flag, 4> ready;
+        std::array<Polygons, 4> masks;
     };
     std::vector<ModelClearance> clearance(object.layer_count());
     // Account for roads whose center is inset by half the spacing and for
@@ -3851,11 +4052,13 @@ static void place_organic_support_slabs(
     const Flow &interface_flow = params.support_material_interface_flow;
     const coordf_t road_margin = 0.5 * (interface_flow.width() - interface_flow.spacing()) +
         object.print()->config().resolution.value;
+    const coordf_t ordinary_clearance = organic_interface_xy_clearance(object, params, false);
+    const coordf_t wall_clearance = organic_interface_xy_clearance(object, params, true);
     auto model_mask = [&](size_t idx, size_t kind) -> const Polygons & {
         auto &entry = clearance[idx];
         std::call_once(entry.ready[kind], [&] {
             const coordf_t xy = kind == 0 ? 0. : idx == 0 ? params.gap_xy_first_layer :
-                kind == 2 ? tip_xy_gap : params.gap_xy + (params.gap_xy > EPSILON ? road_margin : 0.);
+                kind == 2 ? tip_xy_gap : kind == 3 ? wall_clearance : ordinary_clearance;
             const ExPolygons &outline = object.get_layer(idx)->lslices;
             entry.masks[kind] = xy <= EPSILON ? to_polygons(outline) :
                 to_polygons(offset_ex(outline, scale_(xy)));
@@ -3865,9 +4068,10 @@ static void place_organic_support_slabs(
 
     for (size_t slot = raft_count; slot < source_count; ++slot) {
         if (const auto *layer = source[Top][slot]) {
-            const bool slope_contact = layer->overhang_polygons && slot > params.num_top_interface_layers;
+            const bool slope_contact = bool(layer->overhang_polygons);
+            const bool model_contact_wall = slope_contact && organic_bed_contact_has_wall_clearance(params, slot);
             if (slope_contact)
-                std::fill(slope_source.begin() + slot - params.num_top_interface_layers,
+                std::fill(slope_source.begin() + (slot > params.num_top_interface_layers ? slot - params.num_top_interface_layers : 0),
                     slope_source.begin() + slot + 1, true);
             const size_t model = std::min(slot + roof_offset - raft_count, object.layer_count() - 1);
             const Layer &model_layer = *object.get_layer(model);
@@ -3892,7 +4096,8 @@ static void place_organic_support_slabs(
                     for_each_extrusion_path(region->fills, check_bridge);
                 }
             }
-            coordf_t cap = params.independent_top_contact_layer_height && slot > 0 ?
+            const bool exact_cap = params.independent_top_contact_layer_height && (slot > 0 || slope_contact);
+            coordf_t cap = exact_cap ?
                 model_bottom - sp.gap_support_object : layer->print_z;
             Polygons tip, ordinary = layer->polygons;
             if (local_tips && model < tip_masks.size() && !tip_masks[model].empty()) {
@@ -3908,10 +4113,17 @@ static void place_organic_support_slabs(
                     if (extra > 0)
                         tip = intersection(offset(tip, extra, jtRound, scale_(0.005)), domain);
                     ordinary = diff(ordinary, tip);
-                    const coordf_t tip_cap = params.independent_top_contact_layer_height && slot > 0 ?
+                    const coordf_t tip_cap = exact_cap ?
                         model_bottom - tip_z_gap : source_grid[std::min<size_t>(source_count - 1,
                             source_grid.at_or_below(model_bottom - tip_z_gap))].print_z;
-                    roofs.push_back({ std::max(source_grid[0].print_z, tip_cap), slot, model, true, std::move(tip) });
+                    roofs.push_back({ std::max(source_grid[0].print_z, tip_cap), slot, model, true, false, std::move(tip) });
+                }
+            }
+            if (slot < painted_contact_roofs.size() && !painted_contact_roofs[slot].empty()) {
+                Polygons painted = intersection(ordinary, painted_contact_roofs[slot]);
+                if (!painted.empty()) {
+                    ordinary = diff_clipped(ordinary, painted);
+                    roofs.push_back({ std::max(source_grid[0].print_z, cap), slot, model, false, false, std::move(painted) });
                 }
             }
             if (!ordinary.empty() && layer->overhang_polygons && cap > layer->print_z + EPSILON) {
@@ -3919,22 +4131,19 @@ static void place_organic_support_slabs(
                 // nominal gap can leave no printable support under the overhang.
                 // Keep the nearest lower plane where the contact still works.
                 Polygons reachable = intersection(ordinary, *layer->overhang_polygons);
-                const double contact_at_source = area(reachable);
                 for (size_t i = slot - raft_count + 1; i < object.layer_count() && !reachable.empty(); ++i) {
                     const Layer &slice = *object.get_layer(i);
                     if (slice.bottom_z() >= cap - EPSILON)
                         break;
                     if (slice.print_z > layer->print_z + EPSILON)
-                        reachable = diff_clipped(reachable, model_mask(i, 1));
+                        reachable = diff_clipped(reachable, model_mask(i, model_contact_wall ? 3 : 1));
                 }
-                // Retain the lower plane if raising a slope contact cuts
-                // through the supported strip.
-                if (reachable.empty() || (slope_contact &&
-                        contact_at_source - area(reachable) > tiny_area_threshold()))
+                // Other printable parts of this cap can retain their gap.
+                if (reachable.empty())
                     cap = layer->print_z;
             }
             if (!ordinary.empty())
-                roofs.push_back({ std::max(source_grid[0].print_z, cap), slot, model, false, std::move(ordinary) });
+                roofs.push_back({ std::max(source_grid[0].print_z, cap), slot, model, false, model_contact_wall, std::move(ordinary) });
         }
         if (const auto *layer = source[Bottom][slot]) {
             const coordf_t reference = layer->bottom_z - unscaled<coordf_t>(config.z_distance_bottom_layers * config.layer_height);
@@ -3945,7 +4154,7 @@ static void place_organic_support_slabs(
                 !intersection_clipped(layer->polygons, to_polygons((*it)->lslices)).empty();
             const coordf_t floor = params.organic_independent_layer_height && touches_model ?
                 (*it)->print_z + sp.gap_object_support : layer->bottom_z;
-            landings.push_back({ floor, slot, touches_model ? size_t(it - object_layers.begin()) : size_t(-1), false, layer->polygons });
+            landings.push_back({ floor, slot, touches_model ? size_t(it - object_layers.begin()) : size_t(-1), false, false, layer->polygons });
         }
     }
 
@@ -3997,7 +4206,7 @@ static void place_organic_support_slabs(
     }
 
     struct Output {
-        Polygons        caps, tips, feet, roof_stack, foot_stack, exclude;
+        Polygons        caps, wall_caps, tips, feet, roof_stack, foot_stack, exclude;
         size_t          cap_model{size_t(-1)}, foot_model{size_t(-1)};
         coordf_t        foot_bottom{std::numeric_limits<coordf_t>::lowest()};
         bool            slope_contact{false};
@@ -4010,7 +4219,8 @@ static void place_organic_support_slabs(
         const auto &slab = source_grid[roof.source];
         for (LayerIndex i = idx - 1; i >= 0 && output_grid[i].print_z > slab.bottom_z + EPSILON; --i)
             append(output[i].roof_stack, roof.polygons);
-        append(roof.tip ? output[idx].tips : output[idx].caps, std::move(roof.polygons));
+        auto &out = output[idx];
+        append(roof.tip ? out.tips : roof.wall_clearance ? out.wall_caps : out.caps, std::move(roof.polygons));
         output[idx].cap_model = roof.model;
         output[idx].slope_contact |= slope_source[roof.source];
     }
@@ -4087,6 +4297,8 @@ static void place_organic_support_slabs(
                 clip_model(sections[group], group == Body ? 0 : 1, group == Bottom ? out.foot_bottom : slab.bottom_z);
             }
             clip_model(out.tips, 2, slab.bottom_z);
+            clip_model(out.wall_caps, 3, slab.bottom_z);
+            append(sections[Top], std::move(out.wall_caps));
             append(sections[Top], std::move(out.tips));
 
             Polygons reserved;
@@ -4128,6 +4340,45 @@ static void place_organic_support_slabs(
             throw_on_cancel();
         }
     });
+
+    if (!belt_mode) {
+        // The physical grid now describes the final height and footprint of
+        // each branch section. Allocate a landing inside the preceding branch
+        // wherever its hollow or sparse section carries a roof. The same
+        // branch will print this region with its own width and material.
+        const float bearing_reach = params.support_material_flow.scaled_width();
+        tbb::parallel_for(size_t(1), output.size(), [&](size_t upper) {
+            SupportGeneratorLayer *lower = body[upper - 1];
+            if (!lower)
+                return;
+            Polygons roof;
+            bool combine_contacts = false;
+            if (params.num_top_interface_layers > 0 && top[upper])
+                append(roof, top[upper]->polygons);
+            if (const SupportGeneratorLayer *roof_layer = interfaces[upper]) {
+                const size_t interface_layers = roof_layer->layer_type == SupporLayerType::BottomInterface ?
+                    params.num_bottom_interface_layers : params.num_top_interface_layers;
+                if (interface_layers > 0) {
+                    combine_contacts = !roof.empty();
+                    append(roof, roof_layer->polygons);
+                }
+            }
+            if (!roof.empty()) {
+                // Only the roof within offset distance of this branch can
+                // create a landing. Dissolve the shared cap and stack edges
+                // before offsetting them as a single material region.
+                const BoundingBox window = get_extents(lower->polygons).inflated(bearing_reach + 4 * SCALED_EPSILON);
+                if (!window.contains(get_extents(roof)))
+                    roof = ClipperUtils::clip_clipper_polygons_with_subject_bbox(roof, window);
+                Polygons extended = combine_contacts ? offset_union(roof, bearing_reach, jtRound) :
+                    offset(roof, bearing_reach, jtRound);
+                Polygons landing = intersection_clipped(extended, lower->polygons);
+                if (!landing.empty())
+                    lower->organic_bearing = std::make_unique<Polygons>(std::move(landing));
+            }
+            throw_on_cancel();
+        });
+    }
     for (auto *group : groups)
         group->erase(std::remove(group->begin(), group->end(), nullptr), group->end());
     top.insert(top.begin(), fixed_raft_contacts.begin(), fixed_raft_contacts.end());
@@ -4140,6 +4391,25 @@ static void draw_organic_branch_sections(
     SupportGeneratorLayersPtr &top_contacts, InterfacePlacer &interface_placer,
     SupportGeneratorLayersPtr &intermediate_layers, SupportGeneratorLayerStorage &layer_storage,
     std::function<void()> throw_on_cancel);
+
+static std::optional<BoundingBox> rectangular_support_bed_interior(const Polygon &bed)
+{
+    if (bed.points.size() != 4)
+        return {};
+    const BoundingBox bounds = get_extents(bed);
+    std::array<bool, 4> corners{};
+    for (const Point &point : bed.points) {
+        size_t corner = 0;
+        while (corner < corners.size() && bounds[corner] != point)
+            ++corner;
+        if (corner == corners.size() || corners[corner])
+            return {};
+        corners[corner] = true;
+    }
+    if (!bounds.defined || std::abs(bed.area()) != bounds.area())
+        return {};
+    return bounds.inflated(-4 * SCALED_EPSILON);
+}
 
 static void generate_support_areas(Print &print, TreeSupport* tree_support, const BuildVolume &build_volume, const std::vector<size_t> &print_object_ids, std::function<void()> throw_on_cancel)
 {
@@ -4321,6 +4591,7 @@ static void generate_support_areas(Print &print, TreeSupport* tree_support, cons
             // Outputs
             layer_storage, top_contacts, interface_layers, base_interface_layers };
         interface_placer.use_topology_grid();
+        std::vector<Polygons> painted_contact_roofs;
 
         if (has_support) {
             auto t_precalc = std::chrono::high_resolution_clock::now();
@@ -4331,7 +4602,7 @@ static void generate_support_areas(Print &print, TreeSupport* tree_support, cons
             // ### Place tips of the support tree
             for (size_t mesh_idx : processing.second)
                 generate_initial_areas(*print.get_object(mesh_idx), *tree_support, volumes, config, overhangs,
-                    move_bounds, interface_placer, throw_on_cancel);
+                    move_bounds, interface_placer, painted_contact_roofs, throw_on_cancel);
             auto t_gen = std::chrono::high_resolution_clock::now();
 
 
@@ -4385,15 +4656,18 @@ static void generate_support_areas(Print &print, TreeSupport* tree_support, cons
         SupportGeneratorLayersPtr raft_layers = generate_raft_base(print_object, support_params, print_object.slicing_parameters(), top_contacts, interface_layers, base_interface_layers, intermediate_layers, layer_storage);
         if (has_support)
             place_organic_support_slabs(print_object, *tree_support, config, support_params, num_support_layers, layer_storage,
-                top_contacts, bottom_contacts, interface_layers, base_interface_layers, intermediate_layers, throw_on_cancel);
+                painted_contact_roofs, top_contacts, bottom_contacts, interface_layers, base_interface_layers, intermediate_layers, throw_on_cancel);
         trim_support_layers_by_exclusion_volumes(
             print_object, raft_layers, bottom_contacts, top_contacts, intermediate_layers,
             interface_layers, base_interface_layers);
         SupportGeneratorLayersPtr layers_sorted = generate_support_layers(print_object, raft_layers, bottom_contacts, top_contacts, intermediate_layers, interface_layers, base_interface_layers);
 
         // BBS: This is a hack to avoid the support being generated outside the bed area. See #4769.
+        const auto bed_interior = rectangular_support_bed_interior(volumes.m_bed_area);
         tbb::parallel_for_each(layers_sorted.begin(), layers_sorted.end(), [&](SupportGeneratorLayer *layer) {
-            if (layer) layer->polygons = intersection(layer->polygons, volumes.m_bed_area);
+            if (layer && !layer->polygons.empty() &&
+                (!bed_interior || !bed_interior->contains(get_extents(layer->polygons))))
+                layer->polygons = intersection(layer->polygons, volumes.m_bed_area);
         });
 
         // Belt floor: clip ALL organic support layers (including intermediate/base
@@ -4509,6 +4783,73 @@ static Polygons conform_top_contact_to_supported_overhang(
     return conformed;
 }
 
+// Clip independent cross-section groups separately. Overlapping bounds also
+// keep every hole in the same group as its enclosing contour.
+static Polygons union_organic_branch_sections(Polygons &&sections)
+{
+    if (sections.size() < 32)
+        return union_(sections);
+
+    using Tree = AABBTreeIndirect::Tree<2, coord_t>;
+    const size_t count = sections.size();
+    std::vector<AABBTreeIndirect::BoundingBoxWrapper> boxes;
+    std::vector<Tree::BoundingBox> bounds;
+    boxes.reserve(count);
+    bounds.reserve(count);
+    for (const Polygon &section : sections) {
+        const BoundingBox box = get_extents(section);
+        boxes.emplace_back(bounds.size(), box);
+        bounds.emplace_back(box.min, box.max);
+    }
+    Tree tree;
+    tree.build_modify_input(boxes);
+    std::vector<size_t> roots(count);
+    std::iota(roots.begin(), roots.end(), size_t(0));
+    const auto root = [&roots](size_t index) {
+        while (roots[index] != index) {
+            roots[index] = roots[roots[index]];
+            index = roots[index];
+        }
+        return index;
+    };
+    size_t num_groups = count;
+    // Dense layers are better served by one sweep through the original input.
+    size_t remaining_pairs = 12 * count;
+    for (size_t index = 0; index < count && remaining_pairs > 0 && num_groups > 1; ++index) {
+        const Tree::BoundingBox &window = bounds[index];
+        AABBTreeIndirect::traverse(tree,
+            [&window](const Tree::Node &node) { return node.bbox.intersects(window); },
+            [&](const Tree::Node &node) {
+                if (node.idx <= index)
+                    return true;
+                size_t first = root(index), second = root(node.idx);
+                if (first != second) {
+                    roots[std::max(first, second)] = std::min(first, second);
+                    --num_groups;
+                }
+                return --remaining_pairs > 0 && num_groups > 1;
+            });
+    }
+    if (remaining_pairs == 0 || num_groups == 1)
+        return union_(sections);
+
+    std::vector<size_t> counts(count);
+    for (size_t index = 0; index < count; ++index)
+        ++counts[root(index)];
+    std::vector<Polygons> groups(count);
+    for (size_t index = 0; index < count; ++index)
+        groups[index].reserve(counts[index]);
+    for (size_t index = 0; index < count; ++index)
+        groups[root(index)].emplace_back().points.swap(sections[index].points);
+
+    Polygons result;
+    result.reserve(count);
+    for (const Polygons &group : groups)
+        if (!group.empty())
+            append_support_polygons(result, union_(group));
+    return result;
+}
+
 // Organic specific: Smooth branches and produce one cumulative mesh to be sliced.
 static void draw_organic_branch_sections(
     PrintObject                     &print_object,
@@ -4599,22 +4940,17 @@ static void draw_organic_branch_sections(
 
         void add(Polygons &&body, Polygons &&contacts, size_t branches = 1)
         {
-            if (num_branches == 0) {
-                polygons = std::move(body);
-                bottom_contacts = std::move(contacts);
-            } else {
-                append(polygons, std::move(body));
-                append(bottom_contacts, std::move(contacts));
-            }
+            append_support_polygons(polygons, std::move(body));
+            append_support_polygons(bottom_contacts, std::move(contacts));
             num_branches += branches;
         }
 
         void unite()
         {
             if (!polygons.empty())
-                polygons = union_(polygons);
+                polygons = union_organic_branch_sections(std::move(polygons));
             if (!bottom_contacts.empty())
-                bottom_contacts = union_(bottom_contacts);
+                bottom_contacts = union_organic_branch_sections(std::move(bottom_contacts));
             num_branches = 1;
         }
     };
@@ -4784,6 +5120,7 @@ static void draw_organic_branch_sections(
     }
     batch_offsets.push_back(batches.size());
 
+    const auto bed_interior = rectangular_support_bed_interior(volumes.m_bed_area);
     tbb::parallel_for(tbb::blocked_range<size_t>(0, batches.size()),
         [&](const tbb::blocked_range<size_t> &range) {
             indexed_triangle_set    partial_mesh;
@@ -4822,7 +5159,8 @@ static void draw_organic_branch_sections(
                     for (LayerIndex i = 0; i < LayerIndex(slices.size()); ++i) {
                         // ORCA: safety offset when trimming collision/bed to improve robustness.
                         slices[i] = trim_branch(slices[i], layer_begin + i, true);
-                        slices[i] = intersection(slices[i], volumes.m_bed_area, ApplySafetyOffset::Yes);
+                        if (!slices[i].empty() && (!bed_interior || !bed_interior->contains(get_extents(slices[i]))))
+                            slices[i] = intersection(slices[i], volumes.m_bed_area, ApplySafetyOffset::Yes);
                         // Belt floor: clip branch slices against the belt surface plane.
                         LayerIndex belt_idx = layer_begin + i;
                         if (belt_idx < LayerIndex(volumes.m_belt_floor.size()) && !volumes.m_belt_floor[belt_idx].empty())
@@ -5088,7 +5426,7 @@ static void draw_organic_branch_sections(
                 for (size_t layer_idx = range.begin(); layer_idx < range.end(); ++layer_idx) {
                     const SupportGeneratorLayer *contact = top_contacts[layer_idx];
                     const Polygons &overhang = overhangs[layer_idx + overhang_layer_offset];
-                    if (contact == nullptr || contact->polygons.empty() || overhang.empty())
+                    if (contact == nullptr || contact->polygons.empty() || contact->overhang_polygons || overhang.empty())
                         continue;
 
                     if (layer_idx < bed_contacts.size()) {
@@ -5193,16 +5531,14 @@ static void draw_organic_branch_sections(
             Slice &slice = slices[layer_idx];
             assert(intermediate_layers[layer_idx] == nullptr);
             // ORCA: avoid union_ on empty inputs.
-            Polygons base_layer_polygons     = slice.polygons.empty() ? Polygons{} :
-                (slice.num_branches > 1 ? union_(slice.polygons) : std::move(slice.polygons));
+            Polygons base_layer_polygons = slice.polygons.empty() ? Polygons{} :
+                union_organic_branch_sections(std::move(slice.polygons));
             Polygons bottom_contact_polygons = slice.bottom_contacts.empty() ? Polygons{} :
-                (slice.num_branches > 1 ? union_(slice.bottom_contacts) : std::move(slice.bottom_contacts));
+                (slice.num_branches > 1 ? union_organic_branch_sections(std::move(slice.bottom_contacts)) :
+                    std::move(slice.bottom_contacts));
 
             if (! base_layer_polygons.empty()) {
-                // Most of the time in this function is this union call. Can take 300+ ms when a lot of areas are to be unioned.
-                base_layer_polygons = smooth_outward(union_(base_layer_polygons), config.support_line_width); //FIXME was .smooth(50);
-                //smooth_outward(closing(std::move(bottom), closing_distance + minimum_island_radius, closing_distance, SUPPORT_SURFACES_OFFSET_PARAMETERS), smoothing_distance) :
-                // simplify a bit, to ensure the output does not contain outrageous amounts of vertices. Should not be necessary, just a precaution.
+                base_layer_polygons = smooth_outward(std::move(base_layer_polygons), config.support_line_width);
                 base_layer_polygons = polygons_simplify(base_layer_polygons, std::min(scaled<double>(0.03), double(config.resolution)));
             }
 
@@ -5228,7 +5564,7 @@ static void draw_organic_branch_sections(
             if (! base_layer_polygons.empty()) {
                 SupportGeneratorLayer *base_layer = intermediate_layers[layer_idx] = &layer_allocate(
                     layer_storage, SupporLayerType::Base, print_object.slicing_parameters(), config, layer_idx);
-                base_layer->polygons = union_(base_layer_polygons);
+                base_layer->polygons = union_organic_branch_sections(std::move(base_layer_polygons));
             }
 
             throw_on_cancel();

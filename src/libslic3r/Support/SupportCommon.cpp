@@ -1,5 +1,6 @@
 #include "../AABBTreeLines.hpp"
 #include "../ClipperUtils.hpp"
+#include "../ClipperUnionOffset.hpp"
 #include "../ExclusionVolumeGeometry.hpp"
 #include "../ClipperZUtils.hpp"
 #include "../ExtrusionEntityCollection.hpp"
@@ -23,6 +24,7 @@
 #include <deque>
 #include <boost/container/static_vector.hpp>
 #include <boost/container/small_vector.hpp>
+#include <boost/functional/hash.hpp>
 #include <boost/log/trivial.hpp>
 
 #include <algorithm>
@@ -32,6 +34,7 @@
 #include <tuple>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <tbb/global_control.h>
 #include <tbb/parallel_for.h>
 #include <tbb/task_arena.h>
@@ -43,6 +46,7 @@
 #include "SupportParameters.hpp"
 #include "SupportCacheBudget.hpp"
 #include "OrganicSupportPathBearing.hpp"
+#include "OrganicSupportRoadIntervals.hpp"
 
 // #define SLIC3R_DEBUG
 
@@ -1066,6 +1070,60 @@ static void collapse_narrow_interface_contours(
     append(dst, std::move(result));
 }
 
+// The wall mask only affects infill. Skip portions of long walls that cannot
+// reach any infill region, even after both offsets. Include an edge on each
+// side of an internal block boundary so every square join is still generated.
+static Polygons support_interface_wall_keepout(
+    const ExtrusionEntitiesPtr &walls, size_t begin, size_t end,
+    const ExPolygons &fill_regions, const Flow &flow, float inset, float expansion)
+{
+    using Tree = AABBTreeIndirect::Tree<2, coord_t>;
+    const float radius = 0.5f * float(flow.scaled_spacing()) + 1.f;
+    const coord_t padding = coord_t(std::ceil(2.f * radius +
+        3.f * (std::abs(inset) + std::abs(expansion)))) + 4 * SCALED_EPSILON;
+    std::vector<AABBTreeIndirect::BoundingBoxWrapper> boxes;
+    boxes.reserve(fill_regions.size());
+    for (const ExPolygon &region : fill_regions)
+        boxes.emplace_back(boxes.size(), get_extents(region.contour).inflated(padding));
+    Tree tree;
+    tree.build_modify_input(boxes);
+    const auto reaches_fill = [&tree](const BoundingBox &bounds) {
+        const Tree::BoundingBox window(bounds.min, bounds.max);
+        bool found = false;
+        AABBTreeIndirect::traverse(tree,
+            [&window](const Tree::Node &node) { return node.bbox.intersects(window); },
+            [&found](const Tree::Node &) { found = true; return false; });
+        return found;
+    };
+
+    Polygons strokes;
+    constexpr size_t block_edges = 128;
+    for (size_t idx = begin; idx < end; ++idx) {
+        const auto *path = dynamic_cast<const ExtrusionPath*>(walls[idx]);
+        if (path == nullptr || is_bridge(path->role())) {
+            walls[idx]->polygons_covered_by_spacing(strokes, 1.f);
+            continue;
+        }
+        const Polyline line = path->polyline.to_polyline();
+        if (!line.is_valid())
+            continue;
+        const size_t edges = line.points.size() - 1;
+        if (edges <= block_edges) {
+            if (reaches_fill(get_extents(line)))
+                append_support_polygons(strokes, offset(line, radius));
+            continue;
+        }
+        for (size_t lo = 0; lo < edges; lo += block_edges) {
+            const auto first = line.points.begin() + (lo == 0 ? 0 : lo - 1);
+            const auto last = line.points.begin() + std::min(edges, lo + block_edges + 1) + 1;
+            const Polyline block(Points(first, last));
+            if (reaches_fill(get_extents(block)))
+                append_support_polygons(strokes, offset(block, radius));
+        }
+    }
+    return offset_union(strokes, expansion);
+}
+
 void fill_support_interface_with_walls(
     ExtrusionEntitiesPtr &dst,
     const ExPolygons     &regions,
@@ -1076,7 +1134,8 @@ void fill_support_interface_with_walls(
     int                   wall_count,
     bool                  preserve_narrow_regions,
     const ExPolygons     *wall_regions,
-    double                wall_overlap)
+    double                wall_overlap,
+    bool                  crop_wall_keepout)
 {
     if (regions.empty())
         return;
@@ -1135,30 +1194,41 @@ void fill_support_interface_with_walls(
     const size_t first_fill = dst.size();
     const ExPolygons narrow_fill_regions = preserve_narrow_regions ? fill_regions : ExPolygons{};
     Polygons wall_keepout;
-    if (first_fill > first_entity) {
-        for (size_t idx = first_entity; idx < first_fill; ++idx)
-            dst[idx]->polygons_covered_by_spacing(wall_keepout, 1.f);
-        wall_keepout = offset(union_(wall_keepout), 0.5f * spacing - overlap - float(SCALED_EPSILON));
+    if (first_fill > first_entity && !fill_regions.empty()) {
         // Plan links in the safe center domain, rather than connecting across
         // a concave wall and cutting that connection into isolated fragments.
         // Account for Fill::fill_surface's normal inset exactly once, keeping
         // the rectilinear phase and configured pitch unchanged.
         const float inset = float(scale_(filler->overlap - 0.5 * filler->spacing));
+        const float expansion = 0.5f * spacing - overlap - float(SCALED_EPSILON);
+        if (crop_wall_keepout) {
+            wall_keepout = support_interface_wall_keepout(
+                dst, first_entity, first_fill, fill_regions, flow, inset, expansion);
+        } else {
+            for (size_t idx = first_entity; idx < first_fill; ++idx)
+                dst[idx]->polygons_covered_by_spacing(wall_keepout, 1.f);
+            wall_keepout = offset_union(wall_keepout, expansion);
+        }
         fill_regions = offset_ex(diff_ex(offset_ex(fill_regions, inset), wall_keepout),
             -2.f * SCALED_EPSILON);
+        if (crop_wall_keepout || !wall_keepout.empty())
+            effective_params.boundary_is_center_domain = true;
     }
-    if (!wall_keepout.empty())
-        effective_params.boundary_is_center_domain = true;
     fill_expolygons_generate_paths(dst, std::move(fill_regions), filler, effective_params,
         float(effective_params.density), role, flow);
     if (first_fill > first_entity && dst.size() > first_fill) {
         // Rectilinear connections may cut concave corners. Use the same wall
-        // clearance for the connectors and the clipped fill paths.
+        // clearance for the connectors and the clipped fill paths. Index the
+        // mask once so each road only clips against its own neighbourhood.
+        const TreeSupport3D::OrganicSupportPolygonGeometry wall_geometry(std::move(wall_keepout));
         ExtrusionEntitiesPtr clipped;
         for (size_t idx = first_fill; idx < dst.size(); ++idx) {
             const auto *path = dynamic_cast<const ExtrusionPath*>(dst[idx]);
             assert(path != nullptr);
-            for (Polyline &fragment : diff_pl(Polylines{path->polyline.to_polyline()}, wall_keepout))
+            const Polyline line = path->polyline.to_polyline();
+            const BoundingBox window = get_extents(line).inflated(SCALED_EPSILON);
+            const Polygons nearby_walls = TreeSupport3D::organic_support_clipped_candidates(window, wall_geometry);
+            for (Polyline &fragment : diff_pl(line, nearby_walls))
                 if (fragment.is_valid())
                     clipped.emplace_back(new ExtrusionPath(Polyline3(std::move(fragment)), *path));
             delete dst[idx];
@@ -1518,7 +1588,8 @@ void fill_expolygons_with_sheath_generate_paths(
     bool                     fill_concentric_gaps,
     bool                     connect_support_zigzag,
     bool                     respect_extrusion_width,
-    const FloatOrPercent    *organic_wall_seam_gap)
+    const FloatOrPercent    *organic_wall_seam_gap,
+    const Polygons          *organic_bearing)
 {
     if (polygons.empty())
         return;
@@ -1531,9 +1602,39 @@ void fill_expolygons_with_sheath_generate_paths(
         fill_params.flow = flow;
     fill_params.connect_support_zigzag = connect_support_zigzag;
 
+    std::optional<TreeSupport3D::OrganicSupportPolygonGeometry> bearing_index;
+    if (organic_bearing && density < 1.f)
+        bearing_index.emplace(*organic_bearing);
+    const auto fill_interior = [&](ExtrusionEntitiesPtr &out, ExPolygons regions) {
+        if (bearing_index && !regions.empty()) {
+            const Polygons nearby = TreeSupport3D::organic_support_clipped_candidates(
+                get_extents(regions).inflated(SCALED_EPSILON), *bearing_index);
+            ExPolygons bearing = nearby.empty() ? ExPolygons{} : intersection_ex(regions, nearby);
+            if (!bearing.empty()) {
+                regions = density > 0.f ? diff_ex(regions, bearing) : ExPolygons{};
+                std::unique_ptr<Fill> floor(Fill::new_from_type(ipRectilinear));
+                floor->set_bounding_box(filler->bounding_box);
+                floor->angle = filler->angle;
+                floor->spacing = flow.spacing();
+                FillParams floor_params;
+                floor_params.density = 1.f;
+                floor_params.dont_adjust = true;
+                fill_expolygons_generate_paths(out, std::move(bearing), floor.get(), floor_params,
+                    1.f, role, flow);
+            }
+        }
+        if (density > 0.f)
+            fill_expolygons_generate_paths(out, std::move(regions), filler, fill_params, density, role, flow);
+    };
+
     if (with_sheath) {
         if (density == 0) {
             tree_supports_generate_paths(dst, polygons, flow, support_params);
+            if (organic_bearing)
+                for (const ExPolygon &region : union_ex(polygons)) {
+                    const double walls = region.area() > support_params.tree_branch_diameter_double_wall_area_scaled ? 1.4 : 0.4;
+                    fill_interior(dst, offset_ex(region, float(-walls * flow.scaled_width())));
+                }
             return;
         }
     }
@@ -1547,7 +1648,7 @@ void fill_expolygons_with_sheath_generate_paths(
             if (extra_inset > EPSILON)
                 fill_regions = offset_ex(fill_regions, float(-scale_(extra_inset)));
         }
-        fill_expolygons_generate_paths(dst, std::move(fill_regions), filler, fill_params, density, role, flow);
+        fill_interior(dst, std::move(fill_regions));
         return;
     }
 
@@ -1569,7 +1670,7 @@ void fill_expolygons_with_sheath_generate_paths(
             extrusion_entities_append_paths(out, draw_perimeters(expoly, clip_length), erSupportMaterial,
                 flow.mm3_per_mm(), flow.width(), flow.height());
         // Fill in the rest.
-        fill_expolygons_generate_paths(out, offset_ex(expoly, float(-0.4 * spacing)), filler, fill_params, density, role, flow);
+        fill_interior(out, offset_ex(expoly, float(-0.4 * spacing)));
         if (no_sort && ! eec->empty())
             dst.emplace_back(eec.release());
     }
@@ -2239,6 +2340,14 @@ struct SupportContactField {
         return result;
     }
 
+    static Clipper2Lib::Path64 clipper_path(const Points &points)
+    {
+        Clipper2Lib::Path64 path;
+        path.reserve(points.size());
+        for (const Point &point : points) path.emplace_back(point.x(), point.y());
+        return path;
+    }
+
     bool add_clip_inputs(Clipper2Lib::Clipper64 &clipper, const BoundingBox &window) const
     {
         constexpr coord_t limit = coord_t(std::min(int64_t(1) << 40, int64_t(std::numeric_limits<coord_t>::max()) / 4));
@@ -2296,13 +2405,6 @@ private:
         std::once_flag ready;
         Clipper2Lib::ReuseableDataContainer64 clip;
     };
-    static Clipper2Lib::Path64 clipper_path(const Points &points)
-    {
-        Clipper2Lib::Path64 path;
-        path.reserve(points.size());
-        for (const Point &point : points) path.emplace_back(point.x(), point.y());
-        return path;
-    }
     mutable std::once_flag m_blocks_ready;
     mutable std::deque<ClipBlock> m_blocks;
 };
@@ -2373,14 +2475,8 @@ struct SupportHeightBearing {
     SupportContactFieldCache::Field field;
 };
 
-static std::pair<Polylines, Polylines> split_support_height_paths(const Polylines &subject,
-    const SupportContactField &field)
+static std::pair<Polylines, Polylines> split_support_open_paths(Clipper2Lib::Clipper64 &clipper, bool has_clip)
 {
-    if (subject.empty()) return {};
-
-    Clipper2Lib::Clipper64 clipper;
-    clipper.PreserveCollinear(false);
-    clipper.AddOpenSubject(SupportContactField::clipper_paths(subject));
     auto convert = [](const Clipper2Lib::Paths64 &open) {
         Polylines paths;
         paths.reserve(open.size());
@@ -2400,7 +2496,7 @@ static std::pair<Polylines, Polylines> split_support_height_paths(const Polyline
     };
 
     Polylines bearing;
-    if (field.add_clip_inputs(clipper, get_extents(subject))) {
+    if (has_clip) {
         Clipper2Lib::Paths64 inside, outside;
         if (clipper.ExecuteOpenSplit(inside, outside))
             return {convert(inside), convert(outside)};
@@ -2410,6 +2506,16 @@ static std::pair<Polylines, Polylines> split_support_height_paths(const Polyline
     // Even a disjoint mask keeps the original open-path ordering and
     // duplicate-point handling of the difference kernel.
     return {std::move(bearing), clip(Clipper2Lib::ClipType::Difference)};
+}
+
+static std::pair<Polylines, Polylines> split_support_height_paths(const Polylines &subject,
+    const SupportContactField &field)
+{
+    if (subject.empty()) return {};
+    Clipper2Lib::Clipper64 clipper;
+    clipper.PreserveCollinear(false);
+    clipper.AddOpenSubject(SupportContactField::clipper_paths(subject));
+    return split_support_open_paths(clipper, field.add_clip_inputs(clipper, get_extents(subject)));
 }
 
 static void modulate_extrusion_by_overlapping_layers(
@@ -3425,13 +3531,9 @@ static void remove_unsupported_interfaces(
 }
 
 struct OrganicSupportCandidates {
-    struct InterfaceOrigin {
-        SupporLayerType type;
-        const Layer *model_floor;
-    };
-
     ExtrusionEntityCollection fills;
-    std::unordered_map<const ExtrusionEntity *, InterfaceOrigin> interfaces;
+    // A null floor denotes a contact carried by the planned support below.
+    std::unordered_map<const ExtrusionEntity *, const Layer *> interface_floors;
     float max_interface_height = 0.f;
 };
 
@@ -3446,99 +3548,83 @@ static void prepare_organic_support_fills(SupportLayer &layer)
 }
 
 struct OrganicInterfaceBearingPlane {
+    using Footprint = TreeSupport3D::OrganicSupportPolygonGeometry;
+    using EdgeIndex = TreeSupport3D::OrganicSupportPolygonClipIndex;
+
     struct Road {
-        using LineTree = AABBTreeIndirect::Tree<2, coord_t>;
-
-        struct Centerline {
-            Polyline polyline;
-            Lines segments;
-            LineTree tree;
-
-            explicit Centerline(const ExtrusionPath &path)
-                : polyline(TreeSupport3D::organic_support_deposited_polyline(path.polyline)), segments(polyline.lines())
-            {}
-        };
-
         const ExtrusionPath *path;
         BoundingBox bounds;
-        size_t route;
-        mutable std::unique_ptr<Centerline> centerline;
-        mutable std::shared_ptr<const TreeSupport3D::OrganicSupportBeadGeometry> bead;
+        bool rooted = true;
+        size_t footprint_key = 0;
+        mutable std::optional<Polyline> centerline;
+        mutable std::shared_ptr<const Footprint> bead;
+        std::shared_ptr<const EdgeIndex> segments;
 
-        Road(const ExtrusionPath &extrusion, size_t owner)
-            : path(&extrusion), bounds(support_path_bounds(extrusion)), route(owner)
+        explicit Road(const ExtrusionPath &extrusion)
+            : path(&extrusion), bounds(support_path_bounds(extrusion))
         {
             if (!extrusion.polyline.fitting_result.empty())
-                bounds = get_extents(line().polyline.points).inflated(0.5 * scale_(extrusion.width) + SCALED_EPSILON);
+                bounds = get_extents(line().points).inflated(0.5 * scale_(extrusion.width) + SCALED_EPSILON);
         }
 
-        Centerline &line() const
+        const Polyline &line() const
         {
             if (!centerline)
-                centerline = std::make_unique<Centerline>(*path);
+                centerline = TreeSupport3D::organic_support_deposited_polyline(path->polyline);
             return *centerline;
         }
 
-        const TreeSupport3D::OrganicSupportBeadGeometry &geometry() const
+        Polygons bead_polygons(float width) const
+        {
+            return offset(line(), float(scale_(0.5f * width)), jtRound, scale_(0.001), etOpenRound);
+        }
+
+        Footprint bearing_footprint(float width) const
+        {
+            const Points &points = line().points;
+            constexpr size_t block_segments = 128;
+            if (points.size() <= block_segments + 1)
+                return Footprint(bead_polygons(width));
+
+            // A round buffer is the union of the buffers of its consecutive
+            // segments. Share the endpoint between blocks and let the local
+            // open-path sweep combine their winding only where it is needed.
+            Polygons parts;
+            const float radius = float(scale_(0.5f * width));
+            for (size_t first = 0; first + 1 < points.size(); first += block_segments) {
+                const size_t end = std::min(first + block_segments + 1, points.size());
+                const Polyline block(Points(points.begin() + first, points.begin() + end));
+                append(parts, offset(block, radius, jtRound, scale_(0.001), etOpenRound));
+            }
+            return Footprint(std::move(parts));
+        }
+
+        const Footprint &geometry() const
         {
             if (!bead)
-                bead = TreeSupport3D::make_organic_support_bead_geometry(line().polyline, path->width, scale_(0.001));
+                bead = std::make_shared<const Footprint>(bearing_footprint(path->width));
             return *bead;
         }
 
-        bool bears(const Road &other) const
+        const EdgeIndex &edge_index() const
         {
-            // A grazing boundary or an overlap within extrusion/rounding noise
-            // is not an anchor. Scale the minimum area with the thinner bead.
-            const double min_width = scale_(std::min(path->width, other.path->width));
-            const double min_area = sqr(min_width) / 64.;
-            const Point corner_min = bounds.min.cwiseMax(other.bounds.min);
-            const Point corner_max = bounds.max.cwiseMin(other.bounds.max);
-            if (double(corner_max.x() - corner_min.x()) * (corner_max.y() - corner_min.y()) <= min_area)
-                return false;
-
-            Centerline *shorter = &line(), *indexed = &other.line();
-            if (shorter->segments.size() > indexed->segments.size())
-                std::swap(shorter, indexed);
-            if (indexed->tree.empty())
-                indexed->tree = AABBTreeLines::build_aabb_tree_over_indexed_lines(indexed->segments);
-
-            // An overlap that contains a disk of radius min_width / 8
-            // already exceeds min_area. Bounds and distances eliminate
-            // empty pairs before constructing any bead polygons.
-            const double radius_sum = 0.5 * scale_(path->width + other.path->width);
-            const double guard = scale_(0.003);
-            const double max_distance2 = sqr(radius_sum + guard);
-            const double anchor_distance2 = sqr(std::max(0., radius_sum - min_width / 4. - guard));
-            const Point reach = Point::Constant(coord_t(std::ceil(radius_sum + guard)));
-            bool possibly_overlapping = false;
-            bool anchored = false;
-            for (const Line &segment : shorter->segments) {
-                const LineTree::BoundingBox query(segment.a.cwiseMin(segment.b) - reach,
-                    segment.a.cwiseMax(segment.b) + reach);
-                AABBTreeIndirect::traverse(indexed->tree, [&](const auto &node) { return node.bbox.intersects(query); },
-                    [&](const auto &node) {
-                        const Line &target = indexed->segments[node.idx];
-                        Point crossing;
-                        const double distance2 = line_alg::intersection(segment, target, &crossing) ? 0. :
-                            std::min({line_alg::distance_to_squared(segment, target.a),
-                                line_alg::distance_to_squared(segment, target.b),
-                                line_alg::distance_to_squared(target, segment.a),
-                                line_alg::distance_to_squared(target, segment.b)});
-                        possibly_overlapping |= distance2 < max_distance2;
-                        anchored = distance2 < anchor_distance2;
-                        return !anchored;
-                    });
-                if (anchored)
-                    return true;
-            }
-            return possibly_overlapping && area(intersection(geometry().polygons, other.geometry().polygons)) > min_area;
+            static const EdgeIndex linear;
+            return segments ? *segments : linear;
         }
     };
 
     double z;
     std::vector<Road> roads;
     std::vector<coord_t> prefix_max_x;
+    std::unordered_multimap<size_t, size_t> footprint_index;
+    void add(const ExtrusionEntity &entity)
+    {
+        for_each_extrusion_path(entity, [&](const ExtrusionPath &path) {
+            if (is_support(path.role()) && !path.z_contoured && path.height > 0.f &&
+                path.width > 0.f && path.polyline.is_valid())
+                roads.emplace_back(path);
+        });
+    }
 
     void index()
     {
@@ -3547,10 +3633,28 @@ struct OrganicInterfaceBearingPlane {
         });
         prefix_max_x.clear();
         prefix_max_x.reserve(roads.size());
+        footprint_index.reserve(roads.size());
         auto max_x = std::numeric_limits<coord_t>::min();
-        for (const Road &road : roads) {
+        for (size_t index = 0; index < roads.size(); ++index) {
+            const Road &road = roads[index];
             max_x = std::max(max_x, road.bounds.max.x());
             prefix_max_x.push_back(max_x);
+            footprint_index.emplace(road.footprint_key, index);
+        }
+    }
+
+    void reuse_footprint(Road &road) const
+    {
+        const auto [first, last] = footprint_index.equal_range(road.footprint_key);
+        // The key only selects candidates. Compare the exact width and
+        // complete deposited centerline before sharing any geometry.
+        for (auto entry = first; entry != last; ++entry) {
+            const Road &previous = roads[entry->second];
+            if (previous.path->width == road.path->width && previous.line().points == road.line().points) {
+                road.bead = previous.bead;
+                road.segments = previous.segments;
+                return;
+            }
         }
     }
 
@@ -3561,84 +3665,57 @@ struct OrganicInterfaceBearingPlane {
         for (auto it = roads.begin() + (from - prefix_max_x.begin()); it != roads.end(); ++it) {
             if (it->bounds.min.x() > subject.bounds.max.x())
                 break;
-            if (it->path && it->bounds.overlap(subject.bounds) && visit(*it))
+            if (it->bounds.overlap(subject.bounds) && visit(*it))
                 return true;
         }
         return false;
     }
 };
 
-static void continue_organic_walls_above_bed(OrganicInterfaceBearingPlane &plane,
-    const OrganicInterfaceBearingPlane &bed, double next_z,
-    const OrganicSupportCandidates &next, const ExPolygons &allowed,
-    const Flow &flow, const FloatOrPercent &seam_gap, double z_tolerance,
-    ExtrusionEntityCollection &output)
+static bool contains_bearing_window(const OrganicInterfaceBearingPlane::Footprint &bead, const BoundingBox &window)
 {
-    using Road = OrganicInterfaceBearingPlane::Road;
-    std::vector<Road> added;
-    const double gap = scale_(seam_gap.get_abs_value(flow.nozzle_diameter()));
-    const double rounding_area = scale_(0.001) * flow.scaled_width();
-    auto place_wall = [&](const ExtrusionPath &roof) {
-        if (roof.role() != erSupportMaterialInterface || roof.z_contoured || !roof.polyline.is_valid() ||
-            roof.polyline.first_point() != roof.polyline.last_point() ||
-            std::abs(next_z - roof.height - plane.z) > z_tolerance)
-            return;
-
-        // Carry a closed interface wall through the sparse slab immediately
-        // above the flange. The next plane has already chosen its contact Z
-        // and seam, so the new body wall follows the same fitted contour.
-        auto wall = std::make_unique<TreeSupport3D::OrganicSupportWallPath>(
-            roof.polyline.to_polyline(), flow.mm3_per_mm(), flow.width(), flow.height(), gap);
-        wall->polyline.fitting_result = roof.polyline.fitting_result;
-        wall->finish_seam();
-        wall->overhang_degree = TreeSupport3D::organic_support_template_marker;
-        Road candidate(*wall, 0);
-        const Polygons &bead = candidate.geometry().polygons;
-        if (bead.empty())
-            return;
-        auto overlaps = [&](const Road &other) {
-            return area(intersection(bead, other.geometry().polygons)) > rounding_area;
-        };
-        if (plane.any_overlapping(candidate, overlaps) ||
-            std::any_of(added.begin(), added.end(), [&](const Road &other) {
-                return candidate.bounds.overlap(other.bounds) && overlaps(other);
-            }) ||
-            area(diff(bead, allowed)) > rounding_area)
-            return;
-
-        // A projected silhouette alone can enclose a hollow or an unprinted
-        // gap. Require the entire new wall to land on deposited flange beads.
-        Polygons foundation;
-        const Polygons window{candidate.bounds.polygon()};
-        bed.any_overlapping(candidate, [&](const Road &road) {
-            if (bed.z - road.path->height <= z_tolerance)
-                append(foundation, intersection(road.geometry().polygons, window));
+    if (!window.defined || !bead.bounds.defined || !bead.bounds.contains(window))
+        return false;
+    // With no ring edge in the window, the center's nonzero winding
+    // certifies the whole window, including any holes in the bead.
+    const Point center = window.center();
+    int winding = 0;
+    const bool clear = bead.visit_window(window, 0, [&](size_t i) {
+        const auto &index = bead.clipping_indexes[i];
+        const Points &ring = bead.polygons[i].points;
+        if (!index.visit_edges(ring, window, [](const Point &, const Point &) { return false; }))
             return false;
+        if (!bead.polygon_bounds[i].contains(center))
+            return true;
+        BoundingBox ray(center, Point(bead.polygon_bounds[i].max.x(), center.y()));
+        ray.defined = true;
+        using Clipper2Lib::Point64;
+        const Point64 probe(center.x(), center.y());
+        return index.visit_edges(ring, ray, [&](const Point &a, const Point &b) {
+            if ((a.y() <= center.y()) != (b.y() <= center.y())) {
+                const int side = Clipper2Lib::CrossProductSign(Point64(a.x(), a.y()), Point64(b.x(), b.y()), probe);
+                if (a.y() < b.y() && side > 0) ++winding;
+                if (a.y() > b.y() && side < 0) --winding;
+            }
+            return true;
         });
-        if (foundation.empty() || area(diff(bead, union_(std::move(foundation)))) > rounding_area)
-            return;
+    });
+    return clear && winding != 0;
+}
 
-        output.entities.push_back(wall.get());
-        wall.release();
-        added.push_back(std::move(candidate));
-    };
-    for (const ExtrusionEntity *entity : next.fills.entities) {
-        const auto source = next.interfaces.find(entity);
-        if (source != next.interfaces.end() &&
-            (source->second.type == SupporLayerType::TopContact || source->second.type == SupporLayerType::TopInterface))
-            for_each_extrusion_path(*entity, place_wall);
-    }
-    if (!added.empty()) {
-        append(plane.roads, std::move(added));
-        plane.index();
-    }
+static double organic_interface_bearing_reach(const ExtrusionPath &path)
+{
+    // Leave a contact margin after arc approximation and machine-coordinate
+    // rounding. A tangent bead is insufficient to bear an interface road.
+    return scale_(0.5 * path.width - std::min(0.025, 0.125 * path.width));
 }
 
 static void publish_organic_support_layers(SupportLayerPtrs &layers,
-    std::vector<OrganicSupportCandidates> &candidates, const SupportParameters &support_params,
-    const SlicingParameters &slicing_params, bool high_precision)
+    std::vector<OrganicSupportCandidates> &candidates, const SlicingParameters &slicing_params,
+    bool high_precision)
 {
-    using Road = OrganicInterfaceBearingPlane::Road;
+    using Plane = OrganicInterfaceBearingPlane;
+    using Road = Plane::Road;
     const auto plane_z = [high_precision](const SupportLayer *layer) {
         return GCodeFormatter::quantize_xyz(layer->print_z, high_precision);
     };
@@ -3652,76 +3729,20 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
         return;
     }
 
-    std::deque<OrganicInterfaceBearingPlane> printed;
+    // Only the adjacent deposited planes can carry a newly planned contact.
+    std::deque<Plane> printed;
+    const auto &model_layers = layers.front()->object()->layers();
+    const double bearing_depth = std::max(double(max_height), double(slicing_params.max_suport_layer_height));
     for (size_t first = 0, last = 0; first < layers.size(); first = last) {
-        OrganicInterfaceBearingPlane plane{plane_z(layers[first])};
+        Plane plane{plane_z(layers[first])};
         while (last < layers.size() && plane_z(layers[last]) == plane.z)
             ++last;
-        while (!printed.empty() && printed.front().z < plane.z - max_height - z_tolerance)
+        while (!printed.empty() && printed.front().z < plane.z - bearing_depth - z_tolerance)
             printed.pop_front();
 
-        // A loop or multipath is one continuous route. Scan collection children
-        // separately since a pattern can group multiple disconnected strokes.
-        // Route zero represents the trunk, the raft, and other base material.
-        std::vector<size_t> parent{0};
-        std::vector<const Layer *> model_floors{nullptr};
-        std::unordered_map<const ExtrusionEntity *, size_t> routes;
-        auto collect = [&](auto &&self, const ExtrusionEntity &entity, bool is_interface, const Layer *model_floor) -> void {
-            if (auto *group = dynamic_cast<const ExtrusionEntityCollection *>(&entity)) {
-                for (const ExtrusionEntity *child : group->entities)
-                    self(self, *child, is_interface, model_floor);
-                return;
-            }
-            const size_t route = is_interface && entity.role() == erSupportMaterialInterface ? parent.size() : 0;
-            const size_t start = plane.roads.size();
-            for_each_extrusion_path(entity, [&](const ExtrusionPath &path) {
-                if (!is_support(path.role()) || path.z_contoured || path.height <= 0.f ||
-                    path.width <= 0.f || !path.polyline.is_valid())
-                    return;
-                plane.roads.emplace_back(path, route);
-            });
-            if (route != 0 && plane.roads.size() != start) {
-                routes.emplace(&entity, route);
-                parent.push_back(route);
-                model_floors.push_back(model_floor);
-            }
-        };
-        for (size_t i = first; i < last; ++i) {
-            collect(collect, layers[i]->support_fills, false, nullptr);
-            for (const ExtrusionEntity *entity : candidates[i].fills.entities) {
-                const auto origin = candidates[i].interfaces.find(entity);
-                const bool check_bearing = origin != candidates[i].interfaces.end();
-                collect(collect, *entity, check_bearing, check_bearing ? origin->second.model_floor : nullptr);
-            }
-        }
-        plane.index();
-        if (!slicing_params.has_raft() && !printed.empty() && printed.back().z == plane_z(layers.front()) &&
-            last < layers.size()) {
-            const double height = plane.z - printed.back().z;
-            if (height >= slicing_params.min_layer_height - EPSILON &&
-                height <= slicing_params.max_suport_layer_height + EPSILON) {
-                const double next_z = plane_z(layers[last]);
-                const Flow flow = support_params.support_material_flow.with_height(float(height));
-                for (size_t i = last; i < layers.size() && plane_z(layers[i]) == next_z; ++i)
-                    continue_organic_walls_above_bed(plane, printed.back(), next_z, candidates[i],
-                        layers[first]->support_islands, flow, support_params.tree_support_wall_seam_gap,
-                        z_tolerance, candidates[first].fills);
-            }
-        }
-
-        auto root = [&parent](size_t route) {
-            while (parent[route] != route) {
-                parent[route] = parent[parent[route]];
-                route = parent[route];
-            }
-            return route;
-        };
-        auto lands_on_model = [&](const Road &road, double bottom) {
-            const Layer *floor = model_floors[road.route];
+        auto lands_on_model = [&](const Road &road, const Layer *floor, double bottom) {
             if (!floor || std::abs(floor->print_z + slicing_params.gap_object_support - bottom) > z_tolerance)
                 return false;
-            // One part of a bottom-contact polygon can be over the model while
-            // another part extends into air. Prove the landing for each road.
             const double min_area = sqr(scale_(road.path->width)) / 64.;
             for (size_t j = 0; j < floor->lslices.size(); ++j) {
                 if (j < floor->lslices_bboxes.size() && !floor->lslices_bboxes[j].overlap(road.bounds))
@@ -3731,58 +3752,232 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
             }
             return false;
         };
-        // Use the actual extrusion height after modulation. Older caps lying
-        // within its slab can support the road even on independent Z planes.
-        for (const Road &road : plane.roads) {
-            if (root(road.route) == 0)
-                continue;
+        auto body_has_foundation = [&](const Road &road) {
             const double bottom = plane.z - road.path->height;
-            if (bottom <= z_tolerance || lands_on_model(road, bottom) ||
-                std::any_of(printed.rbegin(), printed.rend(), [&](const OrganicInterfaceBearingPlane &floor) {
-                    return floor.z >= bottom - z_tolerance &&
-                        floor.any_overlapping(road, [&](const Road &other) { return road.bears(other); });
-                }))
-                parent[root(road.route)] = 0;
-        }
-        // Connect each unanchored road to its same-plane neighbours. This keeps
-        // supported bridges and complete patterns together across sparse walls.
-        for (const Road &road : plane.roads) {
-            if (root(road.route) == 0)
-                continue;
-            plane.any_overlapping(road, [&](const Road &other) {
-                const size_t a = root(road.route), b = root(other.route);
-                if (a != b && road.bears(other))
-                    parent[a] = b;
-                return root(road.route) == 0;
-            });
-        }
+            if (bottom <= z_tolerance)
+                return true;
+            const Plane::Footprint &bead = road.geometry();
+            if (!bead.bounds.defined)
+                return false;
+            const Points &points = road.line().points;
+            const auto witness_radius = coord_t(scale_(road.path->width) / 12.);
+            const Point witness_delta(witness_radius, witness_radius);
+            boost::container::static_vector<Point, 3> witnesses;
+            for (const auto index : {size_t(0), points.size() / 2, points.size() - 1}) {
+                const Point &point = points[index];
+                if (witness_radius > 0 && std::find(witnesses.begin(), witnesses.end(), point) == witnesses.end() &&
+                    contains_bearing_window(bead, BoundingBox(point - witness_delta, point + witness_delta)))
+                    witnesses.push_back(point);
+            }
 
-        // Drop unanchored entries from the bearing index before their staged
-        // owners are discarded. Only roads admitted here can carry later ones.
-        for (Road &road : plane.roads)
-            if (root(road.route) != 0)
-                road.path = nullptr;
-        auto admit = [&](auto &&self, ExtrusionEntity *entity) -> bool {
-            if (auto *group = dynamic_cast<ExtrusionEntityCollection *>(entity)) {
-                auto &children = group->entities;
-                children.erase(std::remove_if(children.begin(), children.end(),
-                    [&](ExtrusionEntity *child) { return !self(self, child); }), children.end());
-                if (!children.empty())
-                    return true;
-            } else {
-                const auto it = routes.find(entity);
-                if (it == routes.end() || root(it->second) == 0)
+            struct Neighbor {
+                const Plane::Footprint *bead;
+                BoundingBox shared;
+                double min_area;
+            };
+            boost::container::small_vector<Neighbor, 8> unresolved;
+            for (auto floor = printed.rbegin(); floor != printed.rend() && floor->z >= bottom - z_tolerance; ++floor) {
+                if (floor->any_overlapping(road, [&](const Road &other) {
+                    if (!other.rooted)
+                        return false;
+                    const Plane::Footprint &below = other.geometry();
+                    const BoundingBox shared(bead.bounds.min.cwiseMax(below.bounds.min), bead.bounds.max.cwiseMin(below.bounds.max));
+                    const double width = scale_(std::min(road.path->width, other.path->width));
+                    const double min_area = sqr(width) / 48.;
+                    if (!shared.defined || shared.area() <= min_area)
+                        return false;
+                    // A square entirely within both deposited beads proves
+                    // sufficient bearing area without a polygon intersection.
+                    const coord_t radius = coord_t(width / 12.);
+                    if (sqr(2. * radius) > min_area) {
+                        const Point delta(radius, radius);
+                        for (const Point &point : witnesses)
+                            if (contains_bearing_window(below, BoundingBox(point - delta, point + delta)))
+                                return true;
+                    }
+                    unresolved.push_back({&below, shared, min_area});
+                    return false;
+                }))
                     return true;
             }
-            delete entity;
-            return false;
+            for (const Neighbor &other : unresolved) {
+                // The intersection cannot extend outside the common bounds.
+                // Use the original indexed rings on both sides of that window.
+                const BoundingBox window = other.shared.inflated(SCALED_EPSILON);
+                const Polygons above = TreeSupport3D::organic_support_clipped_candidates(window, bead);
+                const Polygons below = TreeSupport3D::organic_support_clipped_candidates(window, *other.bead);
+                if (!above.empty() && !below.empty() && area(intersection(above, below)) > other.min_area)
+                    return true;
+            }
+            const double model_z = bottom - slicing_params.gap_object_support;
+            auto model = std::lower_bound(model_layers.begin(), model_layers.end(), model_z - z_tolerance,
+                [](const Layer *layer, double z) { return layer->print_z < z; });
+            return model != model_layers.end() && lands_on_model(road, *model, bottom);
+        };
+
+        struct RoofProjection {
+            Road road;
+            const Layer *model_floor;
+            std::optional<Polylines> clipped;
+        };
+        std::vector<RoofProjection> projections;
+        std::unordered_map<const ExtrusionPath *, size_t> projection_index;
+        for (size_t i = first; i < last; ++i)
+            for (const auto &[entity, model_floor] : candidates[i].interface_floors)
+                for_each_extrusion_path(*entity, [&](const ExtrusionPath &path) {
+                    if (path.role() != erSupportMaterialInterface || path.z_contoured || path.height <= 0.f ||
+                        path.width <= 0.f || !path.polyline.is_valid() || plane.z - path.height <= z_tolerance)
+                        return;
+                    projection_index.emplace(&path, projections.size());
+                    projections.push_back({Road(path), model_floor});
+                });
+
+        // Project the actual lower beads onto the roof in one pass, including
+        // the contact margin used for machine coordinates and fitted arcs.
+        tbb::parallel_for(size_t(0), projections.size(), [&](size_t index) {
+            using Intervals = TreeSupport3D::OrganicSupportRoadIntervals;
+            RoofProjection &projection = projections[index];
+            const Road &road = projection.road;
+            const double bottom = plane.z - road.path->height;
+            if (lands_on_model(road, projection.model_floor, bottom))
+                return;
+
+            boost::container::small_vector<Intervals::DepositedRoad, 8> lower_roads;
+            const double reach = organic_interface_bearing_reach(*road.path);
+            for (auto floor = printed.rbegin(); floor != printed.rend() && floor->z >= bottom - z_tolerance; ++floor)
+                floor->any_overlapping(road, [&](const Road &other) {
+                    if (other.rooted) {
+                        const double radius = 0.5 * scale_(other.path->width) + reach;
+                        const double guard = std::min(0.25 * radius, scale_(0.004));
+                        lower_roads.push_back({other.line().points, other.edge_index(), other.bounds, radius - guard});
+                    }
+                    return false;
+                });
+            if (lower_roads.empty()) {
+                projection.clipped.emplace();
+                return;
+            }
+            auto parts = Intervals::clip_to_deposited_roads(road.line(), lower_roads);
+            if (parts)
+                projection.clipped = TreeSupport3D::organic_support_join_unbacked_parts(std::move(*parts), 0.);
+        });
+
+        // Like the node-based tree, derive printable interface roads from
+        // the preceding section. The deposited paths provide the section here;
+        // a hollow trunk silhouette or a same-plane joint cannot bear a roof.
+        const auto fit = [&](auto &&self, std::unique_ptr<ExtrusionEntity> entity, ExtrusionEntityCollection &output) -> void {
+            auto append_entity = [&](std::unique_ptr<ExtrusionEntity> part) {
+                output.entities.push_back(part.get());
+                part.release();
+            };
+            if (auto *group = dynamic_cast<ExtrusionEntityCollection *>(entity.get())) {
+                ExtrusionEntityCollection children;
+                children.entities.swap(group->entities);
+                for (ExtrusionEntity *&child : children.entities)
+                    self(self, std::unique_ptr<ExtrusionEntity>(std::exchange(child, nullptr)), *group);
+                if (!group->empty())
+                    append_entity(std::move(entity));
+                return;
+            }
+            if (entity->role() != erSupportMaterialInterface) {
+                append_entity(std::move(entity));
+                return;
+            }
+
+            using PathResult = std::pair<const ExtrusionPath *, const Polylines *>;
+            boost::container::small_vector<PathResult, 2> results;
+            bool changed = false;
+            for_each_extrusion_path(*entity, [&](const ExtrusionPath &path) {
+                const Polylines *clipped = nullptr;
+                const auto entry = projection_index.find(&path);
+                if (entry != projection_index.end() && projections[entry->second].clipped)
+                    clipped = &*projections[entry->second].clipped;
+                results.emplace_back(&path, clipped);
+                changed |= clipped != nullptr;
+            });
+            if (!changed) {
+                append_entity(std::move(entity));
+                return;
+            }
+
+            ExtrusionPaths chain;
+            auto flush = [&] {
+                if (chain.empty())
+                    return;
+                if (chain.size() == 1) {
+                    append_entity(std::make_unique<ExtrusionPath>(std::move(chain.front())));
+                    chain.clear();
+                } else {
+                    auto path = std::make_unique<ExtrusionMultiPath>();
+                    path->paths.swap(chain);
+                    if (!entity->can_reverse())
+                        path->set_reverse();
+                    append_entity(std::move(path));
+                }
+            };
+            auto append_part = [&](ExtrusionPath part) {
+                if (!chain.empty() && chain.back().last_point3() != part.first_point3())
+                    flush();
+                chain.emplace_back(std::move(part));
+            };
+            for (const auto &[path, clipped] : results) {
+                if (!clipped) {
+                    append_part(*path);
+                    continue;
+                }
+                for (const Polyline &line : *clipped) {
+                    if (line.length() < 0.5 * scale_(path->width))
+                        continue;
+                    ExtrusionPath part(*path);
+                    part.polyline = Polyline3(line);
+                    if (!path->can_reverse())
+                        part.set_reverse();
+                    append_part(std::move(part));
+                }
+            }
+            flush();
         };
         for (size_t i = first; i < last; ++i) {
-            auto &paths = candidates[i].fills.entities;
-            paths.erase(std::remove_if(paths.begin(), paths.end(),
-                [&](ExtrusionEntity *entity) { return !admit(admit, entity); }), paths.end());
-            layers[i]->support_fills.append(std::move(paths));
+            auto &source = candidates[i].fills.entities;
+            const auto &origins = candidates[i].interface_floors;
+            auto &destination = layers[i]->support_fills;
+            if (origins.empty()) {
+                destination.append(std::move(source));
+            } else {
+                // Submit the results of the geometry workers in extrusion order.
+                for (ExtrusionEntity *&entity : source) {
+                    if (origins.find(entity) == origins.end()) {
+                        destination.entities.push_back(entity);
+                        entity = nullptr;
+                    } else {
+                        fit(fit, std::unique_ptr<ExtrusionEntity>(std::exchange(entity, nullptr)), destination);
+                    }
+                }
+                source.clear();
+            }
+            plane.add(destination);
         }
+        // An existing trunk road may cross its own hollow interior. Only
+        // roads connected to an earlier foundation may carry later interfaces.
+        tbb::parallel_for(size_t(0), plane.roads.size(), [&](size_t index) {
+            Road &road = plane.roads[index];
+            const Points &points = road.line().points;
+            road.footprint_key = points.size();
+            boost::hash_combine(road.footprint_key, road.path->width);
+            if (!points.empty())
+                for (const auto sample : {size_t(0), points.size() / 2, points.size() - 1}) {
+                    boost::hash_combine(road.footprint_key, points[sample].x());
+                    boost::hash_combine(road.footprint_key, points[sample].y());
+                }
+            if (!printed.empty())
+                printed.back().reuse_footprint(road);
+            if (!road.segments && points.size() >= 128)
+                road.segments = std::make_shared<const Plane::EdgeIndex>(points);
+            road.geometry();
+            if (road.path->role() != erSupportMaterialInterface)
+                road.rooted = body_has_foundation(road);
+        });
+        plane.index();
         printed.push_back(std::move(plane));
     }
 }
@@ -5324,7 +5519,7 @@ size_t generate_support_toolpaths(
                         // from the choice of row-connection algorithm.
                         preserve_organic_narrow_regions &&
                             (legacy_fill_pattern == ipConcentric || legacy_fill_pattern == ipRectilinear),
-                        wall_regions.empty() ? nullptr : &wall_regions, wall_overlap);
+                        wall_regions.empty() ? nullptr : &wall_regions, wall_overlap, native_organic);
                     if (first_bed_interface && layer_ex.extrusions.size() == before_interface_fill)
                         for (const ExPolygon &region : fill_regions)
                             extrusion_entities_append_paths(layer_ex.extrusions, draw_perimeters(region, 0.),
@@ -5446,7 +5641,13 @@ size_t generate_support_toolpaths(
                         base_layer.set_polygons_to_extrude(layer_cache.exclude_contacts(base_layer.polygons_to_extrude(),
                             layer_cache.contact_mask(*contact_domain, support_layer.print_z, flow.height(), flow.width(),
                                 slicing_params.min_layer_height), true));
-                    tree_supports_generate_paths(base_layer.extrusions, base_layer.polygons_to_extrude(), flow, support_params);
+                    if (base_layer.layer->organic_bearing)
+                        fill_expolygons_with_sheath_generate_paths(base_layer.extrusions,
+                            base_layer.polygons_to_extrude(), filler, 0.f, erSupportMaterial,
+                            flow, support_params, true, no_sort, false, false, false,
+                            &support_params.tree_support_wall_seam_gap, base_layer.layer->organic_bearing.get());
+                    else
+                        tree_supports_generate_paths(base_layer.extrusions, base_layer.polygons_to_extrude(), flow, support_params);
                     done = true;
                 }
                 if (! done) {
@@ -5467,7 +5668,8 @@ size_t generate_support_toolpaths(
                         support_body_uses_zigzag_connections(
                             config.support_base_pattern, density, is_tree(config.support_type)),
                         !is_tree(config.support_type),
-                        support_params.support_style == smsTreeOrganic ? &support_params.tree_support_wall_seam_gap : nullptr);
+                        support_params.support_style == smsTreeOrganic ? &support_params.tree_support_wall_seam_gap : nullptr,
+                        base_layer.layer->organic_bearing.get());
                 }
             }
             };
@@ -5656,7 +5858,7 @@ size_t generate_support_toolpaths(
                 if (capture_source_types || interface_requires_bearing)
                     for (const ExtrusionEntity *entity : layer_cache_item.layer_extruded->extrusions) {
                         if (interface_requires_bearing)
-                            pending->interfaces.emplace(entity, OrganicSupportCandidates::InterfaceOrigin{type, model_floor});
+                            pending->interface_floors.emplace(entity, model_floor);
                         for_each_extrusion_path(*entity, [&](const ExtrusionPath &path) {
                             if (path.role() != erSupportMaterialInterface)
                                 return;
@@ -5713,8 +5915,7 @@ size_t generate_support_toolpaths(
 
     if (!organic_candidates.empty()) {
         tbb::parallel_for(size_t(0), n_raft_layers, [&](size_t i) { prepare_organic_support_fills(*support_layers[i]); });
-        publish_organic_support_layers(support_layers, organic_candidates, support_params,
-            slicing_params, support_layers.front()->object()->print()->config().high_precision_gcode.value);
+        publish_organic_support_layers(support_layers, organic_candidates, slicing_params, support_layers.front()->object()->print()->config().high_precision_gcode.value);
     }
 
     if (support_params.support_style == smsTreeOrganic && !native_organic && contact_domain == nullptr &&

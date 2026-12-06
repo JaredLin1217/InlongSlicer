@@ -89,6 +89,7 @@ public:
         merge(this->contact_polygons,  rhs.contact_polygons);
         merge(this->overhang_polygons, rhs.overhang_polygons);
         merge(this->enforcer_polygons, rhs.enforcer_polygons);
+        merge(this->organic_bearing, rhs.organic_bearing);
         rhs.reset();
     }
 
@@ -123,6 +124,8 @@ public:
 	std::unique_ptr<Polygons> overhang_polygons;
 	// Enforcers need to be propagated independently in case the "support on build plate only" option is enabled.
 	std::unique_ptr<Polygons> enforcer_polygons;
+	// Local infill in an organic branch that carries an interface on the next slab.
+	std::unique_ptr<Polygons> organic_bearing;
 };
 
 // Layers are allocated and owned by a deque. Once a layer is allocated, it is maintained

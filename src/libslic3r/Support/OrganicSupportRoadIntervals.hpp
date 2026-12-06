@@ -182,6 +182,101 @@ class OrganicSupportRoadIntervals {
     }
 
 public:
+    struct DepositedRoad {
+        const Points &points;
+        const OrganicSupportPolygonClipIndex &index;
+        const BoundingBox &bounds;
+        double reach;
+    };
+
+    // A deposited road is the union of capsules along its extrusion
+    // centerline. Project their strips and caps directly onto each new edge.
+    // A complete result retains the original extrusion, including fitted arcs.
+    template<class Roads>
+    static std::optional<Polylines> clip_to_deposited_roads(const Polyline &line, const Roads &roads)
+    {
+        Polylines parts;
+        bool changed = false;
+        bool joins_previous = false;
+        for (size_t i = 1; i < line.size(); ++i) {
+            const Point &a = line[i - 1], &b = line[i];
+            if (a == b)
+                continue;
+            const Vec2d direction = (b - a).cast<double>();
+            BoundingBox bounds(a.cwiseMin(b), a.cwiseMax(b));
+            bounds.defined = true;
+            const Segment segment{Vec2d::Zero(), direction, direction.squaredNorm(), bounds};
+            Intervals intervals;
+            bool complete = false;
+            for (const DepositedRoad &road : roads) {
+                const BoundingBox window = bounds.inflated(std::ceil(road.reach));
+                if (!window.overlap(road.bounds))
+                    continue;
+                const double radius_squared = sqr(road.reach);
+                const auto add = [&](const std::optional<Interval> &span) {
+                    if (span)
+                        intervals.push_back(*span);
+                };
+                // Use a frame relative to this edge, preserving precision
+                // for small contacts anywhere on a large build plate.
+                road.index.visit_edges(road.points, window, [&](const Point &from, const Point &to) {
+                    const Vec2d start = (from - a).cast<double>(), edge = (to - from).cast<double>();
+                    const double length_squared = edge.squaredNorm();
+                    complete = inside_capsule(-start, edge, length_squared, radius_squared) &&
+                        inside_capsule(direction - start, edge, length_squared, radius_squared);
+                    if (complete)
+                        return false;
+                    add(strip_interval(segment, start, edge, road.reach));
+                    add(disk_interval(segment, start, radius_squared));
+                    add(disk_interval(segment, start + edge, radius_squared));
+                    return true;
+                }, false);
+                if (complete)
+                    break;
+            }
+            if (!complete) {
+                std::sort(intervals.begin(), intervals.end());
+                size_t count = 0;
+                for (const Interval span : intervals)
+                    if (count > 0 && span.first <= intervals[count - 1].second)
+                        intervals[count - 1].second = std::max(span.second, intervals[count - 1].second);
+                    else
+                        intervals[count++] = span;
+                intervals.resize(count);
+                complete = count == 1 && intervals.front() == Interval{0., 1.};
+            }
+            if (!changed) {
+                if (complete)
+                    continue;
+                changed = true;
+                if (i > 1)
+                    parts.emplace_back(Points(line.points.begin(), line.points.begin() + i));
+                joins_previous = !parts.empty();
+            }
+            if (complete) {
+                intervals.clear();
+                intervals.emplace_back(0., 1.);
+            }
+            const auto point_at = [&](double fraction) {
+                const Vec2d delta = fraction * direction;
+                return Point(a.x() + coord_t(std::llround(delta.x())), a.y() + coord_t(std::llround(delta.y())));
+            };
+            for (const auto [start, end] : intervals) {
+                const Point from = point_at(start), to = point_at(end);
+                if (from == to)
+                    continue;
+                if (joins_previous && start == 0. && parts.back().back() == from)
+                    parts.back().points.push_back(to);
+                else
+                    parts.emplace_back(from, to);
+            }
+            joins_previous = !parts.empty() && !intervals.empty() && intervals.back().second == 1.;
+        }
+        if (!changed)
+            return std::nullopt;
+        return parts;
+    }
+
     // Keep arithmetic relative to the candidate and keep the speculative work
     // bounded. Unusual coordinate ranges or long contours use the exact mask.
     static constexpr coord_t coordinate_limit =

@@ -34,6 +34,7 @@
 #include "IMEXHelpers.hpp"
 #include "GCode.hpp"
 #include "Support/OrganicSupportPathGeometry.hpp"
+#include "Support/OrganicSupportPolygonClipIndex.hpp"
 #include <cstdio>
 #include "Exception.hpp"
 #include "LifecycleEvents.hpp"
@@ -11271,15 +11272,30 @@ class GCode::SupportTravelCache {
     using Box = AABBTreeIndirect::BoundingBoxWrapper;
 
     struct Island {
+        struct Ring {
+            const Polygon *polygon;
+            BoundingBox bounds;
+            TreeSupport3D::OrganicSupportPolygonClipIndex index;
+
+            explicit Ring(const Polygon &ring)
+                : polygon(&ring), bounds(get_extents(ring)), index(ring.points) {}
+        };
+
         const ExPolygon *polygon;
         BoundingBox bounds;
         std::optional<Tree> boundary;
         std::unique_ptr<Clipper2Lib::ReuseableDataContainer64> prepared_clip;
+        std::vector<Ring> indexed_rings;
+        BoundingBox local_window;
+        std::unique_ptr<Clipper2Lib::ReuseableDataContainer64> local_clip;
+        size_t vertices;
         bool can_certify;
 
         Island(const ExPolygon &shape, bool certify)
-            : polygon(&shape), bounds(get_extents(shape)), can_certify(certify && bounds.defined)
+            : polygon(&shape), bounds(get_extents(shape)), vertices(shape.contour.size()),
+              can_certify(certify && bounds.defined)
         {
+            for (const Polygon &hole : shape.holes) vertices += hole.size();
             // Keep the fast interior decision in the integer kernel's safe range.
             constexpr auto limit = std::min(int64_t(1) << 40, int64_t(std::numeric_limits<coord_t>::max()) / 8);
             can_certify = can_certify && (bounds.min.array() > -limit).all() && (bounds.max.array() < limit).all();
@@ -11288,6 +11304,10 @@ class GCode::SupportTravelCache {
         bool contains(const Polyline &travel, const BoundingBox &window)
         {
             if (!bounds.overlap(window)) return false;
+            // A move leaving this island's bounds cannot stay on the island.
+            // Keep the integer clip for endpoints close to a rounded edge.
+            const BoundingBox padded = bounds.inflated(SCALED_EPSILON);
+            if (!padded.contains(window.min) || !padded.contains(window.max)) return false;
             if (can_certify && travel.size() >= 2) {
                 const BoundingBox guarded = window.inflated(4 * SCALED_EPSILON);
                 if (bounds.contains(guarded.min) && bounds.contains(guarded.max)) {
@@ -11304,6 +11324,50 @@ class GCode::SupportTravelCache {
                     }
                 }
             }
+            Clipper2Lib::Clipper64 clipper;
+            clipper.PreserveCollinear(false);
+            clipper.AddOpenSubject(Clipper2Lib::Paths64{clipper_path(travel.points)});
+            clipper.AddReuseableData(clip_geometry(window));
+            Clipper2Lib::Paths64 closed, outside;
+            clipper.Execute(Clipper2Lib::ClipType::Difference, Clipper2Lib::FillRule::NonZero, closed, outside);
+            return outside.empty();
+        }
+
+    private:
+        const Clipper2Lib::ReuseableDataContainer64 &clip_geometry(const BoundingBox &window)
+        {
+            const BoundingBox guarded = window.inflated(4 * SCALED_EPSILON);
+            const BoundingBox region = guarded.inflated(scale_(1.));
+            // Short moves near one another can share a clipped operand even
+            // on a large, complex branch. The index removes only vertices
+            // outside a common half-plane, preserving winding in the region.
+            if (local_clip && local_window.contains(guarded))
+                return *local_clip;
+            if (vertices >= 512 && !region.contains(bounds)) {
+                if (indexed_rings.empty()) {
+                    indexed_rings.reserve(polygon->holes.size() + 1);
+                    indexed_rings.emplace_back(polygon->contour);
+                    for (const Polygon &hole : polygon->holes) indexed_rings.emplace_back(hole);
+                }
+                Clipper2Lib::Paths64 rings;
+                for (const Ring &ring : indexed_rings) {
+                    if (!ring.bounds.overlap(region))
+                        continue;
+                    if (region.contains(ring.bounds)) {
+                        rings.push_back(clipper_path(ring.polygon->points));
+                    } else {
+                        Points points = ring.index.empty() ?
+                            ClipperUtils::clip_clipper_polygon_with_subject_bbox(ring.polygon->points, region) :
+                            ring.index.clip(ring.polygon->points, region);
+                        if (points.size() >= 3)
+                            rings.push_back(clipper_path(points));
+                    }
+                }
+                local_clip = std::make_unique<Clipper2Lib::ReuseableDataContainer64>();
+                local_clip->AddPaths(rings, Clipper2Lib::PathType::Clip, false);
+                local_window = region;
+                return *local_clip;
+            }
             if (!prepared_clip) {
                 Clipper2Lib::Paths64 rings;
                 rings.reserve(polygon->holes.size() + 1);
@@ -11312,16 +11376,9 @@ class GCode::SupportTravelCache {
                 prepared_clip = std::make_unique<Clipper2Lib::ReuseableDataContainer64>();
                 prepared_clip->AddPaths(rings, Clipper2Lib::PathType::Clip, false);
             }
-            Clipper2Lib::Clipper64 clipper;
-            clipper.PreserveCollinear(false);
-            clipper.AddOpenSubject(Clipper2Lib::Paths64{clipper_path(travel.points)});
-            clipper.AddReuseableData(*prepared_clip);
-            Clipper2Lib::Paths64 closed, outside;
-            clipper.Execute(Clipper2Lib::ClipType::Difference, Clipper2Lib::FillRule::NonZero, closed, outside);
-            return outside.empty();
+            return *prepared_clip;
         }
 
-    private:
         static Clipper2Lib::Path64 clipper_path(const Points &points)
         {
             Clipper2Lib::Path64 path;
@@ -11332,15 +11389,13 @@ class GCode::SupportTravelCache {
 
         void build_boundary()
         {
-            size_t edges = polygon->contour.size();
-            for (const Polygon &hole : polygon->holes) edges += hole.size();
             // This index lives for the current layer. Large contours keep the exact clip.
-            if (edges < 3 || edges > 32768) {
+            if (vertices < 3 || vertices > 32768) {
                 can_certify = false;
                 return;
             }
             std::vector<Box> boxes;
-            boxes.reserve(edges);
+            boxes.reserve(vertices);
             auto add = [&](const Polygon &ring) {
                 if (ring.size() < 2) return;
                 const Point *previous = &ring.points.back();

@@ -433,6 +433,7 @@ public:
     enum OverhangType { Detected = 0, Enforced, SharpTail };
     std::map<const ExPolygon*, OverhangType> overhang_types;
     std::vector<std::pair<Vec3f, Vec3f>>      m_vertical_enforcer_points;
+    const std::vector<ExPolygons> &manual_contact_masks() const { return m_manual_contact_masks; }
     const std::vector<ExPolygons> &tip_contact_masks() const { return m_tip_contact_masks; }
 
 private:
