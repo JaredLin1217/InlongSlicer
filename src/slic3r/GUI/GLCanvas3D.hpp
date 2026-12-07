@@ -739,6 +739,7 @@ private:
 
     GLVolumeCollection m_volumes;
     GCodeViewer m_gcode_viewer;
+    std::function<void()> m_deferred_preview_load;
 
     RenderTimer m_render_timer;
 
@@ -1266,8 +1267,10 @@ public:
     void set_shells_on_previewing(bool is_preview) { m_gcode_viewer.set_shells_on_preview(is_preview); }
 
     //BBS: add only gcode mode
-    void load_gcode_preview(GCodeProcessorResult& gcode_result, const std::vector<std::string>& str_tool_colors,
+    bool load_gcode_preview(GCodeProcessorResult& gcode_result, const std::vector<std::string>& str_tool_colors,
         const std::vector<std::string>& str_color_print_colors, bool only_gcode);
+    void defer_preview_load(std::function<void()> load) { m_deferred_preview_load = std::move(load); }
+    bool has_deferred_preview_load() const { return bool(m_deferred_preview_load); }
     void set_gcode_view_type(libvgcode::EViewType type) { return m_gcode_viewer.set_view_type(type); }
     libvgcode::EViewType get_gcode_view_type() const { return m_gcode_viewer.get_view_type(); }
 

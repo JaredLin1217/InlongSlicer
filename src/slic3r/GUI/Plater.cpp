@@ -11698,7 +11698,7 @@ unsigned int Plater::priv::update_restart_background_process(bool force_update_s
 void Plater::priv::update_fff_scene()
 {
     if (this->preview != nullptr)
-        this->preview->reload_print();
+        this->preview->reload_print(q->m_only_gcode);
     // In case this was MM print, wipe tower bounding box on 3D tab might need redrawing with exact depth:
     view3D->reload_scene(true);
     //BBS: add assemble view related logic
@@ -13472,9 +13472,10 @@ void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
 
     if (is_finished)
     {
-        BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(":finished, reload print soon");
+        BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": finished";
         m_is_slicing = false;
-        this->preview->reload_print(false);
+        if (this->printer_technology == ptFFF && view3D->is_dragging())
+            this->preview->reload_print(q->m_only_gcode);
         q->mark_plate_toolbar_image_dirty();
         q->SetDropTarget(new PlaterDropTarget(*main_frame, *q));
     }
@@ -18265,7 +18266,7 @@ void Plater::load_gcode(const wxString& filename)
     //p->preview->get_canvas3d()->zoom_to_gcode();
     p->preview->get_canvas3d()->zoom_to_plate(0);
 
-    if (p->preview->get_canvas3d()->get_gcode_layers_zs().empty()) {
+    if (!p->preview->is_loaded() && !p->preview->get_canvas3d()->has_deferred_preview_load()) {
         unload_file_settings();
         MessageDialog(this, format_wxstr(_L("The selected file:\n%1%\ndoes not contain valid G-code."), filename),
             wxString(GCODEVIEWER_APP_NAME) + " - " + _L("An Error has occurred while loading the G-code file."), wxCLOSE | wxICON_WARNING | wxCENTRE).ShowModal();
@@ -22652,7 +22653,8 @@ int Plater::select_plate(int plate_index, bool need_slice)
             if (is_preview_shown())
             {
                 if (need_slice) { //from preview's thumbnail
-                    if ((invalidated & PrintBase::APPLY_STATUS_INVALIDATED) || (gcode_result->moves.empty())){
+                    if ((invalidated & PrintBase::APPLY_STATUS_INVALIDATED) ||
+                        (gcode_result->moves.empty() && gcode_result->lines_ends.empty())) {
                         if (invalidated & PrintBase::APPLY_STATUS_INVALIDATED)
                             part_plate->update_slice_result_valid_state(false);
                         p->process_completed_with_error = -1;

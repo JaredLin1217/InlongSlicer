@@ -2581,6 +2581,12 @@ void GLCanvas3D::_render_frame(bool scene_dirty, bool only_init)
     if (!is_initialized() && !init())
         return;
 
+    if (m_deferred_preview_load) {
+        auto load_preview = std::exchange(m_deferred_preview_load, {});
+        load_preview();
+        scene_dirty = true;
+    }
+
     // If a scene reload was postponed while the canvas was hidden, consume it on first visible render.
     if (m_reload_delayed) {
         reload_scene(true);
@@ -3876,9 +3882,8 @@ void GLCanvas3D::reload_scene(bool refresh_immediately, bool force_full_scene_re
 
 void GLCanvas3D::load_shells(const Print& print, bool force_previewing)
 {
-    if (m_initialized)
+    if (m_initialized && _set_shown_canvas_current())
     {
-        _set_shown_canvas_current();
         m_gcode_viewer.load_shells(print, m_initialized, force_previewing);
         m_gcode_viewer.update_shells_color_by_extruder(m_config);
     }
@@ -3889,17 +3894,14 @@ void GLCanvas3D::set_shell_transparence(float alpha){
 
 }
 //BBS: add only gcode mode
-void GLCanvas3D::load_gcode_preview(GCodeProcessorResult& gcode_result, const std::vector<std::string>& str_tool_colors, const std::vector<std::string>& str_color_print_colors, bool only_gcode)
+bool GLCanvas3D::load_gcode_preview(GCodeProcessorResult& gcode_result, const std::vector<std::string>& str_tool_colors, const std::vector<std::string>& str_color_print_colors, bool only_gcode)
 {
     PartPlateList& partplate_list = wxGetApp().plater()->get_partplate_list();
     PartPlate* plate = partplate_list.get_curr_plate();
     const std::vector<BoundingBoxf3>& exclude_bounding_box = plate->get_exclude_areas();
 
-    _set_shown_canvas_current();
-    // The viewer uploads to the GPU from here on. Without a context the driver lets us make
-    // current, the OpenGL functions were never loaded and there is nothing to draw it with.
-    if (!wxGetApp().init_opengl())
-        return;
+    if (!_set_current() || !wxGetApp().init_opengl())
+        return false;
 
     //BBS: init is called in GLCanvas3D.render()
     //when load gcode directly, it is too late
@@ -3920,6 +3922,7 @@ void GLCanvas3D::load_gcode_preview(GCodeProcessorResult& gcode_result, const st
 
     set_as_dirty();
     request_extra_frame();
+    return true;
 }
 
 void GLCanvas3D::load_sla_preview()

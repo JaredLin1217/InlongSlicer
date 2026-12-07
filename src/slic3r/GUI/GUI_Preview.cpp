@@ -349,6 +349,9 @@ void Preview::set_drop_target(wxDropTarget* target)
 //BBS: add only gcode mode
 void Preview::load_print(bool keep_z_range, bool only_gcode)
 {
+    m_canvas->defer_preview_load({});
+    m_only_gcode = only_gcode;
+    m_loaded = false;
     PrinterTechnology tech = m_process->current_printer_technology();
     if (tech == ptFFF)
         load_print_as_fff(keep_z_range, only_gcode);
@@ -359,14 +362,7 @@ void Preview::load_print(bool keep_z_range, bool only_gcode)
 //BBS: add only gcode mode
 void Preview::reload_print(bool only_gcode)
 {
-    BOOST_LOG_TRIVIAL(debug) << __FUNCTION__ << boost::format(" %1%: enter")%__LINE__;
-
-    //BBS: add m_loaded_print logic
-    //m_loaded = false;
-    m_loaded_print = nullptr;
-
     load_print(false, only_gcode);
-    m_only_gcode = only_gcode;
 }
 
 void Preview::refresh_belt_view()
@@ -374,15 +370,12 @@ void Preview::refresh_belt_view()
     // Re-run the G-code preview conversion so the belt "designed view" toggle takes effect
     // (the back-transform is baked into the toolpath geometry in GCodeViewer::load_as_gcode,
     // whose same-result cache also keys on the view state, so the re-convert runs).
-    // Reset m_loaded_print to bypass the "already loaded" guard the way reload_print does, but
-    // keep the current layer range and only-gcode mode so the view doesn't jump on toggle.
     // The layer Z values differ between the designed and the raw view (the raw view's are
     // machine-frame heights), so keep_z_range alone cannot find the old span: carry the
     // slider over by layer index instead.
     IMSlider *layers_slider = m_canvas->get_gcode_viewer().get_layers_slider();
     const int lower  = layers_slider->GetLowerValue();
     const int higher = layers_slider->GetHigherValue();
-    m_loaded_print = nullptr;
     load_print(true /*keep_z_range*/, m_only_gcode);
     if (higher <= layers_slider->GetMaxValue())
         layers_slider->SetSelectionSpan(lower, higher);
@@ -420,7 +413,6 @@ void Preview::on_tick_changed(CustomGCode::Type type)
     //if (type == Type::PausePrint) {
     //    m_schedule_background_process();
     //}
-    m_keep_current_preview_type = false;
     reload_print(false);
 }
 
@@ -642,118 +634,60 @@ void Preview::update_layers_slider(const std::vector<double>& layers_z, bool kee
 //BBS: add only gcode mode
 void Preview::load_print_as_fff(bool keep_z_range, bool only_gcode)
 {
-    if (wxGetApp().mainframe == nullptr || wxGetApp().is_recreating_gui())
-        // avoid processing while mainframe is being constructed
+    auto* mainframe = wxGetApp().mainframe;
+    if (mainframe == nullptr || wxGetApp().is_recreating_gui())
         return;
 
-    //BBS: add m_loaded_print logic
-    const Print *print = m_process->fff_print();
-    BOOST_LOG_TRIVIAL(debug) << __FUNCTION__ << boost::format(" %1%: previous print %2%, new print %3%")%__LINE__ %m_loaded_print %print;
-    if ((m_loaded_print&&(m_loaded_print == print)) || m_process->current_printer_technology() != ptFFF) {
-        BOOST_LOG_TRIVIAL(debug) << __FUNCTION__ << boost::format(" %1%: already loaded before, return directly")%__LINE__;
+    auto* plater = wxGetApp().plater();
+    const Print& print = *m_process->fff_print();
+    const PartPlate* plate = plater->get_partplate_list().get_curr_plate();
+    const bool result_ready = !m_process->running() &&
+        (only_gcode || (m_process->get_current_plate() == plate && plate->is_slice_result_valid())) &&
+        (!m_gcode_result->moves.empty() || !m_gcode_result->lines_ends.empty());
+    const auto defer_load = [&]() {
+        m_canvas->defer_preview_load([this, keep_z_range, only_gcode]() { load_print(keep_z_range, only_gcode); });
+    };
+    if (!IsShownOnScreen() || mainframe->IsIconized()) {
+        if (result_ready)
+            defer_load();
         return;
     }
 
-    // we require that there's at least one object and the posSlice step
-    // is performed on all of them(this ensures that _shifted_copies was
-    // populated and we know the number of layers)
-    bool has_layers = false;
-    //BBS: always load shell at preview
-    load_shells(*print, true);
-    BOOST_LOG_TRIVIAL(debug) << __FUNCTION__ << boost::format(" %1%: print: %2%, gcode_result %3%, check started")%__LINE__ %print %m_gcode_result;
-    BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(" %1%: print is step done, posSlice %2%, posSupportMaterial %3%, psGCodeExport %4%") % __LINE__ % print->is_step_done(posSlice) %print->is_step_done(posSupportMaterial) % print->is_step_done(psGCodeExport);
-    if (print->is_step_done(posSlice)) {
-        for (const PrintObject* print_object : print->objects())
-            if (! print_object->layers().empty()) {
-                has_layers = true;
-                break;
-            }
-    }
-    if (print->is_step_done(posSupportMaterial)) {
-        for (const PrintObject* print_object : print->objects())
-            if (! print_object->support_layers().empty()) {
-                has_layers = true;
-                break;
-            }
-    }
-
-    //BBS: support preview gcode directly even if no slicing
-    bool directly_preview = print->is_step_done(psGCodeExport) && !m_gcode_result->moves.empty();
-    BOOST_LOG_TRIVIAL(debug) << __FUNCTION__ << boost::format(": directly_preview: %1%, gcode_result moves %2%, has_layers %3%") % directly_preview % m_gcode_result->moves.size() %has_layers;
-    if (wxGetApp().is_editor() && !has_layers && !directly_preview) {
+    if (!result_ready) {
+        load_shells(print, true);
         show_sliders(false);
         m_canvas_widget->Refresh();
         return;
     }
-    //BBS: for direct preview, don't keep z range
-    else if (directly_preview && !has_layers)
-        keep_z_range = false;
 
-    libvgcode::EViewType gcode_view_type = m_canvas->get_gcode_view_type();
-    const bool gcode_preview_data_valid = !m_gcode_result->moves.empty();
-    const bool is_pregcode_preview = !gcode_preview_data_valid && wxGetApp().is_editor();
-
-    const std::vector<std::string> tool_colors = wxGetApp().plater()->get_extruder_colors_from_plater_config(m_gcode_result);
+    const std::vector<std::string> tool_colors = plater->get_extruder_colors_from_plater_config(m_gcode_result);
     const std::vector<CustomGCode::Item>& color_print_values = wxGetApp().is_editor() ?
-        wxGetApp().plater()->model().get_curr_plate_custom_gcodes().gcodes : m_gcode_result->custom_gcode_per_print_z;
+        plater->model().get_curr_plate_custom_gcodes().gcodes : m_gcode_result->custom_gcode_per_print_z;
     std::vector<std::string> color_print_colors;
     if (!color_print_values.empty()) {
-        color_print_colors = wxGetApp().plater()->get_colors_for_color_print(m_gcode_result);
+        color_print_colors = plater->get_colors_for_color_print(m_gcode_result);
         color_print_colors.push_back("#808080"); // gray color for pause print or custom G-code
     }
 
-    std::vector<double> zs;
-
-    if (IsShown()) {
-        m_canvas->set_selected_extruder(0);
-        bool is_slice_result_valid = wxGetApp().plater()->get_partplate_list().get_curr_plate()->is_slice_result_valid();
-        if (gcode_preview_data_valid && (is_slice_result_valid || only_gcode)) {
-            // Load the real G-code preview.
-            //BBS: add more log
-            BOOST_LOG_TRIVIAL(debug) << __FUNCTION__ << boost::format(": will load gcode_preview from result, moves count %1%") % m_gcode_result->moves.size();
-            //BBS: add only gcode mode
-            m_canvas->load_gcode_preview(*m_gcode_result, tool_colors, color_print_colors, only_gcode);
-            // the view type may have been changed by the call m_canvas->load_gcode_preview()
-            gcode_view_type = m_canvas->get_gcode_view_type();
-            zs = m_canvas->get_gcode_layers_zs();
-            const bool preview_loaded = !zs.empty();
-            show_moves_sliders(preview_loaded);
-            m_canvas->set_shells_on_previewing(preview_loaded);
-            m_canvas->set_shell_transparence();
-            Refresh();
-            m_loaded_print = preview_loaded ? print : nullptr;
-        }
-        else if (is_pregcode_preview) {
-            // Load the initial preview based on slices, not the final G-code.
-            //BBS: only display shell before slicing result out
-            //m_canvas->load_preview(colors, color_print_values);
-            show_moves_sliders(false);
-            Refresh();
-            //zs = m_canvas->get_volumes_print_zs(true);
-        }
-
-        if (!zs.empty() && !m_keep_current_preview_type) {
-            unsigned int number_extruders = wxGetApp().is_editor() ?
-                (unsigned int)print->extruders().size() :
-                m_canvas->get_gcode_extruders_count();
-            std::vector<CustomGCode::Item> gcodes = wxGetApp().is_editor() ?
-                //BBS
-                wxGetApp().plater()->model().get_curr_plate_custom_gcodes().gcodes :
-                m_gcode_result->custom_gcode_per_print_z;
-            const wxString choice = !gcodes.empty() ?
-                _L("Multicolor Print") :
-                (number_extruders > 1) ? _L("Filaments") : _L("Line Type");
-        }
-
-        if (zs.empty()) {
-            // all layers filtered out
-            //BBS
-            show_layers_sliders(false);
-            m_canvas_widget->Refresh();
-        }
-        else
-            update_layers_slider(zs, keep_z_range);
+    m_canvas->set_selected_extruder(0);
+    if (!m_canvas->load_gcode_preview(*m_gcode_result, tool_colors, color_print_colors, only_gcode)) {
+        defer_load();
+        m_canvas_widget->Refresh(false);
+        return;
     }
+
+    load_shells(print, true);
+    const std::vector<double> zs = m_canvas->get_gcode_layers_zs();
+    m_loaded = !zs.empty();
+    m_canvas->set_shells_on_previewing(m_loaded);
+    m_canvas->set_shell_transparence();
+    if (m_loaded) {
+        show_moves_sliders();
+        update_layers_slider(zs, keep_z_range);
+    } else {
+        show_sliders(false);
+    }
+    m_canvas_widget->Refresh();
 }
 
 AssembleView::AssembleView(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig* config, BackgroundSlicingProcess* process)

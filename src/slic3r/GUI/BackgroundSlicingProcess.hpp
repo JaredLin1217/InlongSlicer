@@ -200,8 +200,13 @@ public:
     // This "finished" flag does not account for the final export of the output file (.gcode or zipped PNGs),
     // and it does not account for the OctoPrint scheduling.
     //BBS: improve the finished logic, also judge the m_gcode_result
-    //bool    finished() const { return m_print->finished(); }
-    bool    finished() const { return m_print->finished() && !m_gcode_result->moves.empty(); }
+    // The preview may have released the parsed moves of a completed G-code.
+    bool    finished() const {
+        if (!m_print->finished())
+            return false;
+        std::lock_guard lock(m_gcode_result->result_mutex);
+        return !m_gcode_result->moves.empty() || !m_gcode_result->lines_ends.empty();
+    }
     bool    is_internal_cancelled() { return m_internal_cancelled; }
 
     //BBS: add Plater to friend class

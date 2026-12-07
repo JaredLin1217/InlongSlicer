@@ -103,11 +103,7 @@ class Preview : public wxPanel
     std::function<void()> m_schedule_background_process;
 
     unsigned int m_number_extruders { 1 };
-    bool m_keep_current_preview_type{ false };
-
-    //bool m_loaded { false };
-    //BBS: add logic for preview print
-    const Slic3r::PrintBase* m_loaded_print { nullptr };
+    bool m_loaded { false };
     //BBS: add only gcode mode
     bool m_only_gcode { false };
     bool m_reload_paint_after_background_process_apply{false};
@@ -157,8 +153,7 @@ public:
     void msw_rescale();
     void sys_color_changed();
 
-    //BBS: add m_loaded_print logic
-    bool is_loaded() const { return (m_loaded_print != nullptr); }
+    bool is_loaded() const { return m_loaded; }
     //BBS
     void on_tick_changed(CustomGCode::Type type);
 

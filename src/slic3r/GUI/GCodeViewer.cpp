@@ -29,6 +29,7 @@
 #include <boost/container_hash/hash.hpp>
 #include "slic3r/GUI/MeshUtils.hpp"
 #include <initializer_list>
+#include <mutex>
 #include <set>
 #include <string>
 #include "libvgcode/include/Types.hpp"
@@ -1411,17 +1412,19 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
     // release gpu memory, if used
     reset();
 
-    //BBS: add mutex for protection of gcode result
-    wxGetApp().plater()->suppress_background_process(true);
-    gcode_result.lock();
-    //BBS: add safe check
-    if (gcode_result.moves.size() == 0) {
-        //result cleaned before slicing ,should return here
-        BOOST_LOG_TRIVIAL(warning) << __FUNCTION__ << boost::format(": gcode result reset before, return directly!");
-        gcode_result.unlock();
-        wxGetApp().plater()->schedule_background_process();
-        return;
+    Plater* plater = wxGetApp().plater();
+    const bool update_pending = plater->is_background_process_update_scheduled();
+    plater->suppress_background_process(true);
+    const ScopeGuard resume_updates([plater, update_pending]() { plater->schedule_background_process(update_pending); });
+    std::unique_lock result_lock(gcode_result.result_mutex);
+    if (gcode_result.moves.empty() && !gcode_result.lines_ends.empty()) {
+        // A completed plate can outlive its GPU preview. Restore its moves from the same exported file.
+        result_lock.unlock();
+        print.reload_gcode_moves(&gcode_result);
+        result_lock.lock();
     }
+    if (gcode_result.moves.empty())
+        return;
     m_plate_mass    = gcode_result.plate_mass;
     m_object_masses = gcode_result.object_masses;
     m_body_masses   = gcode_result.body_masses;
@@ -1560,11 +1563,10 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
     if (!preview_with_speed_samples && !load_preview(false)) {
         BOOST_LOG_TRIVIAL(warning) << __FUNCTION__ << ": G-code preview could not be loaded; moves="
             << gcode_result.moves.size() << ", vertex_limit=" << max_vertices;
-        gcode_result.unlock();
-        wxGetApp().plater()->get_notification_manager()->push_notification(NotificationType::CustomNotification,
+        result_lock.unlock();
+        plater->get_notification_manager()->push_notification(NotificationType::CustomNotification,
             NotificationManager::NotificationLevel::WarningNotificationLevel,
             _u8L("Unable to load the G-code preview. The sliced G-code is still available."));
-        wxGetApp().plater()->schedule_background_process();
         return;
     }
     // ORCA Tilt the marker to the layer normal of the designed belt view
@@ -1696,8 +1698,6 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
                 m_move_type_distances[move_type] += move.travel_dist;
         }
     }
-    if (release_source_moves)
-        std::vector<GCodeProcessorResult::MoveVertex>().swap(gcode_result.moves);
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": loaded G-code preview; layers=" << m_viewer.get_layers_count()
         << ", vertices=" << m_viewer.get_vertices_count() << ", speed_samples=" << preview_with_speed_samples;
 
@@ -1756,6 +1756,8 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
         } else
             m_contained_in_bed = wxGetApp().plater()->build_volume().all_paths_inside(gcode_result, m_paths_bounding_box);
     }
+    if (release_source_moves)
+        std::vector<GCodeProcessorResult::MoveVertex>().swap(gcode_result.moves);
 
     m_extruders_count = gcode_result.filaments_count;
 
@@ -1897,9 +1899,6 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
     m_gcode_check_result = gcode_result.gcode_check_result;
 
     filament_printable_reuslt = gcode_result.filament_printable_reuslt;
-    //BBS: add mutex for protection of gcode result
-    gcode_result.unlock();
-    wxGetApp().plater()->schedule_background_process();
 }
 
 void GCodeViewer::load_as_preview(libvgcode::GCodeInputData&& data)

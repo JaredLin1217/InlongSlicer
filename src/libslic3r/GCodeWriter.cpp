@@ -1400,14 +1400,37 @@ void GCodeWriter::extrude_arc_to_xy(std::string &out, const Vec2d& point, const 
         return;
     }
 
+    const bool high_precision = this->high_precision();
+    const Vec2d plate_offset(m_x_offset, m_y_offset);
+    const Vec2d point_on_plate = point - plate_offset;
+    const Vec2d delta = point - m_pos.head<2>();
+    const double xy_step = GCodeFormatter::pow_10_inv[GCodeFormatter::xyz_digits(high_precision)];
+    // A coincident input endpoint denotes a full circle. For short arcs,
+    // rounding can collapse the endpoint or make the encoded turn wrap
+    // around the opposite side of the circle.
+    if (delta != Vec2d::Zero() && delta.cwiseAbs().maxCoeff() <= 2. * xy_step) {
+        const auto directed_turn = [is_ccw](const Vec2d &move, const Vec2d &offset) {
+            const double turn = cross2(move, offset);
+            return is_ccw ? turn : -turn;
+        };
+        if (directed_turn(delta, center_offset) >= 0.) {
+            const auto quantize_xy = [high_precision](const Vec2d &p) {
+                return Vec2d(GCodeFormatter::quantize_xyz(p.x(), high_precision),
+                             GCodeFormatter::quantize_xyz(p.y(), high_precision));
+            };
+            const Vec2d output_delta = quantize_xy(point_on_plate) - quantize_xy(m_pos.head<2>() - plate_offset);
+            if (directed_turn(output_delta, quantize_xy(center_offset)) <= 0.) {
+                this->extrude_to_xy(out, point, dE, comment, force_no_extrusion);
+                return;
+            }
+        }
+    }
+
     m_pos(0) = point(0);
     m_pos(1) = point(1);
     if (!force_no_extrusion)
         filament()->extrude(dE);
 
-    Vec2d point_on_plate = { point(0) - m_x_offset, point(1) - m_y_offset };
-
-    const bool high_precision = this->high_precision();
     GCodeG2G3Formatter w(is_ccw, high_precision);
     w.emit_xy(point_on_plate);
     w.emit_ij(center_offset);
