@@ -76,7 +76,7 @@
     {
       "source": "docs/agents/sources.json",
       "path": ".agents/docs/agents/sources.json",
-      "sha256": "580855cc43f68eb0dfe07c12812ebaebb1a458434870a6e9c29abd2bcf430085"
+      "sha256": "c1fdcb68d5bfe77a5dd01cc8226d37cbed8566027d4686f5a3a4eb5deebaadcb"
     },
     {
       "source": "docs/runbooks/agents-operator-guide.md",
@@ -116,7 +116,7 @@
     {
       "source": "scripts/project-hooks.ps1",
       "path": ".agents/scripts/project-hooks.ps1",
-      "sha256": "aa81c0a7e5c3a7185b3ab2b54f5f8320f566e5fc144bd8bbe21e976868aaee2f"
+      "sha256": "79ee6051bd6133e703b3bea079f010be90fd56f6144bd47366ebefa19ec19b76"
     },
     {
       "source": "schemas/runtime-artifact.schema.json",

@@ -9,7 +9,7 @@ try {
     }
     $inputData=ConvertFrom-Json -InputObject $InputJson -AsHashtable -Depth 15
     if(-not $Event) { $Event=$inputData.hook_event_name }
-    if($Event -notin @('SessionStart','PreCompact','Stop')) { throw 'Unsupported hook event.' }
+    if($Event -notin @('SessionStart','PreCompact','PostCompact','Stop')) { throw 'Unsupported hook event.' }
     if($inputData.ContainsKey('hook_event_name') -and $inputData.hook_event_name -ne $Event) { throw 'Event mismatch.' }
     if(-not $Root) { $Root=if($inputData.ContainsKey('cwd')){Get-AgentRoot $inputData.cwd}else{Get-AgentRoot} }
     $Root=[IO.Path]::GetFullPath($Root)
