@@ -87,6 +87,24 @@
 namespace Slic3r {
 namespace GUI {
 
+static std::unordered_set<std::string> single_local_filament_bundles(PresetBundle &bundle)
+{
+    // Count all presets so filtering for a printer does not change the menu hierarchy.
+    std::map<std::string, size_t> counts;
+    for (const Preset &preset : bundle.filaments)
+        if (preset.is_from_bundle())
+            ++counts[preset.bundle_id];
+
+    std::unordered_set<std::string> singles;
+    std::shared_lock lock(bundle.bundles.RWMtx);
+    for (const auto &[id, count] : counts) {
+        const auto metadata = bundle.bundles.m_bundles.find(id);
+        if (count == 1 && metadata != bundle.bundles.m_bundles.end() && metadata->second.bundle_type == BundleType::Local)
+            singles.insert(id);
+    }
+    return singles;
+}
+
 static FilamentColorPickerValue filament_color_picker_value(const DynamicPrintConfig& config, std::size_t index)
 {
     FilamentColorPickerValue value;
@@ -1225,6 +1243,8 @@ void PlaterPresetComboBox::update()
     std::map<wxString, std::string> preset_aliases; // INLONG
     std::map<wxString, std::string> preset_bundle_ids;
     std::map<wxString, std::string> preset_bundle_names;
+    const auto single_filament_bundles = m_type == Preset::TYPE_FILAMENT ? single_local_filament_bundles(*m_preset_bundle)
+                                                                       : std::unordered_set<std::string>{};
     //BBS:  move system to the end
     wxString selected_system_preset;
     wxString selected_user_preset;
@@ -1392,7 +1412,7 @@ void PlaterPresetComboBox::update()
                                                 "Bambu PLA Galaxy", "Bambu PLA Metal", "Bambu PLA Marble", "Bambu PETG-CF", "Bambu PETG Translucent", "Bambu ABS-GF"};
     std::vector<std::string> first_vendors     = {"", "Bambu", "Generic"}; // Empty vendor for non-system presets
     std::vector<std::string> first_types     = {"PLA", "PETG", "ABS", "TPU"};
-    auto  add_presets       = [this, &preset_descriptions, &filament_orders, &preset_filament_vendors, &first_vendors, &preset_filament_types, &preset_aliases, &preset_bundle_ids, &preset_bundle_names, &first_types, &selected_in_ams]
+    auto  add_presets       = [this, &preset_descriptions, &filament_orders, &preset_filament_vendors, &first_vendors, &preset_filament_types, &preset_aliases, &preset_bundle_ids, &preset_bundle_names, &single_filament_bundles, &first_types, &selected_in_ams]
             (std::map<wxString, wxBitmap *> const &presets, wxString const &selected, std::string const &group, wxString const &groupName) {
         if (!presets.empty()) {
             set_label_marker(Append(_L(group), wxNullBitmap, DD_ITEM_STYLE_SPLIT_ITEM));
@@ -1453,7 +1473,10 @@ void PlaterPresetComboBox::update()
                                     : groupName == "by_vendor"   ? (preset_filament_vendors[it->first].empty() ? _L("Unspecified") : from_u8(preset_filament_vendors[it->first]))
                                     : groupByGroup               ? groupName
                                     : from_u8(preset_filament_vendors[it->first]);
-                    int  index = groupName == "by_bundle"
+                    const bool single_filament = groupName == "by_bundle" && single_filament_bundles.count(preset_bundle_ids[it->first]) != 0;
+                    int  index = single_filament
+                        ? Append(from_u8(preset_aliases[it->first]), *it->second, unsupported ? DD_ITEM_STYLE_DISABLED : 0)
+                        : groupName == "by_bundle"
                         ? Append(from_u8(preset_aliases[it->first]), *it->second,
                                  from_u8(preset_bundle_ids[it->first]), groupName2, nullptr,
                                  unsupported ? DD_ITEM_STYLE_DISABLED : 0)
@@ -1744,6 +1767,8 @@ void TabPresetComboBox::update()
     std::map<wxString, std::string>                 preset_aliases; // INLONG
     std::map<wxString, std::string>                 preset_bundle_ids;
     std::map<wxString, std::string>                 preset_bundle_names;
+    const auto single_filament_bundles = m_type == Preset::TYPE_FILAMENT ? single_local_filament_bundles(*m_preset_bundle)
+                                                                       : std::unordered_set<std::string>{};
 
     wxString selected = "";
     //BBS:  move system to the end
@@ -1864,7 +1889,9 @@ void TabPresetComboBox::update()
                 bundle_name = from_u8(preset_bundle_names[it->first]);
             }
             // Use Append with group parameter for sub-dropdown grouping
-            int item_id = Append(from_u8(preset_aliases[it->first]), *it->second.first, from_u8(preset_bundle_ids[it->first]), bundle_name);
+            int item_id = single_filament_bundles.count(preset_bundle_ids[it->first]) != 0
+                ? Append(from_u8(preset_aliases[it->first]), *it->second.first)
+                : Append(from_u8(preset_aliases[it->first]), *it->second.first, from_u8(preset_bundle_ids[it->first]), bundle_name);
             SetItemAlias(item_id, it->first);
             SetItemTooltip(item_id, preset_descriptions[it->first]);
             bool is_enabled = it->second.second;
