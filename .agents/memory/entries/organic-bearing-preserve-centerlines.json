@@ -1,0 +1,70 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "organic-bearing-preserve-centerlines",
+  "key": "organic-interface-bearing-20-percent",
+  "type": "fact",
+  "conclusion": "Preserve the original continuous organic interface chains when a stronger bearing target is required. Plan localized variable flow on the rooted lower carrier and maintain the same surface endpoints. For a printed interface the bearing plane is its own Z minus its extrusion height. Require the sum of the actual two nominal half widths minus centerline distance to reach at least 20 percent of the upper width. Include brim substitution separately. Resolve same-plane trunk clearance without cutting the roof.",
+  "scope": "native-organic-support",
+  "modules": [
+    "Support",
+    "GCode"
+  ],
+  "tags": [
+    "organic",
+    "interface",
+    "bearing"
+  ],
+  "files": [
+    "src/libslic3r/Support/SupportCommon.cpp",
+    "src/libslic3r/Support/SupportCommon.hpp",
+    "src/libslic3r/Support/TreeSupport3D.cpp",
+    "src/libslic3r/Support/OrganicSupportRoadIntervals.hpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/SupportCommon.cpp",
+      "sha256": "88ab7aadf43fded0a2cc3d4382f2072e9841fbd05485fb711427ab74c42784cd",
+      "commit": "Local product changes based on 5870c89c650566f2f74159a571d05fde2f5aea1e",
+      "locator": "plan_organic_landing, append_organic_carrier, route_organic_landings and publish_organic_support_layers"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/SupportCommon.hpp",
+      "sha256": "f425463538bc3e930a57db01f7bd6b1125a8b5ca49880a5385d9812aa0346b8d",
+      "commit": "Local product changes based on 5870c89c650566f2f74159a571d05fde2f5aea1e",
+      "locator": "fill_support_interface_with_walls"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport3D.cpp",
+      "sha256": "2e621d66c6953fe3d6470b5288776e30ea1faa8c51f97737027995e464539444",
+      "commit": "Local product changes based on 5870c89c650566f2f74159a571d05fde2f5aea1e",
+      "locator": "place_organic_support_slabs"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/OrganicSupportRoadIntervals.hpp",
+      "sha256": "f546a36e7d1aabbc86a749eab44a857f517c650b5ec3ad2b21b6757fa450e289",
+      "commit": "Local product changes based on 5870c89c650566f2f74159a571d05fde2f5aea1e",
+      "locator": "clip_to_deposited_roads"
+    }
+  ],
+  "verified_utc": "2026-12-12T15:09:19.278912+00:00",
+  "verification": {
+    "method": "Rebuilt Release. Compared all interface centerlines with the pre-tightening output and measured support intervals against deposited G-code including G2/G3 and extrusion heights. Intersected same-plane support and interface stroke polygons. Sampled four paired windows independently.",
+    "summary": "A single SC12060 production project preserved all 157791 chains and endpoints on 1718 interface layers. No deficient intervals at 20 percent nominal overlap and no co-planar trunk-interface component over 0.1 mm2. G-code geometry only, not physical adhesion.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-12T15:09:19.278912+00:00"
+  },
+  "status": "active",
+  "supersedes": [
+    "organic-interface-bearing-20-percent"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

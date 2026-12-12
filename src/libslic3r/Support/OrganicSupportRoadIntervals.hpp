@@ -193,7 +193,7 @@ public:
     // centerline. Project their strips and caps directly onto each new edge.
     // A complete result retains the original extrusion, including fitted arcs.
     template<class Roads>
-    static std::optional<Polylines> clip_to_deposited_roads(const Polyline &line, const Roads &roads)
+    static std::optional<Polylines> clip_to_deposited_roads(const Polyline &line, const Roads &roads, bool gaps = false)
     {
         Polylines parts;
         bool changed = false;
@@ -245,11 +245,28 @@ public:
                 intervals.resize(count);
                 complete = count == 1 && intervals.front() == Interval{0., 1.};
             }
+            if (gaps) {
+                if (complete) {
+                    joins_previous = false;
+                    continue;
+                }
+                // A hole in the union is a local load on a lower road.
+                double last = 0.;
+                size_t n = 0;
+                for (const auto [lo, hi] : intervals) {
+                    if (last < lo)
+                        intervals[n++] = {last, lo};
+                    last = hi;
+                }
+                intervals.resize(n);
+                if (last < 1.)
+                    intervals.emplace_back(last, 1.);
+            }
             if (!changed) {
                 if (complete)
                     continue;
                 changed = true;
-                if (i > 1)
+                if (!gaps && i > 1)
                     parts.emplace_back(Points(line.points.begin(), line.points.begin() + i));
                 joins_previous = !parts.empty();
             }

@@ -1229,10 +1229,6 @@ static Polygons support_interface_wall_keepout(
     return offset_union(strokes, expansion);
 }
 
-// The required overlap is measured across the upper extrusion, not the lower one.
-static constexpr double organic_bearing_fraction = 0.20;
-static constexpr double organic_bearing_guard_mm = 0.008;
-
 void fill_support_interface_with_walls(
     ExtrusionEntitiesPtr &dst,
     const ExPolygons     &regions,
@@ -1244,8 +1240,7 @@ void fill_support_interface_with_walls(
     bool                  preserve_narrow_regions,
     const ExPolygons     *wall_regions,
     double                wall_overlap,
-    bool                  crop_wall_keepout,
-    const Polygons       *bearing_roof)
+    bool                  crop_wall_keepout)
 {
     if (regions.empty())
         return;
@@ -1323,26 +1318,6 @@ void fill_support_interface_with_walls(
             -2.f * SCALED_EPSILON);
         if (crop_wall_keepout || !wall_keepout.empty())
             effective_params.boundary_is_center_domain = true;
-    }
-    if (bearing_roof && !bearing_roof->empty() && !fill_regions.empty() && effective_params.density > 0.) {
-        // Bound the clear gap under a roof by the usable half of the upper bead.
-        // Keep each connected island intact so no artificial borders split a row.
-        const double max_pitch = flow.width() * (1.5 - organic_bearing_fraction) - organic_bearing_guard_mm;
-        const double density = max_pitch > 0. ? std::min(1., filler->spacing / max_pitch) : 1.;
-        if (density > effective_params.density) {
-            const TreeSupport3D::OrganicSupportPolygonGeometry roof(*bearing_roof);
-            ExPolygons carriers;
-            auto first_carrier = std::stable_partition(fill_regions.begin(), fill_regions.end(), [&](const ExPolygon &region) {
-                const BoundingBox bounds = get_extents(region.contour);
-                return !roof.overlaps_window(bounds) ||
-                    intersection(to_polygons(region), TreeSupport3D::organic_support_clipped_candidates(bounds, roof)).empty();
-            });
-            carriers.assign(std::make_move_iterator(first_carrier), std::make_move_iterator(fill_regions.end()));
-            fill_regions.erase(first_carrier, fill_regions.end());
-            FillParams carrier_params = effective_params;
-            carrier_params.density = float(density);
-            fill_expolygons_generate_paths(dst, std::move(carriers), filler, carrier_params, float(density), role, flow);
-        }
     }
     fill_expolygons_generate_paths(dst, std::move(fill_regions), filler, effective_params,
         float(effective_params.density), role, flow);
@@ -3657,7 +3632,7 @@ struct OrganicInterfaceBearingPlane {
         size_t footprint_key = 0;
         mutable std::optional<Polyline> centerline;
         mutable std::shared_ptr<const Footprint> bead;
-        std::shared_ptr<const EdgeIndex> segments;
+        mutable std::shared_ptr<const EdgeIndex> segments;
 
         explicit Road(const ExtrusionPath &extrusion)
             : path(&extrusion), bounds(support_path_bounds(extrusion))
@@ -3802,11 +3777,459 @@ static bool contains_bearing_window(const OrganicInterfaceBearingPlane::Footprin
     return clear && winding != 0;
 }
 
+// Preserve the contact pattern and its original contour. A structural contact is
+// a candidate for local reinforcement, not proof of sufficient printed overlap.
+static constexpr double organic_bearing_fraction = 0.20;
+static constexpr double organic_bearing_guard_mm = 0.008;
+
+struct OrganicLanding {
+    const ExtrusionPath *carrier;
+    size_t edge;
+    float width;
+    double start, end;
+};
+
+// Work on the actual fitted carrier centerlines. The farthest endpoint of a
+// straight span bounds the whole span's distance to the selected carrier edge
+// (a capsule is convex). Split at changes of carrier, never split the roof.
+template<class Roads>
+static void plan_organic_landing(const Polyline &gap, const Roads &carriers, double upper_width,
+                                 std::vector<OrganicLanding> &loads)
+{
+    const double reach = scale_((0.5 - organic_bearing_fraction) * upper_width - organic_bearing_guard_mm);
+    auto plan = [&](auto &&self, const Point &from, const Point &to) -> void {
+        OrganicLanding best{};
+        double min_growth = std::numeric_limits<double>::max();
+        for (const auto *road : carriers) {
+            const double half = 0.5 * scale_(road->path->width);
+            const double limit = half + 0.5 * scale_(upper_width);
+            BoundingBox box(from.cwiseMin(to), from.cwiseMax(to));
+            box.defined = true;
+            box = box.inflated(coord_t(std::ceil(limit)));
+            if (!box.overlap(road->bounds))
+                continue;
+            const Points &points = road->line().points;
+            road->edge_index().visit_edges(points, box, [&](const Point &a, const Point &b) {
+                const Line edge(a, b);
+                const double distance = std::sqrt(std::max(line_alg::distance_to_squared(edge, from),
+                                                            line_alg::distance_to_squared(edge, to)));
+                const double growth = distance - half - reach;
+                if (growth < min_growth) {
+                    min_growth = growth;
+                    const Vec2d v = (b - a).cast<double>();
+                    const double len = v.norm();
+                    auto project = [&](const Point &p) {
+                        return len > 0. ? std::clamp((p - a).cast<double>().dot(v) / len, 0., len) : 0.;
+                    };
+                    const double p = project(from), q = project(to);
+                    best = {road->path, size_t(&a - points.data()), float(unscaled<double>(2. * (distance - reach))),
+                            std::min(p, q), std::max(p, q)};
+                }
+                return true;
+            }, false);
+        }
+        if (min_growth <= 0.)
+            return;
+        // Different edges may support opposite ends of a long gap. Subdivide
+        // the demand until a single physical edge can carry the whole part.
+        if (min_growth > scale_(organic_bearing_fraction * upper_width) &&
+            (to - from).cast<double>().squaredNorm() > sqr(scale_(0.001))) {
+            const Point mid = from + (to - from) / 2;
+            if (mid != from && mid != to) {
+                self(self, from, mid);
+                self(self, mid, to);
+                return;
+            }
+        }
+        if (best.carrier)
+            loads.emplace_back(best);
+    };
+    for (size_t i = 1; i < gap.size(); ++i)
+        plan(plan, gap[i - 1], gap[i]);
+}
+
+using OrganicLandings = std::unordered_map<const ExtrusionPath *, std::vector<OrganicLanding>>;
+
+// Plan in arclength, across command boundaries. A load on a tiny terminal
+// edge must also change real extrusion on its neighbour. Conversely, a load
+// at one end of a long straight road must not widen the whole road.
+static void append_organic_carrier(ExtrusionPath &path, const OrganicLandings &loads, ExtrusionPaths &out)
+{
+    const auto entry = loads.find(&path);
+    if (entry == loads.end()) {
+        out.emplace_back(std::move(path));
+        return;
+    }
+
+    const Polyline3 &original = path.polyline;
+    const Polyline deposited = TreeSupport3D::organic_support_deposited_polyline(original);
+    std::vector<double> position(deposited.size(), 0.);
+    for (size_t i = 1; i < deposited.size(); ++i)
+        position[i] = position[i - 1] + (deposited[i] - deposited[i - 1]).cast<double>().norm();
+    const double length = position.back();
+    if (length <= 0.) {
+        out.emplace_back(std::move(path));
+        return;
+    }
+
+    const double pad = scale_(path.width) / 10.;
+    const size_t count = std::max<size_t>(1, size_t(std::ceil(length / (2. * pad))));
+    const double pitch = length / double(count);
+    auto cell = [&](double at) {
+        return std::min(count - 1, size_t(std::max(0., at) / pitch));
+    };
+    std::vector<float> widths(count, path.width);
+    for (const OrganicLanding &load : entry->second) {
+        const size_t start = cell(position[load.edge] + load.start - pad);
+        const size_t end = cell(position[load.edge] + load.end + pad);
+        const float width = float(std::ceil(100. * load.width) * 0.01);
+        for (size_t i = start; i <= end; ++i)
+            widths[i] = std::max(widths[i], width);
+    }
+
+    // Keep one continuous extrusion. Flow changes stay on the source line
+    // or circle and require neither a travel nor another seam.
+    const double ratio = path.mm3_per_mm / Flow(path.width, path.height, -1.f).mm3_per_mm();
+    Polyline3 piece;
+    float current = 0.f;
+    auto emit = [&] {
+        auto &part = out.emplace_back(std::move(piece), path);
+        part.width = current;
+        part.mm3_per_mm = Flow(current, path.height, -1.f).mm3_per_mm() * ratio;
+        piece = Polyline3();
+    };
+    auto append = [&](float width, const Point3 &from, const Point3 &to, const PathFittingData *arc) {
+        if (current != width && !piece.points.empty())
+            emit();
+        current = width;
+        if (piece.points.empty())
+            piece.points.push_back(from);
+        const size_t begin = piece.points.size() - 1;
+        if (arc) {
+            const bool complete = from == original.points[arc->start_point_index] && to == original.points[arc->end_point_index];
+            if (complete)
+                piece.points.insert(piece.points.end(), original.points.begin() + arc->start_point_index + 1,
+                    original.points.begin() + arc->end_point_index + 1);
+            else
+                piece.points.push_back(to);
+            auto &item = piece.fitting_result.emplace_back(*arc);
+            if (!complete) {
+                const ArcSegment &src = arc->arc_data;
+                item.arc_data = ArcSegment(src.center, src.radius, from.to_point(), to.to_point(), src.direction);
+            }
+            item.start_point_index = begin;
+            item.end_point_index = piece.size() - 1;
+        } else {
+            piece.points.push_back(to);
+            if (!original.fitting_result.empty()) {
+                if (piece.fitting_result.empty() || !piece.fitting_result.back().is_linear_move())
+                    piece.fitting_result.push_back({begin, begin + 1, EMovePathType::Linear_move, {}});
+                else
+                    piece.fitting_result.back().end_point_index = begin + 1;
+            }
+        }
+    };
+    size_t edge = 0;
+    auto move = [&](size_t first, size_t last, const PathFittingData *arc) {
+        const Point3 &a = original.points[first], &b = original.points[last];
+        const double start = position[edge];
+        while (edge + 1 < position.size() && deposited[edge] != b.to_point())
+            ++edge;
+        const double end = position[edge];
+        const size_t lo = cell(start), hi = cell(end);
+        if (end - start <= 2. * pad || (arc && (!arc->arc_data.is_valid() || end - start <= 4. * pad))) {
+            append(*std::max_element(widths.begin() + lo, widths.begin() + hi + 1), a, b, arc);
+            return;
+        }
+        Point3 from = a;
+        float width = widths[lo];
+        for (size_t i = lo + 1; i <= hi; ++i) {
+            if (width == widths[i])
+                continue;
+            const double at = pitch * i;
+            if (at - start < pad || end - at < pad) {
+                width = std::max(width, widths[i]);
+                continue;
+            }
+            const double u = (at - start) / (end - start);
+            Point3 split(a.x() + u * (b.x() - a.x()), a.y() + u * (b.y() - a.y()), double(a.z()));
+            if (arc) {
+                const ArcSegment &src = arc->arc_data;
+                const Vec2d v = (a.to_point() - src.center).cast<double>();
+                const double theta = u * src.angle_radians;
+                const double c = std::cos(theta), s = std::sin(theta);
+                split = Point3(src.center.x() + c * v.x() - s * v.y(),
+                               src.center.y() + s * v.x() + c * v.y(), double(a.z()));
+            }
+            append(width, from, split, arc);
+            width = widths[i];
+            from = split;
+        }
+        append(width, from, b, arc);
+    };
+    if (original.fitting_result.empty()) {
+        for (size_t i = 1; i < original.size(); ++i)
+            move(i - 1, i, nullptr);
+    } else {
+        for (const auto &fit : original.fitting_result) {
+            if (fit.path_type == EMovePathType::Linear_move) {
+                for (size_t i = fit.start_point_index; i < fit.end_point_index; ++i)
+                    move(i, i + 1, nullptr);
+            } else {
+                move(fit.start_point_index, fit.end_point_index, &fit);
+            }
+        }
+    }
+    if (!piece.points.empty())
+        emit();
+}
+
+static void apply_organic_landings(ExtrusionEntitiesPtr &entities, const OrganicLandings &loads,
+                                   std::unordered_set<const ExtrusionPath *> &widened)
+{
+    for (ExtrusionEntity *&entity : entities) {
+        if (auto *group = dynamic_cast<ExtrusionEntityCollection *>(entity)) {
+            apply_organic_landings(group->entities, loads, widened);
+        } else if (auto *path = dynamic_cast<ExtrusionPath *>(entity)) {
+            if (!loads.count(path))
+                continue;
+            auto chain = std::make_unique<ExtrusionMultiPath>();
+            if (!path->can_reverse())
+                chain->set_reverse();
+            append_organic_carrier(*path, loads, chain->paths);
+            if (chain->paths.size() == 1) {
+                path->width = chain->paths.front().width;
+                path->mm3_per_mm = chain->paths.front().mm3_per_mm;
+                widened.insert(path);
+            } else {
+                for (const auto &part : chain->paths)
+                    if (part.width > path->width)
+                        widened.insert(&part);
+                delete entity;
+                entity = chain.release();
+            }
+        } else {
+            auto modify = [&](ExtrusionPaths &paths) {
+                if (std::none_of(paths.begin(), paths.end(), [&](auto &p) { return loads.count(&p); }))
+                    return;
+                ExtrusionPaths adjusted;
+                std::vector<size_t> reinforced;
+                for (auto &path : paths) {
+                    const float original = path.width;
+                    const size_t first = adjusted.size();
+                    append_organic_carrier(path, loads, adjusted);
+                    for (size_t i = first; i < adjusted.size(); ++i)
+                        if (adjusted[i].width > original)
+                            reinforced.push_back(i);
+                }
+                paths.swap(adjusted);
+                for (size_t i : reinforced)
+                    widened.insert(&paths[i]);
+            };
+            if (auto *multi = dynamic_cast<ExtrusionMultiPath *>(entity))
+                modify(multi->paths);
+            else if (auto *loop = dynamic_cast<ExtrusionLoop *>(entity))
+                modify(loop->paths);
+        }
+    }
+}
+
+
+
+// Reserve the contact strokes before routing the nearby trunk wall. Only
+// evaluate neighbours of a widened bead, and keep sub-tolerance touches
+// out of the routing problem. Adjacent flow changes share the same vertex.
+static void route_organic_landings(SupportLayerPtrs &layers, size_t first, size_t last,
+    const std::vector<std::unordered_set<const ExtrusionPath *>> &widened, double z,
+    const std::vector<std::pair<double, const ExtrusionPath *>> &roofs, double tolerance)
+{
+    using Plane = OrganicInterfaceBearingPlane;
+    using Road = Plane::Road;
+    using Intervals = TreeSupport3D::OrganicSupportRoadIntervals;
+    Plane floor{z};
+    std::unordered_set<const ExtrusionPath *> raised;
+    for (size_t i = first; i < last; ++i)
+        raised.insert(widened[i].begin(), widened[i].end());
+    if (raised.empty())
+        return;
+    for (size_t i = first; i < last; ++i)
+        floor.add(layers[i]->support_fills);
+    floor.index();
+    auto face = [](const Road &r) { return r.path->role() == erSupportMaterialInterface; };
+    auto radius = [](const Road &r) { return 0.5 * scale_(r.path->width); };
+    auto ensure_index = [](const Road &r) {
+        if (!r.segments && r.line().size() >= 128)
+            r.segments = std::make_shared<const Plane::EdgeIndex>(r.line().points);
+    };
+    std::unordered_set<const Road *> touch;
+    for (Road &r : floor.roads) {
+        if (!raised.count(r.path))
+            continue;
+        ensure_index(r);
+        floor.any_overlapping(r, [&](const Road &other) {
+            if (face(r) == face(other))
+                return false;
+            ensure_index(other);
+            const std::array<Intervals::DepositedRoad, 1> near{{
+                {other.line().points, other.edge_index(), other.bounds, radius(r) + radius(other) + scale_(0.002)}}};
+            const auto part = Intervals::clip_to_deposited_roads(r.line(), near);
+            if (!part || !part->empty()) {
+                touch.insert(&r);
+                touch.insert(&other);
+            }
+            return false;
+        });
+    }
+    if (touch.empty())
+        return;
+    Polygons contacts, trunks;
+    for (const Road &r : floor.roads)
+        if (touch.count(&r))
+            append(face(r) ? contacts : trunks, r.bead_polygons(r.path->width));
+    std::vector<BoundingBox> windows;
+    for (const Polygon &p : intersection(trunks, contacts))
+        if (p.area() > 0.7 * TreeSupport3D::organic_support_overlap_area_mm2 * sqr(scale_(1.)))
+            windows.emplace_back(get_extents(p));
+    if (windows.empty())
+        return;
+
+    const double pad = scale_(organic_bearing_guard_mm);
+    auto nearby = [&](const BoundingBox &box) {
+        return std::any_of(windows.begin(), windows.end(), [&](const BoundingBox &window) { return box.overlap(window); });
+    };
+    std::unordered_map<Point, double, PointHash> junction;
+    for (const Road &r : floor.roads)
+        if (!face(r) && nearby(r.bounds))
+            for (const Point &p : {r.line().points.front(), r.line().points.back()})
+                junction[p] = std::max(junction[p], radius(r));
+    struct Route {
+        Road *body;
+        Points original;
+        Polyline proposed;
+    };
+    std::vector<Route> routes;
+    for (Road &r : floor.roads) {
+        if (face(r))
+            continue;
+        const double half = radius(r);
+        if (!nearby(r.bounds.inflated(coord_t(half))))
+            continue;
+        Road query(*r.path);
+        query.bounds = r.bounds.inflated(coord_t(half));
+        std::vector<const Road *> obstacles;
+        floor.any_overlapping(query, [&](const Road &other) {
+            if (face(other)) {
+                ensure_index(other);
+                obstacles.push_back(&other);
+            }
+            return false;
+        });
+        if (obstacles.empty())
+            continue;
+        auto place = [&](const Point &p) {
+            const auto joint = junction.find(p);
+            const double size = joint == junction.end() ? half : std::max(half, joint->second);
+            BoundingBox window(p, p);
+            window.defined = true;
+            window.offset(coord_t(size + pad));
+            if (!nearby(window))
+                return p;
+            double shift = 0.;
+            Vec2d direction = Vec2d::Zero();
+            for (const Road *o : obstacles) {
+                if (!window.overlap(o->bounds))
+                    continue;
+                const double radius_sum = size + radius(*o);
+                const auto region = window.inflated(coord_t(radius(*o)));
+                o->edge_index().visit_edges(o->line().points, region, [&](const Point &a, const Point &b) {
+                    const Vec2d u = (p - a).cast<double>(), v = (b - a).cast<double>();
+                    const Vec2d normal = u - v * std::clamp(u.dot(v) / std::max(1., v.squaredNorm()), 0., 1.);
+                    const double distance = normal.norm();
+                    const double delta = radius_sum + pad - distance;
+                    if (delta > shift && distance > 0.5 * radius_sum) {
+                        shift = delta;
+                        direction = normal / distance;
+                    }
+                    return true;
+                }, false);
+            }
+            return Point(coord_t(std::llround(p.x() + direction.x() * shift)),
+                         coord_t(std::llround(p.y() + direction.y() * shift)));
+        };
+        Route route{&r};
+        bool moved = false;
+        auto add = [&](const Point &p) {
+            const Point q = place(p);
+            moved |= p != q;
+            route.original.push_back(p);
+            route.proposed.points.push_back(q);
+        };
+        const Points &line = r.line().points;
+        add(line.front());
+        for (size_t i = 1; i < line.size(); ++i) {
+            const Point &a = line[i - 1], &b = line[i];
+            const Vec2d v = (b - a).cast<double>();
+            BoundingBox edge_box(a.cwiseMin(b), a.cwiseMax(b));
+            edge_box.defined = true;
+            if (nearby(edge_box.inflated(coord_t(half + pad)))) {
+                const size_t count = size_t(std::ceil(v.norm() / (0.25 * half)));
+                for (size_t k = 1; k < count; ++k) {
+                    const double t = double(k) / double(count);
+                    add(Point(coord_t(std::llround(a.x() + t * v.x())), coord_t(std::llround(a.y() + t * v.y()))));
+                }
+            }
+            add(b);
+        }
+        if (moved)
+            routes.emplace_back(std::move(route));
+    }
+    if (routes.empty())
+        return;
+
+    // An upper contact can pin a short section of a wall. Resolve those
+    // constraints against the proposed centreline before accepting its bend.
+    for (Route &route : routes) {
+        route.body->centerline = std::move(route.proposed);
+        route.body->segments.reset();
+        ensure_index(*route.body);
+    }
+    const auto begin = std::lower_bound(roofs.begin(), roofs.end(), z - tolerance,
+        [](const auto &entry, double bottom) { return entry.first < bottom; });
+    std::vector<BoundingBox> fixed;
+    for (auto roof = begin; roof != roofs.end() && roof->first <= z + tolerance; ++roof) {
+        const Road upper(*roof->second);
+        if (!nearby(upper.bounds.inflated(coord_t(2 * radius(upper)))))
+            continue;
+        std::vector<Intervals::DepositedRoad> providers;
+        const double reach = (1. - 2. * organic_bearing_fraction) * radius(upper) - 0.5 * pad;
+        floor.any_overlapping(upper, [&](const Road &other) {
+            ensure_index(other);
+            providers.push_back({other.line().points, other.edge_index(), other.bounds, radius(other) + reach});
+            return false;
+        });
+        if (auto gaps = Intervals::clip_to_deposited_roads(upper.line(), providers, true))
+            for (const Polyline &gap : *gaps)
+                fixed.emplace_back(get_extents(gap.points).inflated(coord_t(2.5 * radius(upper))));
+    }
+    for (Route &route : routes) {
+        Points &line = route.body->centerline->points;
+        for (size_t i = 0; i < line.size(); ++i)
+            if (std::any_of(fixed.begin(), fixed.end(), [&](const BoundingBox &box) { return box.contains(route.original[i]); }))
+                line[i] = route.original[i];
+        if (line == route.original)
+            continue;
+        Polyline &bent = *route.body->centerline;
+        bent.remove_duplicate_points();
+        if (bent.is_valid())
+            const_cast<ExtrusionPath *>(route.body->path)->polyline = Polyline3(bent);
+    }
+}
+
 static double organic_interface_bearing_reach(const ExtrusionPath &path)
 {
     // Leave a contact margin after arc approximation and machine-coordinate
     // rounding. A tangent bead is insufficient to bear an interface road.
-    return scale_((0.5 - organic_bearing_fraction) * path.width);
+    return scale_(0.5 * path.width - std::min(0.025, 0.125 * path.width));
 }
 
 static void publish_organic_support_layers(SupportLayerPtrs &layers,
@@ -3829,6 +4252,7 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
     }
 
     // Only the adjacent deposited planes can carry a newly planned contact.
+    OrganicLandings landings;
     std::deque<Plane> printed;
     const auto &model_layers = layers.front()->object()->layers();
     const double bearing_depth = std::max(double(max_height), double(slicing_params.max_suport_layer_height));
@@ -3918,6 +4342,7 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
             Road road;
             const Layer *model_floor;
             std::optional<Polylines> clipped;
+            std::vector<OrganicLanding> loads;
         };
         std::vector<RoofProjection> projections;
         std::unordered_map<const ExtrusionPath *, size_t> projection_index;
@@ -3942,13 +4367,15 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
                 return;
 
             boost::container::small_vector<Intervals::DepositedRoad, 8> lower_roads;
+            boost::container::small_vector<const Road *, 8> carriers;
             const double reach = organic_interface_bearing_reach(*road.path);
             for (auto floor = printed.rbegin(); floor != printed.rend() && floor->z >= bottom - z_tolerance; ++floor)
                 floor->any_overlapping(road, [&](const Road &other) {
                     if (other.rooted) {
                         const double radius = 0.5 * scale_(other.path->width) + reach;
-                        const double guard = std::min(0.25 * radius, scale_(organic_bearing_guard_mm));
+                        const double guard = std::min(0.25 * radius, scale_(0.004));
                         lower_roads.push_back({other.line().points, other.edge_index(), other.bounds, radius - guard});
+                        carriers.push_back(&other);
                     }
                     return false;
                 });
@@ -3959,7 +4386,25 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
             auto parts = Intervals::clip_to_deposited_roads(road.line(), lower_roads);
             if (parts)
                 projection.clipped = TreeSupport3D::organic_support_join_unbacked_parts(std::move(*parts), 0.);
+
+            const double strong_reach = scale_((0.5 - organic_bearing_fraction) * road.path->width - organic_bearing_guard_mm);
+            for (size_t j = 0; j < carriers.size(); ++j)
+                lower_roads[j].reach = 0.5 * scale_(carriers[j]->path->width) + strong_reach;
+            auto reinforce = [&](const Polyline &line) {
+                if (auto gaps = Intervals::clip_to_deposited_roads(line, lower_roads, true))
+                    for (const Polyline &gap : *gaps)
+                        plan_organic_landing(gap, carriers, road.path->width, projection.loads);
+            };
+            if (!projection.clipped)
+                reinforce(road.line());
+            else
+                for (const Polyline &line : *projection.clipped)
+                    if (line.length() >= 0.5 * scale_(road.path->width))
+                        reinforce(line);
         });
+        for (const RoofProjection &projection : projections)
+            for (const OrganicLanding &load : projection.loads)
+                landings[load.carrier].push_back(load);
 
         // Like the node-based tree, derive printable interface roads from
         // the preceding section. The deposited paths provide the section here;
@@ -4079,6 +4524,29 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
         plane.index();
         printed.push_back(std::move(plane));
     }
+    if (landings.empty())
+        return;
+    std::vector<std::unordered_set<const ExtrusionPath *>> widened(layers.size());
+    tbb::parallel_for(size_t(0), layers.size(), [&](size_t i) {
+        apply_organic_landings(layers[i]->support_fills.entities, landings, widened[i]);
+    });
+
+    std::vector<size_t> planes;
+    std::vector<std::pair<double, const ExtrusionPath *>> roofs;
+    for (size_t i = 0; i < layers.size(); ++i) {
+        const double z = plane_z(layers[i]);
+        if (i == 0 || z != plane_z(layers[i - 1]))
+            planes.emplace_back(i);
+        for_each_extrusion_path(layers[i]->support_fills, [&](const ExtrusionPath &path) {
+            if (path.role() == erSupportMaterialInterface && !path.z_contoured && path.height > 0.f && path.width > 0.f)
+                roofs.emplace_back(z - path.height, &path);
+        });
+    }
+    std::sort(roofs.begin(), roofs.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+    planes.emplace_back(layers.size());
+    tbb::parallel_for(size_t(0), planes.size() - 1, [&](size_t i) {
+        route_organic_landings(layers, planes[i], planes[i + 1], widened, plane_z(layers[planes[i]]), roofs, z_tolerance);
+    });
 }
 
 // Find a local continuous route in a full-bead center domain. Boundary vertices
@@ -5642,9 +6110,7 @@ size_t generate_support_toolpaths(
                         // from the choice of row-connection algorithm.
                         preserve_organic_narrow_regions &&
                             (legacy_fill_pattern == ipConcentric || legacy_fill_pattern == ipRectilinear),
-                        wall_regions.empty() ? nullptr : &wall_regions, wall_overlap, native_organic,
-                        native_organic && interface_layer_type == InterfaceLayerType::Interface &&
-                            fill_pattern == ipRectilinear && !forced_first_layer ? layer_ex.layer->organic_bearing.get() : nullptr);
+                        wall_regions.empty() ? nullptr : &wall_regions, wall_overlap, native_organic);
                     if (first_bed_interface && layer_ex.extrusions.size() == before_interface_fill)
                         for (const ExPolygon &region : fill_regions)
                             extrusion_entities_append_paths(layer_ex.extrusions.entities, draw_perimeters(region, 0.),

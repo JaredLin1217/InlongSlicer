@@ -4391,8 +4391,7 @@ static void place_organic_support_slabs(
         const float bearing_reach = params.support_material_flow.scaled_width();
         tbb::parallel_for(size_t(1), output.size(), [&](size_t upper) {
             SupportGeneratorLayer *lower = body[upper - 1];
-            SupportGeneratorLayer *carrier = interfaces[upper - 1];
-            if (!lower && !carrier)
+            if (!lower)
                 return;
             // These layer polygons are immutable during the landing pass.
             // Borrow a single roof and materialize only a combined or clipped one.
@@ -4414,14 +4413,7 @@ static void place_organic_support_slabs(
                     }
                 }
             }
-            if (roof && carrier && !carrier->polygons.empty()) {
-                // A roof can land on another interface instead of a trunk. Only
-                // strengthen existing, collision-trimmed regions of that slab.
-                Polygons shared = intersection_clipped(*roof, carrier->polygons);
-                if (!shared.empty())
-                    carrier->organic_bearing = std::make_unique<Polygons>(std::move(shared));
-            }
-            if (roof && lower) {
+            if (roof) {
                 // Only the roof within offset distance of this branch can
                 // create a landing. Dissolve the shared cap and stack edges
                 // before offsetting them as a single material region.
