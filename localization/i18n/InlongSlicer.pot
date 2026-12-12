@@ -35460,3 +35460,1191 @@ msgstr ""
 #, possible-c-format, possible-boost-format
 msgid "Flow Compensation Model: %s"
 msgstr ""
+
+msgid "MCP server"
+msgstr ""
+
+msgid "Printer asset plugins"
+msgstr ""
+
+msgid "Resource printer asset plugins whose bed model or texture this printer uses."
+msgstr ""
+
+msgid "Printer plugins used"
+msgstr ""
+
+msgid "Plugin capabilities referenced by this printer preset, stored as name;uuid;capability."
+msgstr ""
+
+msgid "When enabled on a height range modifier, this Z band is printed in spiral vase mode (single continuous wall, no infill or top solid layers). Use with wall loops = 1 and zero infill. Global Spiral vase in print settings overrides this. Unlike global Spiral vase, there are no solid bottom layers inside the band: spiral slicing starts on the first layer of the modifier. Place solid floors and walls in the print settings below the band; the slicer adds top solid layers on the last normal layer before the band."
+msgstr ""
+
+msgid "Only one wall on bottom surfaces"
+msgstr ""
+
+msgid ""
+"Use only one wall on bottom surfaces above the first layer, such as the underside of a part or a ledge printed on supports, to give more space to the bottom infill pattern. Overhangs printed without supports lose their inner walls too.\n"
+"\n"
+"Bottom surfaces narrower than the one wall threshold keep their walls."
+msgstr ""
+
+#, no-c-format, no-boost-format
+msgid ""
+"Enable this option to slow down printing in areas where perimeters may have curled upwards.\n"
+"For example, additional slowdown will be applied when printing overhangs on sharp corners like the front of the Benchy hull, reducing curling which compounds over multiple layers.\n"
+"\n"
+"It is generally recommended to have this option switched on unless your printer cooling is powerful enough or the print speed is slow enough that perimeter curling does not happen.\n"
+"If printing with a high external perimeter speed, this parameter may introduce wall artifacts when slowing down, due to the potentially large variance in print speeds causing the extruder to be unable to keep up with the requested flow change.\n"
+"Root cause of these artifacts is most likely PA tuning being slightly off, especially when combined with a high PA smooth time.\n"
+"\n"
+"Recommendations when enabling this option:\n"
+"1. Reduce Pressure Advance smooth time to 0.015 - 0.02 so the extruder reacts quickly to the speed changes.\n"
+"2. Increase the minimum print speeds to limit the magnitude of the slowdown and reduce the variance between fast and slow segments.\n"
+"3. If artifacts still appear, enable Extrusion Rate Smoothing (ERS) to further smooth the flow transitions.\n"
+"\n"
+"Note: When this option is enabled, overhang perimeters are treated like overhangs, meaning the overhang speed is applied even if the overhanging perimeter is part of a bridge.\n"
+"For example, when the perimeters are 100% overhanging, with no wall supporting them from underneath, the 75-87% overhang speed will be applied, limited by the bridge speed."
+msgstr ""
+
+#, no-c-format, no-boost-format
+msgid ""
+"Speeds for walls that overhang the layer below, by how much of their line width overhangs. The speed blends from the wall speed at 10% to each speed in turn, and reaches each one at the top of its range.\n"
+"Above 87%, the last speed holds while \"Slow down for curled perimeters\" is on. Otherwise the speed blends into the external bridge speed at 100%.\n"
+"A percentage is taken of the outer wall speed for outer walls, and of the inner wall speed for inner walls. 0 keeps the wall speed at that point."
+msgstr ""
+
+msgid ""
+"Speed of the externally visible bridge extrusions.\n"
+"\n"
+"In addition, if Slow down for curled perimeters is disabled, it will be the print speed of overhang walls that are supported by less than 13%, whether they are part of a bridge or an overhang.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and \"Max external volumetric speed\"."
+msgstr ""
+
+msgid ""
+"Speed of internal bridges. If the value is expressed as a percentage, it will be calculated based on the bridge_speed. Default value is 150%.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+
+msgid ""
+"Filament to print the brim.\n"
+"\"Default\" prints it with the first filament that prints the object on the first layer."
+msgstr ""
+
+msgid "Contour Concentric"
+msgstr ""
+
+msgid "Bottom surface expansion"
+msgstr ""
+
+msgid ""
+"Expands the bottom surfaces above the first layer, bridges included, by this distance to connect distinct bottom surfaces and fill gaps.\n"
+"Useful for cases where a bottom surface is interrupted by the part it rests on, such as a plate printed over posts. Expanding it lets the bottom or bridge infill run across the posts as one continuous layer, anchored on them.\n"
+"A bottom surface never grows into a top surface."
+msgstr ""
+
+msgid "Bottom expansion wall margin"
+msgstr ""
+
+msgid ""
+"Using “Bottom surface expansion” may cause a surface that did not previously touch the model's outer walls to now do so.\n"
+"This can cause contraction marks on the outer walls.\n"
+"By adding a small margin, this contraction will not occur directly on the walls, thereby preventing a visible mark."
+msgstr ""
+
+msgid "Bottom expansion direction"
+msgstr ""
+
+msgid ""
+"Direction in which the bottom surface expansion grows.\n"
+" - Inward grows into the holes and gaps left by the parts a bottom surface rests on, such as posts under a plate.\n"
+" - Outward grows the outer edge of the surface further over the part it rests on, connecting surfaces that part separates.\n"
+" - Inward and Outward does both."
+msgstr ""
+
+msgid ""
+"Direction in which top surfaces are filled when using a center-based pattern (Concentric, Contour Concentric, Spiral Inset, Archimedean Chords, Octagram Spiral).\n"
+"Outward starts at the center of the surface, so any excess material is pushed towards the edge where it is least visible. Inward starts at the edge and ends with the tight curves at the center.\n"
+"Default uses shortest-path ordering, which may run in either direction."
+msgstr ""
+
+msgid ""
+"Direction in which bottom surfaces are filled when using a center-based pattern (Concentric, Contour Concentric, Spiral Inset, Archimedean Chords, Octagram Spiral).\n"
+"Inward starts each surface with the wider outer curves, which improves first layer adhesion on build plates where the tight curves at the center may not stick. Outward starts at the center, pushing any excess material towards the edge.\n"
+"Default uses shortest-path ordering, which may run in either direction."
+msgstr ""
+
+msgid "Top surface global fill"
+msgstr ""
+
+msgid ""
+"Fills each top surface in a single sweep across its holes, instead of filling the areas around the holes one after the other. This avoids a visible line where those areas meet, but the extra travel takes longer.\n"
+"Available for the Monotonic line, Rectilinear, Aligned Rectilinear, Contour Concentric, Archimedean Chords and Octagram Spiral patterns. The Outward and Inward fill orders already print this way."
+msgstr ""
+
+msgid "Bottom surface global fill"
+msgstr ""
+
+msgid ""
+"Fills each bottom surface in a single sweep across its holes, instead of filling the areas around the holes one after the other. This avoids a visible line where those areas meet, but the extra travel takes longer.\n"
+"Available for the Monotonic line, Rectilinear, Aligned Rectilinear, Contour Concentric, Archimedean Chords and Octagram Spiral patterns. The Outward and Inward fill orders already print this way."
+msgstr ""
+
+msgid ""
+"This is the printing speed for the outer walls of parts. These are generally printed slower than inner walls for higher quality.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and \"Max external volumetric speed\"."
+msgstr ""
+
+msgid ""
+"This separate setting will affect the speed of perimeters having radius <= small_perimeter_threshold (usually holes). If expressed as percentage (for example: 80%) it will be calculated on the outer wall speed setting above.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and, on outer walls, \"Max external volumetric speed\"."
+msgstr ""
+
+msgid ""
+"Same as \"Small perimeters\", but for supports. This separate setting will affect the speed of support for areas <= `small_support_perimeter_threshold`. If expressed as a percentage (for example: 80%), it will be calculated on the support or support interface speed setting above.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+
+msgid "Volumetric speeds"
+msgstr ""
+
+msgid ""
+"Set the speed of each feature as a volumetric flow (mm³/s) instead of a linear speed (mm/s). Each line is then printed at its feature's flow divided by the line's cross section, so lines of different width or height extrude the same flow. A volumetric speed expressed as a percentage is calculated on the filament's \"Max volumetric speed\", which still limits every speed, as \"Max external volumetric speed\" does for the visible features.\n"
+"\n"
+"Small perimeter, overhang, ironing and travel speeds keep their own settings, applied over the resulting speeds. Calibration prints ignore this option."
+msgstr ""
+
+msgid ""
+"Volumetric flow of this feature when volumetric speeds are enabled. If expressed as a percentage, it is calculated on the filament's \"Max volumetric speed\".\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+
+msgid ""
+"Volumetric flow of this feature when volumetric speeds are enabled. If expressed as a percentage, it is calculated on the filament's \"Max volumetric speed\".\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and, on outer walls, \"Max external volumetric speed\"."
+msgstr ""
+
+msgid ""
+"Volumetric flow of this feature when volumetric speeds are enabled. If expressed as a percentage, it is calculated on the filament's \"Max volumetric speed\".\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and \"Max external volumetric speed\"."
+msgstr ""
+
+msgid ""
+"Volumetric flow of this feature when volumetric speeds are enabled. If expressed as a percentage, it is calculated on the filament's \"Max volumetric speed\".\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and, unless the surface is ironed, \"Max external volumetric speed\"."
+msgstr ""
+
+msgid "First layer volumetric speed"
+msgstr ""
+
+msgid "mm³/s or %"
+msgstr ""
+
+msgid "First layer infill volumetric speed"
+msgstr ""
+
+msgid "Inner wall volumetric speed"
+msgstr ""
+
+msgid "Sparse infill volumetric speed"
+msgstr ""
+
+msgid "Internal solid infill volumetric speed"
+msgstr ""
+
+msgid "Top surface volumetric speed"
+msgstr ""
+
+msgid "Gap infill volumetric speed"
+msgstr ""
+
+msgid "Support volumetric speed"
+msgstr ""
+
+msgid "Support interface volumetric speed"
+msgstr ""
+
+msgid "External bridge volumetric speed"
+msgstr ""
+
+msgid "Internal bridge volumetric speed"
+msgstr ""
+
+msgid ""
+"This option sets the min point for the allowed bed mesh area. Due to the probe's XY offset, most printers are unable to probe the entire bed. To ensure the probe point does not go outside the bed area, the minimum and maximum points of the bed mesh should be set appropriately. InlongSlicer ensures that adaptive_bed_mesh_min/adaptive_bed_mesh_max values do not exceed these min/max points. This information can usually be obtained from your printer manufacturer.\n"
+"\n"
+"The default setting is (-99999, -99999), which means there are no limits, thus allowing probing across the entire bed."
+msgstr ""
+
+msgid ""
+"This option sets the max point for the allowed bed mesh area. Due to the probe's XY offset, most printers are unable to probe the entire bed. To ensure the probe point does not go outside the bed area, the minimum and maximum points of the bed mesh should be set appropriately. InlongSlicer ensures that adaptive_bed_mesh_min/adaptive_bed_mesh_max values do not exceed these min/max points. This information can usually be obtained from your printer manufacturer.\n"
+"\n"
+"The default setting is (99999, 99999), which means there are no limits, thus allowing probing across the entire bed."
+msgstr ""
+
+msgid "Max external volumetric speed"
+msgstr ""
+
+msgid ""
+"Lower volumetric speed limit for the visible external features: outer walls, external bridges and overhang walls, and top surfaces that are not ironed. It applies on top of the max volumetric speed. 0 means no extra limit.\n"
+"\n"
+"Set it to the highest flow at which this material still prints glossy, to keep the surface finish while the rest of the print runs at the max volumetric speed."
+msgstr ""
+
+msgid "Sparse infill strategy"
+msgstr ""
+
+msgid ""
+"How the lines of the Grid, Triangles, Tri-hexagon, Cubic, Quarter Cubic, Adaptive Cubic and Support Cubic patterns meet.\n"
+" - Default: crossing with a single line, non-crossing with multiline infill.\n"
+" - Crossing: the lines run straight across each other. With multiline infill, the lines of two walls overlap where they cross.\n"
+" - Non-crossing: the lines turn back where they meet instead of crossing, so the walls touch without overlapping."
+msgstr ""
+
+msgid "Crossing"
+msgstr ""
+
+msgid "Non-crossing"
+msgstr ""
+
+msgid ""
+"This is the speed for the walls and brim of the first layer.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and, on outer walls, \"Max external volumetric speed\"."
+msgstr ""
+
+msgid ""
+"This is the speed for the first layer except for walls and brim, such as infill, gap fill and support.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+
+#, no-c-format, no-boost-format
+msgid ""
+"Fuzzy skin generation mode. Works only with Arachne!\n"
+"Displacement: Classic mode when the pattern is formed by shifting the nozzle sideways from the original path.\n"
+"Extrusion: The mode when the pattern formed by the amount of extruded plastic. This is the fast and straight algorithm without unnecessary nozzle shake that gives a smooth pattern. But it is more useful for forming loose walls in the entire they array.\n"
+"Combined: Joint mode [Displacement] + [Extrusion]. The appearance of the walls is similar to [Displacement] Mode, but it leaves no pores between the perimeters.\n"
+"\n"
+"Attention! The [Extrusion] and [Combined] modes works only the fuzzy_skin_thickness parameter not more than the thickness of printed loop. At the same time, the width of the extrusion for a particular layer should also not be below a certain level. It is usually equal 15-25% of a layer height. Therefore, the maximum fuzzy skin thickness with a perimeter width of 0.4 mm and a layer height of 0.2 mm will be 0.4-(0.2*0.25)=±0.35mm! If you enter a higher parameter than this, the error Flow::spacing() will displayed, and the model will not be sliced. You can choose this number until this error is repeated."
+msgstr ""
+
+msgid ""
+"This is the speed for gap infill. Gaps usually have irregular line width and should be printed more slowly.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+
+msgid ""
+"Do not write the CONFIG_BLOCK (slicer configuration key/value pairs) into the G-code file. This can help with printers whose firmware crashes when parsing these comment lines (e.g. Anycubic go-klipper).\n"
+"\n"
+"Note: the G-code file will no longer contain slicer settings, so importing it back into InlongSlicer will not restore the configuration."
+msgstr ""
+
+msgid ""
+"This is the speed for internal sparse infill.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+
+msgid ""
+"This is the print speed for ironing lines.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+
+msgid ""
+"This is the speed for inner walls.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+
+msgid "Retract after outer wall"
+msgstr ""
+
+msgid ""
+"Always retract when the nozzle leaves an outer wall, even if the travel is shorter than the travel distance threshold.\n"
+"\n"
+"Without a retraction, a very short travel, for example to gap infill inside a thin wall, can drag the end of the outer wall inward and leave a visible dent at the seam."
+msgstr ""
+
+msgid ""
+"This is the speed for internal solid infill, not including the top or bottom surface.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+
+msgid "This enables spiraling, which smooths out the Z moves of the outer contour and turns a solid model into a single walled print with solid bottom layers. The final generated model has no seam. Global Spiral vase overrides height-range spiral modifiers."
+msgstr ""
+
+msgid ""
+"Force the toolhead to travel to the wipe tower before issuing the tool change command (Tx).\n"
+"\n"
+"Only relevant for multi-extruder (multi-toolhead) printers using a Type 2 wipe tower. By default Inlong skips the travel on multi-toolhead machines because the firmware handles the head swap, which can result in the Tx command being issued above the printed part. Enable this option if you want the tool change to always be issued above the wipe tower instead."
+msgstr ""
+
+msgid ""
+"This is the speed for support interfaces.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+
+msgid ""
+"This is the speed for support.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+
+msgid ""
+"This is the chamber temperature at which printing should start, while the chamber continues heating toward the \"Target\" chamber temperature. For example, set the Target to 60 and the Minimal to 50 to begin printing once the chamber reaches 50°C, without waiting for the full 60°C.\n"
+"\n"
+"It sets a G-code variable named chamber_minimal_temperature, which can be passed to your print start macro or a heat soak macro, like this:\n"
+"PRINT_START (other variables) CHAMBER_MIN_TEMP=[chamber_minimal_temperature]\n"
+"\n"
+"Unlike the \"Target\" chamber temperature, this option does not emit any M141/M191 commands; it only exposes the value to your custom G-code. It should not exceed the \"Target\" chamber temperature."
+msgstr ""
+
+msgid ""
+"This is the speed for solid top surface infill.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and, unless the surface is ironed, \"Max external volumetric speed\"."
+msgstr ""
+
+msgid "Start the MCP server for AI agents on 127.0.0.1 for this run, whatever the preference says."
+msgstr ""
+
+msgid "MCP server port"
+msgstr ""
+
+msgid "Start the MCP server for this run on this port, as --mcp does. 0 takes the port from the preference, or 13619."
+msgstr ""
+
+msgid "MCP stdio bridge"
+msgstr ""
+
+msgid "Act as an MCP server on standard input and output for clients that cannot use HTTP, forwarding to the running InlongSlicer (started with --mcp when none answers)."
+msgstr ""
+
+msgid "Run a replay or script"
+msgstr ""
+
+msgid "Run a replay (.json) or a Python script (.py) once the GUI is ready, then exit: 0 when it passed or finished, 1 when a step failed or the script did not finish, 2 when the file is invalid or cannot be read."
+msgstr ""
+
+msgid "Unrestricted Python scripts"
+msgstr ""
+
+msgid "Let Python scripts bypass the permission checks for this run, whatever the preference says."
+msgstr ""
+
+msgid "Design tab"
+msgstr ""
+
+msgid "Show the Design tab and offer its commands for this run, whatever the CAD feature preference says."
+msgstr ""
+
+msgid "This is the output directory for exported files. With --run, it is where the run's files go: a replay's result.json and screenshots, and the files saved without a path."
+msgstr ""
+
+#, possible-boost-format
+msgid "Line %1%: only numbers, commas and dots are allowed"
+msgstr ""
+
+#, possible-boost-format
+msgid "Line %1%: must contain exactly 3 comma-separated values (PA, flow, acceleration)"
+msgstr ""
+
+#, possible-boost-format
+msgid "Line %1%: missing PA value"
+msgstr ""
+
+#, possible-boost-format
+msgid "Line %1%: missing flow value"
+msgstr ""
+
+#, possible-boost-format
+msgid "Line %1%: missing acceleration value"
+msgstr ""
+
+#, possible-boost-format
+msgid "Line %1%: PA value must be less than 2"
+msgstr ""
+
+#, possible-boost-format
+msgid "Line %1%: flow value must be greater than PA value"
+msgstr ""
+
+#, possible-boost-format
+msgid "Line %1%: acceleration value must be greater than flow value"
+msgstr ""
+
+#, possible-boost-format
+msgid "Line %1%: invalid numeric value"
+msgstr ""
+
+msgid "From asset pack..."
+msgstr ""
+
+msgid "No installed printer asset pack has a bed model (.stl). Subscribe to a Resource printer assets plugin on Orca Cloud first."
+msgstr ""
+
+msgid "No installed printer asset pack has a bed texture (.png or .svg). Subscribe to a Resource printer assets plugin on Orca Cloud first."
+msgstr ""
+
+msgid "From asset pack"
+msgstr ""
+
+msgid "Select the Grid, Triangles, Tri-hexagon, Cubic, Quarter Cubic, Adaptive Cubic or Support Cubic sparse infill pattern with nonzero sparse infill density to use this setting."
+msgstr ""
+
+msgid "Use nonzero sparse infill density and an infill pattern, multiline and strategy setting that support infill smoothing."
+msgstr ""
+
+msgid "Set bottom surface expansion above zero to use this setting."
+msgstr ""
+
+msgid "Use a top shell with nonzero surface density and the Concentric, Contour Concentric, Spiral Inset, Archimedean Chords or Octagram Spiral surface pattern."
+msgstr ""
+
+msgid "Use bottom shell layers and the Concentric, Contour Concentric, Spiral Inset, Archimedean Chords or Octagram Spiral surface pattern."
+msgstr ""
+
+msgid "Use a top shell with nonzero surface density, and the Monotonic line, Rectilinear or Aligned Rectilinear surface pattern, or the Contour Concentric, Archimedean Chords or Octagram Spiral surface pattern with the Default fill order."
+msgstr ""
+
+msgid "Use bottom shell layers, and the Monotonic line, Rectilinear or Aligned Rectilinear surface pattern, or the Contour Concentric, Archimedean Chords or Octagram Spiral surface pattern with the Default fill order."
+msgstr ""
+
+msgid "Disable volumetric speeds to use this setting."
+msgstr ""
+
+msgid "Enable volumetric speeds to use this setting."
+msgstr ""
+
+msgid "Enable only one wall on top or bottom surfaces with shell layers, or use Arachne with a minimum wall length factor above 0.5."
+msgstr ""
+
+msgid "The project has no objects."
+msgstr ""
+
+msgid "The excluded bed area is invalid. It must be a simple, non-self-intersecting polygon."
+msgstr ""
+
+msgid ""
+"G-code processor post-process export failed.\n"
+"Cannot open file for reading.\n"
+msgstr ""
+
+msgid ""
+"G-code processor post-process export failed.\n"
+"Cannot open file for writing.\n"
+msgstr ""
+
+msgid "The G-code post-processor encountered an invalid tool change, maybe from custom G-code:"
+msgstr ""
+
+msgid "Generated M104 lines may be incorrect."
+msgstr ""
+
+msgid ""
+"G-code processor post-process export failed.\n"
+"Error while reading from file.\n"
+msgstr ""
+
+#. TRN %1% is the temporary file path, %2% the output file path.
+#, possible-boost-format
+msgid ""
+"Failed to rename the output G-code file from %1% to %2%.\n"
+"Is %1% locked?"
+msgstr ""
+
+msgid ""
+"G-code processor pre-heat injection pass failed.\n"
+"Cannot open file for reading.\n"
+msgstr ""
+
+msgid ""
+"G-code processor pre-heat injection pass failed.\n"
+"Cannot open file for writing.\n"
+msgstr ""
+
+msgid ""
+"G-code processor pre-heat injection pass failed.\n"
+"Error while reading from file.\n"
+msgstr ""
+
+msgid "Plane offset"
+msgstr ""
+
+msgid "Painted modifier"
+msgstr ""
+
+msgid "New painted modifier"
+msgstr ""
+
+msgid ""
+"How far the painted area reaches into the part, measured from the painted surface.\n"
+"0 reaches across the whole part, up to the nearest unpainted surface."
+msgstr ""
+
+msgid "The part this modifier was painted on has been removed."
+msgstr ""
+
+msgid "Paint the modifier area"
+msgstr ""
+
+msgid "Erase the modifier area"
+msgstr ""
+
+msgid "Change painted modifier depth"
+msgstr ""
+
+msgid "Entering painted modifier"
+msgstr ""
+
+msgid "Leaving painted modifier"
+msgstr ""
+
+msgid "Painted modifier editing"
+msgstr ""
+
+msgctxt "Paint stroke direction"
+msgid "Free"
+msgstr ""
+
+msgid "Free: paint in any direction."
+msgstr ""
+
+msgid "Vertical: keep the stroke on a vertical line."
+msgstr ""
+
+msgid "Horizontal: keep the stroke on a horizontal line."
+msgstr ""
+
+msgctxt "Fill mode"
+msgid "Connected"
+msgstr ""
+
+msgctxt "Fill mode"
+msgid "Smart"
+msgstr ""
+
+msgctxt "Fill mode"
+msgid "Planar"
+msgstr ""
+
+msgid "Connected: fill all connected faces with the same color as the clicked face, whatever the angle between them."
+msgstr ""
+
+msgid "Smart: fill connected faces until the angle between them exceeds the threshold."
+msgstr ""
+
+msgid "Planar: fill faces on the plane of the clicked face, or up to the plane offset away from it."
+msgstr ""
+
+msgid "Include connected faces"
+msgstr ""
+
+msgid "Fill only the parallel faces connected to the clicked face, together with the faces between them and the parallel faces they enclose."
+msgstr ""
+
+msgid "Add Painted Modifier"
+msgstr ""
+
+msgid "Add a modifier whose shape is painted on the part"
+msgstr ""
+
+msgid "Edit Painting"
+msgstr ""
+
+msgid "Paint the area of the selected painted modifier"
+msgstr ""
+
+msgid "Delete the selected painted modifier"
+msgstr ""
+
+#, possible-boost-format
+msgid "Painted modifier %1%"
+msgstr ""
+
+msgid "Add painted modifier"
+msgstr ""
+
+msgid "A text or SVG part can only be a part, a negative part or a modifier."
+msgstr ""
+
+#. TRN %1% is the object index asked for, %2% the last object's.
+#, possible-boost-format
+msgid "Object %1% does not exist: the project has objects 0 to %2%."
+msgstr ""
+
+#. TRN %1% is an object's index, %2% a plate's.
+#, possible-boost-format
+msgid "Object %1% is not on plate %2%."
+msgstr ""
+
+#. TRN %1% is an object's index.
+#, possible-boost-format
+msgid "The order names object %1% twice."
+msgstr ""
+
+#. TRN %1% is a plate's index, %2% the indices of the objects left out, separated by commas.
+#, possible-boost-format
+msgid "The order leaves out objects of plate %1%: %2%. Name each of its objects once."
+msgstr ""
+
+msgid "Mixed Materials"
+msgstr ""
+
+msgid "Recommendations"
+msgstr ""
+
+#. TRN %1% is a comma-separated list of 1-based filament slots, %2% the configured tool count.
+#, possible-boost-format
+msgid "The print uses filament slots past the configured tool count (used: %1%; configured: %2%). The generated G-code may use a tool the printer does not have."
+msgstr ""
+
+#. TRN "Precise Z height" is a print setting, "prime tower" the tower that purges the nozzle between filaments.
+msgid "Precise Z height is not applied: with the prime tower, objects of different heights that use variable layer height have to share their layers."
+msgstr ""
+
+#. TRN %1% is the object name.
+#, possible-boost-format
+msgid "The sparse infill of the object %1% uses the Crossing strategy with more than 3 lines. Its walls overlap over a large area at every crossing, which can over-extrude there and make the nozzle scrape the infill. Use the Non-crossing strategy or fewer lines."
+msgstr ""
+
+msgid "The brim filament cannot be a mixed filament."
+msgstr ""
+
+#. TRN %1% is the object name.
+#, possible-boost-format
+msgid "The prime tower is printed at the height of a spiral vase height range of the object %1%. These layers will not print as a continuous spiral."
+msgstr ""
+
+#. TRN %1% is the filament slot number, %2% the variant the printer requires, %3% the variant whose values are published.
+#, possible-boost-format
+msgid "Slot %1%: the printer needs the \"%2%\" variant, which the filament does not define. Publishing the values printed with \"%3%\"."
+msgstr ""
+
+msgid "To publish a mixed filament, publish every filament it uses."
+msgstr ""
+
+msgctxt "Publish"
+msgid "Color"
+msgstr ""
+
+msgid "Publish this filament slot's color in the 3MF file"
+msgstr ""
+
+msgctxt "Publish"
+msgid "Type"
+msgstr ""
+
+msgid "Publish this filament slot's material type in the 3MF file"
+msgstr ""
+
+#, possible-c-format, possible-boost-format
+msgid "Slot %d uses \"%s\". Select that filament in the sidebar first to edit its settings."
+msgstr ""
+
+msgid ""
+"Name is invalid;\n"
+"control characters are not allowed."
+msgstr ""
+
+msgid "Speed definition"
+msgstr ""
+
+msgid "Set volumetric speed for external and internal bridges"
+msgstr ""
+
+msgid "Fuzzy Skin"
+msgstr ""
+
+msgid "Filament map plus for multi nozzle"
+msgstr ""
+
+msgid "Filament map to the index identified by extruder and nozzle_volume_type"
+msgstr ""
+
+msgid "Filament device value count"
+msgstr ""
+
+msgid "Extruder nozzle stats"
+msgstr ""
+
+msgid "Physical nozzle counts per extruder, keyed by nozzle volume type."
+msgstr ""
+
+msgid "extruder nozzle count"
+msgstr ""
+
+msgid "Extruder nozzle volume type"
+msgstr ""
+
+msgid "Nozzle volume type per physical nozzle of an extruder."
+msgstr ""
+
+msgid "Allow filaments with high/low temperature to be printed together"
+msgstr ""
+
+msgid "Allow filaments with high/low temperature to be printed together."
+msgstr ""
+
+#. TRN: Co-extruded filament has two or more solid colors side by side along its length (e.g. dual color silk).
+msgid "Add co-extruded color"
+msgstr ""
+
+msgid "Co-extruded color"
+msgstr ""
+
+#. TRN Variable layer height tool, checkbox shown with several objects selected: give each object its own
+#. layer heights instead of one profile they all share.
+msgid "Each object separately"
+msgstr ""
+
+#. TRN Variable layer height tool: each selected object has a layer height bar at the right edge of the 3D view.
+#. Painting over an object in the 3D view, or over its bar, edits the layer heights of that object.
+msgid "Paint over an object or its bar to edit its layers."
+msgstr ""
+
+msgid "Increase/decrease edit area on the bar"
+msgstr ""
+
+#. TRN "Adaptive", "Smooth" and "Reset" are the buttons of the variable layer height tool.
+msgid "Variable layer height: only the three tallest selected objects have a bar. The others still take Adaptive, Smooth and Reset."
+msgstr ""
+
+#, possible-boost-format
+msgid ""
+"The following settings refer to plugins Orca Slicer can't identify on this computer:\n"
+"\n"
+"%1%\n"
+"\n"
+"If you save anyway, the preset won't keep the plugin references for these settings. On another computer, Orca Slicer won't know which plugins to offer, and the settings may not work there."
+msgstr ""
+
+#, possible-boost-format
+msgid ""
+"The following settings refer to plugins Orca Slicer can't identify on this computer:\n"
+"\n"
+"%1%\n"
+"\n"
+"If you save anyway, the project won't keep the plugin references for these settings. On another computer, Orca Slicer won't know which plugins to offer, and the settings may not work there."
+msgstr ""
+
+#, possible-boost-format
+msgid ""
+"The presets being saved refer to plugins Orca Slicer can't identify on this computer:\n"
+"\n"
+"%1%\n"
+"\n"
+"If you save anyway, the presets won't keep the plugin references for these settings. On another computer, Orca Slicer won't know which plugins to offer, and the settings may not work there."
+msgstr ""
+
+msgid "Removing this filament will shift the tool numbers of later filament slots. Check that the filament assignments still match your printer's physical tools. Continue?"
+msgstr ""
+
+msgid "The 3MF file has no project settings that InlongSlicer can import."
+msgstr ""
+
+msgid "The invalid area has been removed, so please define it again using a valid polygon."
+msgstr ""
+
+msgid ""
+"Arrange is not available when printing by object with a per-object skirt and Skirt minimum extrusion length is not zero.\n"
+"Please set Skirt minimum extrusion length to zero or change the print sequence or skirt type to use Arrange."
+msgstr ""
+
+#. TRN %1%: plate number, %2%: filament number, %3%: filament preset name, %4%: build plate type, such as "Textured PEI Plate"
+#, possible-boost-format
+msgid "Plate %1%: filament %2% (%3%) has a bed temperature of 0 on the %4%. Filament presets use 0 for plates that do not suit the filament; if you did not set it on purpose, choose another plate."
+msgstr ""
+
+msgid "If timelapse is enabled, the camera will take a snapshot after each layer is printed, and once the print job is complete, all snapshots will be compiled into a timelapse video."
+msgstr ""
+
+msgid "Filament: "
+msgstr ""
+
+#. TRN %1% is a filament preset name, %2% the number of the extruder that prints it.
+#, possible-boost-format
+msgid "%1% (Extruder %2%)"
+msgstr ""
+
+#. TRN %1% is a filament slot number.
+#, possible-boost-format
+msgid "Added filament slot %1%."
+msgstr ""
+
+#. TRN %1% is a filament slot number.
+#, possible-boost-format
+msgid "Deleted filament slot %1%."
+msgstr ""
+
+msgid "List the filaments"
+msgstr ""
+
+msgid "Add Filament Slot"
+msgstr ""
+
+msgid "Delete Filament Slot"
+msgstr ""
+
+msgid "Set a filament's colour"
+msgstr ""
+
+msgid "Set the flushing"
+msgstr ""
+
+msgid "Install system filaments"
+msgstr ""
+
+msgid "Uninstall system filaments"
+msgstr ""
+
+msgid "List presets"
+msgstr ""
+
+msgid "Select a preset"
+msgstr ""
+
+msgid "Save a preset"
+msgstr ""
+
+msgid "Delete a preset"
+msgstr ""
+
+msgid "List settings"
+msgstr ""
+
+msgid "List settings pages"
+msgstr ""
+
+msgid "Read settings"
+msgstr ""
+
+msgid "Change settings"
+msgstr ""
+
+msgid "Set the settings mode"
+msgstr ""
+
+msgid "List printer models"
+msgstr ""
+
+msgid "Install printer models"
+msgstr ""
+
+msgid "Uninstall printer models"
+msgstr ""
+
+msgid "Test the print host"
+msgstr ""
+
+msgid "Printer status"
+msgstr ""
+
+msgid "Pause the print"
+msgstr ""
+
+msgid "Resume the print"
+msgstr ""
+
+msgid "Stop the print"
+msgstr ""
+
+#, possible-boost-format
+msgid "\"%1%\" names several hidden presets. Use the preset's internal name."
+msgstr ""
+
+#, possible-boost-format
+msgid "\"%1%\" is not compatible with the selected printer."
+msgstr ""
+
+#. TRN %1% is a preset name, %2% a filament slot number.
+#, possible-boost-format
+msgid "The selector of filament slot %2% does not offer \"%1%\"."
+msgstr ""
+
+#, possible-boost-format
+msgid "The preset selector does not offer \"%1%\"."
+msgstr ""
+
+#, possible-boost-format
+msgid "The name \"%1%\" is ambiguous in the selector of filament slot %2%. Use the preset's internal name."
+msgstr ""
+
+#, possible-boost-format
+msgid "The name \"%1%\" is ambiguous in the preset selector. Use the preset's internal name."
+msgstr ""
+
+msgid "The settings tab is not available."
+msgstr ""
+
+#. TRN %1% is the filament slot number asked for, %2% the last slot's number.
+#, possible-boost-format
+msgid "Filament slot %1% does not exist (the slots are 1..%2%)"
+msgstr ""
+
+msgid "The unsaved changes cannot be transferred: a printer's changes stay with it."
+msgstr ""
+
+#, possible-boost-format
+msgid "The unsaved changes cannot be transferred: \"%1%\" is a filament of another type."
+msgstr ""
+
+#, possible-boost-format
+msgid "Filament slot %1% is a mixed-color virtual slot, which has no filament preset of its own."
+msgstr ""
+
+#, possible-boost-format
+msgid "Selecting \"%1%\" was cancelled."
+msgstr ""
+
+#. TRN %1% is the preset asked for, %2% the one that is selected.
+#, possible-boost-format
+msgid "\"%2%\" was selected instead of \"%1%\"."
+msgstr ""
+
+msgid ""
+"No presets were imported.\n"
+"Hint: Make sure you have added the corresponding printer before importing the configs."
+msgstr ""
+
+msgid "Filament slots belong to a filament (FFF) project, not to a G-code file."
+msgstr ""
+
+msgid "No more filament slots can be added."
+msgstr ""
+
+msgid "The only filament slot cannot be deleted."
+msgstr ""
+
+msgid "Give the filaments and their ratios together, or neither for the dialog."
+msgstr ""
+
+msgid "No filament slot was added."
+msgstr ""
+
+#. TRN %1% is the number of the last filament slot.
+#, possible-boost-format
+msgid "Filament slot must be 1 to %1%."
+msgstr ""
+
+#. TRN %1% is the number of the last filament slot.
+#, possible-boost-format
+msgid "The slot to merge into must be 1 to %1%."
+msgstr ""
+
+msgid "A filament slot cannot be merged into itself."
+msgstr ""
+
+#. TRN %1% is a filament slot number.
+#, possible-boost-format
+msgid "Filament slot %1% is a mixed filament, which can be deleted but not merged."
+msgstr ""
+
+msgid "With one physical filament the mixed filaments are hidden and cannot be deleted; add a filament slot first."
+msgstr ""
+
+#, possible-boost-format
+msgid "Deleting filament slot %1% shifts the tool numbers of the slots after it."
+msgstr ""
+
+#. TRN %1% is a filament slot number, %2% the slot of the mixed filament that mixes it.
+#, possible-boost-format
+msgid "Merging filament slot %1% into the mixed filament of slot %2% removes a filament that mixed filament mixes."
+msgstr ""
+
+#. TRN %1% is a filament slot number.
+#, possible-boost-format
+msgid "Merging filament slot %1% was cancelled."
+msgstr ""
+
+#. TRN %1% is a filament slot number.
+#, possible-boost-format
+msgid "Deleting filament slot %1% was cancelled."
+msgstr ""
+
+msgid "The filament slot was not deleted."
+msgstr ""
+
+#. TRN %1% is a filament slot number.
+#, possible-boost-format
+msgid "Filament %1% is named twice: a mixed filament mixes each filament once."
+msgstr ""
+
+msgid "A mixed filament mixes two filaments or more."
+msgstr ""
+
+#. TRN %1% is the filament slot asked for, %2% the number of the last filament that can be mixed.
+#, possible-boost-format
+msgid "Filament %1% does not exist: the filaments that mix are 1 to %2%."
+msgstr ""
+
+msgid "Give one ratio per filament, as percentages that add up to 100."
+msgstr ""
+
+msgid "No mixed filament was added."
+msgstr ""
+
+#. TRN %1% is a filament slot number.
+#, possible-boost-format
+msgid "Filament slot %1% is not a mixed filament."
+msgstr ""
+
+msgid "Map takes a project with objects on a plate; with none, the filament list is overwritten."
+msgstr ""
+
+msgid "This printer has no print host. Set one in the printer's connection settings."
+msgstr ""
+
+msgid "Not every plate is sliced and ready to print. Slice all plates first."
+msgstr ""
+
+msgid "The plate is not sliced and ready to print. Slice it first."
+msgstr ""
+
+msgid "For this printer the Print button offers no action on all plates. Name one plate."
+msgstr ""
+
+msgid "This printer's kind of print host has no connection test."
+msgstr ""
+
+msgid "No printer is connected. Connect one on the Device tab."
+msgstr ""
+
+#, possible-boost-format
+msgid "The printer's state is %1%, in which its print cannot be paused."
+msgstr ""
+
+#, possible-boost-format
+msgid "The printer's state is %1%, in which no print is paused to resume."
+msgstr ""
+
+#, possible-boost-format
+msgid "The printer's state is %1%, in which no print runs to stop."
+msgstr ""
+
+msgid "The printer does not support this command."
+msgstr ""
+
+#, possible-boost-format
+msgid "The command was not sent to the printer (error %1%)."
+msgstr ""
+
+msgid "For support enforcers only"
+msgstr ""
+
+msgid "Support on build plate only"
+msgstr ""
+
+msgid "Around object"
+msgstr ""
+
+msgid "Below object"
+msgstr ""
+
+msgid "Resource Printer Asset"
+msgstr ""
+
+msgid "Matching Color"
+msgstr ""
+
+msgid "Unable to load the G-code preview. The sliced G-code is still available."
+msgstr ""
+
+msgid "Generate a calibration test"
+msgstr ""
+
+msgid "Read a plate's settings"
+msgstr ""
+
+msgid "Change a plate's settings"
+msgstr ""
+
+msgid "List plates"
+msgstr ""
+
+msgid "Slice All Plates"
+msgstr ""
+
+msgid "Set custom G-code at a layer"
+msgstr ""
+
+msgid "Get slice statistics"
+msgstr ""
+
+msgid "Web interface"
+msgstr ""
+
+#, possible-boost-format
+msgid "Plate %1% could not be selected."
+msgstr ""
+
+msgid "The preview has no layers. Slice the plate first."
+msgstr ""
+
+#. TRN %1% is the plate index asked for.
+#, possible-boost-format
+msgid "Plate %1% does not exist (the project has plate 0 only)"
+msgstr ""
+
+#. TRN %1% is the plate index asked for, %2% the last plate's index.
+#, possible-boost-format
+msgid "Plate %1% does not exist (the project has plates 0..%2%)"
+msgstr ""
+
+msgid "Wait for the running background job to finish."
+msgstr ""
+
+msgid "Wait for the slicing to finish."
+msgstr ""
+
+msgid "The plate was not renamed."
+msgstr ""
+
+msgid "There are no objects to arrange."
+msgstr ""
+
+msgid "Almost complete"
+msgstr ""
+
+msgid "Firmware controlled (no G-code)"
+msgstr ""
+
+msgid "Top contact wall loops"
+msgstr ""
+
+msgid "Number of perimeter walls on the support contact layer directly below the object. Walls grow inward without changing the support footprint or the XY/Z gaps. Zero disables these walls; the selected contact pattern still fills the interior."
+msgstr ""
+
+msgid "Bottom contact wall loops"
+msgstr ""
+
+msgid "Number of perimeter walls on the support contact layer directly above the object. Walls grow inward without changing the support footprint or the XY/Z gaps. Zero disables these walls; the selected contact pattern still fills the interior."
+msgstr ""
+
+msgid "Top interface wall loops"
+msgstr ""
+
+msgid "Number of perimeter walls on the support interface layers below the top contact layer. Walls grow inward without changing the support footprint or the XY/Z gaps. Zero disables these walls; the selected interface pattern still fills the interior."
+msgstr ""
+
+msgid "Bottom interface wall loops"
+msgstr ""
+
+msgid "Number of perimeter walls on the support interface layers above the bottom contact layer. Walls grow inward without changing the support footprint or the XY/Z gaps. Zero disables these walls; the selected interface pattern still fills the interior."
+msgstr ""
+
+msgid "The printer firmware controls the heatbreak fan. The slicer does not send a fan speed command."
+msgstr ""

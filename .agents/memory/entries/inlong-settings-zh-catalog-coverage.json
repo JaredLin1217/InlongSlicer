@@ -1,0 +1,86 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "inlong-settings-zh-catalog-coverage",
+  "key": "inlong-settings-zh-catalog-coverage",
+  "type": "fact",
+  "conclusion": "Use L for configuration metadata and _L in settings widgets so gettext_make_pot collects the strings. Keep AdaptivePAProcessor.cpp and GCodeProcessor.cpp in localization/i18n/list.txt. Check the print_config_def registry including composite labels, contexts and enum_labels. Keep machine values, material identifiers, formats and firmware tokens stable. Compile zh_TW and zh_CN catalogs with gettext_po_to_mo and sync Inlong Only separately because the Release resources junction points to the source but the package contains a copy.",
+  "scope": "InlongSlicer machine, filament and process localization",
+  "modules": [
+    "PrintConfig",
+    "Tab",
+    "localization"
+  ],
+  "tags": [
+    "i18n",
+    "gettext",
+    "zh-TW",
+    "zh-CN"
+  ],
+  "files": [
+    "src/libslic3r/PrintConfig.cpp",
+    "src/slic3r/GUI/Tab.cpp",
+    "localization/i18n/list.txt",
+    "localization/i18n/InlongSlicer.pot",
+    "localization/i18n/zh_TW/InlongSlicer_zh_TW.po",
+    "localization/i18n/zh_CN/InlongSlicer_zh_CN.po"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PrintConfig.cpp",
+      "sha256": "42cfa53fa988f37543a4c699366043aa9b8c0e6b21829623e717e95f4ba9f8b0",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Nozzle metadata, option labels and tooltips"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Tab.cpp",
+      "sha256": "35da41d2805c9b575cc36fada47ed5a03a8f0dcce7f8a750d6254b8d740a5833",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Support and pad option text"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/list.txt",
+      "sha256": "71cba039ff1cea97cef96f3831c106abd6bc058dbf4d33014bf71e077a305800",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Standard gettext input files"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/InlongSlicer.pot",
+      "sha256": "3ecef92df8f7e96955e1e40d79fc858dffa9bedc95b0c52792ac8411a5ecabef",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Settings translation template"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/zh_TW/InlongSlicer_zh_TW.po",
+      "sha256": "e584ec1606ee477a7c51043605868de70721bac556b71a30dc131c1b765083f1",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Traditional Chinese settings translations"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/zh_CN/InlongSlicer_zh_CN.po",
+      "sha256": "a2c32c8371547dfbe8620f38d2cebb6b9dd036ccd5f11a753d8d82fca2308859",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Simplified Chinese settings translations"
+    }
+  ],
+  "verified_utc": "2026-12-12T23:36:25.248194+00:00",
+  "verification": {
+    "method": "Release compilation, read-only linked configuration registry, two xgettext passes, msgfmt --check --check-format, loaded MO comparisons",
+    "summary": "816 unique FFF preset keys including internal settings. Checked 4574 related strings in both languages. Release and Inlong Only catalog hashes match. No interactive window test.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-12T23:36:25.248194+00:00"
+  },
+  "status": "active",
+  "supersedes": [],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

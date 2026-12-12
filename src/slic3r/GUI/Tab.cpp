@@ -2409,23 +2409,23 @@ static wxString support_combo_value_for_config(const DynamicPrintConfig &config,
 #if 0
     return
         ! config.opt_bool(support) ?
-            _("None") :
+            _L("None") :
             (is_fff && !config.opt_bool("support_material_auto")) ?
-                _("For support enforcers only") :
-                (config.opt_bool(buildplate_only) ? _("Support on build plate only") :
-                                                    _("Everywhere"));
+                _L("For support enforcers only") :
+                (config.opt_bool(buildplate_only) ? _L("Support on build plate only") :
+                                                    _L("Everywhere"));
 #else
     if (config.opt_bool(support)) {
-         return (config.opt_bool(buildplate_only) ? _("Support on build plate only") : _("Everywhere"));
+         return (config.opt_bool(buildplate_only) ? _L("Support on build plate only") : _L("Everywhere"));
     } else {
-        return _("For support enforcers only");
+        return _L("For support enforcers only");
     }
 #endif
 }
 
 static wxString pad_combo_value_for_config(const DynamicPrintConfig &config)
 {
-    return config.opt_bool("pad_enable") ? (config.opt_bool("pad_around_object") ? _("Around object") : _("Below object")) : _("None");
+    return config.opt_bool("pad_enable") ? (config.opt_bool("pad_around_object") ? _L("Around object") : _L("Below object")) : _L("None");
 }
 
 static const std::vector<std::string>& warp_prevention_print_keys()

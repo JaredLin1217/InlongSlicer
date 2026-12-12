@@ -3610,8 +3610,8 @@ void PrintConfigDef::init_fff_params()
     // retract-override fallback; never a user input and never part of the exported full config.
     // Internal use only, no translation.
     def = this->add("filament_map_2", coInts);
-    def->label = "Filament map plus for multi nozzle";
-    def->tooltip = "Filament map to the index identified by extruder and nozzle_volume_type";
+    def->label = L("Filament map plus for multi nozzle");
+    def->tooltip = L("Filament map to the index identified by extruder and nozzle_volume_type");
     def->mode = comDevelop;
     def->set_default_value(new ConfigOptionInts{1});
 
@@ -4158,8 +4158,8 @@ void PrintConfigDef::init_fff_params()
 
     // Project only: per variable-length filament option, the number of values each filament owns.
     def = this->add("filament_dev_value_count", coStrings);
-    def->label = "Filament device value count";
-    def->tooltip = "Filament device value count";
+    def->label = L("Filament device value count");
+    def->tooltip = L("Filament device value count");
     def->set_default_value(new ConfigOptionStrings {});
     def->cli = ConfigOptionDef::nocli;
 
@@ -6966,8 +6966,8 @@ void PrintConfigDef::init_fff_params()
     // Multi-nozzle: per-extruder physical nozzle inventory by volume type,
     // "<volume_type>#<count>" tokens joined by "|". Internal use only, no translation.
     def = this->add("extruder_nozzle_stats", coStrings);
-    def->label = "Extruder nozzle stats";
-    def->tooltip = "Physical nozzle counts per extruder, keyed by nozzle volume type.";
+    def->label = L("Extruder nozzle stats");
+    def->tooltip = L("Physical nozzle counts per extruder, keyed by nozzle volume type.");
     def->set_default_value(new ConfigOptionStrings { });
 
     // Multi-nozzle: number of physical nozzles per extruder. Forward-compat-only registration
@@ -6977,8 +6977,8 @@ void PrintConfigDef::init_fff_params()
     // unknown-option substitution warning. Default {1} == today's single-nozzle-per-extruder assumption,
     // so absent/default is a no-op for every shipping printer. Internal use only, no translation.
     def = this->add("extruder_nozzle_count", coInts);
-    def->label = "extruder nozzle count";
-    def->tooltip = "extruder nozzle count";
+    def->label = L("extruder nozzle count");
+    def->tooltip = L("extruder nozzle count");
     def->mode = comDevelop;
     def->set_default_value(new ConfigOptionInts{1});
 
@@ -6988,19 +6988,19 @@ void PrintConfigDef::init_fff_params()
     // substitution warning. Registers the physical types only (no Hybrid).
     // Internal use only, no translation.
     def = this->add("extruder_nozzle_volume_type", coEnums);
-    def->label = "Extruder nozzle volume type";
-    def->tooltip = "Nozzle volume type per physical nozzle of an extruder.";
+    def->label = L("Extruder nozzle volume type");
+    def->tooltip = L("Nozzle volume type per physical nozzle of an extruder.");
     def->enum_keys_map = &ConfigOptionEnum<NozzleVolumeType>::get_enum_values();
     def->enum_values.push_back("Standard");
     def->enum_values.push_back("High Flow");
     def->enum_values.push_back("TPU High Flow");
     def->enum_values.push_back("E3D High Flow");
     def->enum_values.push_back("Extra High Flow");
-    def->enum_labels.push_back("Standard");
-    def->enum_labels.push_back("High Flow");
-    def->enum_labels.push_back("TPU High Flow");
-    def->enum_labels.push_back("E3D High Flow");
-    def->enum_labels.push_back("Extra High Flow");
+    def->enum_labels.push_back(L("Standard"));
+    def->enum_labels.push_back(L("High Flow"));
+    def->enum_labels.push_back(L("TPU High Flow"));
+    def->enum_labels.push_back(L("E3D High Flow"));
+    def->enum_labels.push_back(L("Extra High Flow"));
     def->mode = comDevelop;
     def->set_default_value(new ConfigOptionEnumsGeneric{ NozzleVolumeType::nvtStandard });
 
@@ -9063,7 +9063,7 @@ void PrintConfigDef::init_fff_params()
 
     def = this->add("flush_volumes_vector", coFloats);
     // BBS: remove _L()
-    def->label = ("Purging volumes - load/unload volumes");
+    def->label = L("Purging volumes - load/unload volumes");
     //def->tooltip = L("This vector saves required volumes to change from/to each tool used on the "
     //                 "wipe tower. These values are used to simplify creation of the full purging "
     //                 "volumes below.");
@@ -14158,8 +14158,8 @@ CLIMiscConfigDef::CLIMiscConfigDef()
 
     def = this->add("allow_mix_temp", coBool);
     // internal use only, don't need translation
-    def->label = "Allow filaments with high/low temperature to be printed together";
-    def->tooltip = "Allow filaments with high/low temperature to be printed together.";
+    def->label = L("Allow filaments with high/low temperature to be printed together");
+    def->tooltip = L("Allow filaments with high/low temperature to be printed together.");
     def->set_default_value(new  ConfigOptionBool(false));
 }
 

@@ -1,0 +1,124 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "inlong-infinity-nozzle-width-defaults",
+  "key": "inlong-infinity-process-line-widths",
+  "type": "fact",
+  "conclusion": "INLONG and _Infinity3DP define their nine Quality line widths as nozzle-relative 100% values in the common process presets. Check all machine defaults and inherited process settings, including bridge_line_width. Bridge flow, density and minimum bead width are separate settings. Increase the vendor manifest versions for bundled changes to reach existing installations at startup. Refresh Inlong Only resources separately from the Release resource junction and preserve user overrides.",
+  "scope": "bundled-process-profiles",
+  "modules": [
+    "PresetBundle",
+    "Profiles"
+  ],
+  "tags": [
+    "process",
+    "profile",
+    "line-width"
+  ],
+  "files": [
+    "resources/profiles/INLONG.json",
+    "resources/profiles/INLONG/process/process_common.json",
+    "resources/profiles/INLONG/process/sc_process_common.json",
+    "resources/profiles/_Infinity3DP.json",
+    "resources/profiles/_Infinity3DP/process/IXBOX_DUO_common.json",
+    "resources/profiles/_Infinity3DP/process/IXBOX_common.json",
+    "resources/profiles/_Infinity3DP/process/X1_common.json",
+    "resources/profiles/_Infinity3DP/process/X2_DUO_common.json",
+    "resources/profiles/_Infinity3DP/process/X2_common.json",
+    "resources/profiles/_Infinity3DP/process/X3_common.json",
+    "resources/profiles/_Infinity3DP/process/X600HD_common.json"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG.json",
+      "sha256": "30002f49556c8f3ce50ba17718966d9cbb39a2ad112970665e1e0caf72ed9735",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "version"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/process/process_common.json",
+      "sha256": "73a0c36cb2f00859e2b54d9dce713dc7c446ef1942d8caa66a12986e0cae9027",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width fields"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/process/sc_process_common.json",
+      "sha256": "87c206ca75a69f60c3c9b04b18135a3771a009ad490074d32d8b12933b1a08d1",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width fields"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP.json",
+      "sha256": "cd9b3b7940b7338cf6a0e684fd4f16534fd3cca9ecf3810e77f7f48fef831a27",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "version"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/IXBOX_DUO_common.json",
+      "sha256": "ee876325e6e5ced450be37f4ae41bf33bf17a3cb30b2a4f3cf1bcbb05486a537",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width fields"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/IXBOX_common.json",
+      "sha256": "2327bc910e377b76c85b3d9778e63f9b81b2a5b6f746763a157c5a44f7871cb2",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width fields"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X1_common.json",
+      "sha256": "1b1ff686954d4c581bb08a88b1dba46dc4fe7e2c28c9076e6b2add5db697bd76",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width fields"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X2_DUO_common.json",
+      "sha256": "7f2cf6e9a4bf9d7e7f6ea35068723a6520ede5ed5fe1dd7143cbf096417b78d0",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width fields"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X2_common.json",
+      "sha256": "665cf8857bf6b8fb91dbd2fac51076f770e0c105994ace5dc72661498eb71ffd",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width fields"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X3_common.json",
+      "sha256": "490349687ec477d3d2204915e0a05b936e14cf00c9dd303447613b2593fcdf50",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width fields"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X600HD_common.json",
+      "sha256": "de21d5cb14fdefa26fad6dec8321769aca97ce6e3d5782f9eda8ab3f5442bf1e",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width fields"
+    }
+  ],
+  "verified_utc": "2026-12-12T22:57:34.435465+00:00",
+  "verification": {
+    "method": "Checked strict profile format and version updates. Resolved both vendor manifests and all declared machine and process pairs. Sliced a gauge in Release and Inlong Only, comparing the nine serialized line widths and seven nominal extrusion widths per output.",
+    "summary": "All 252 compatible pairs resolved to 100 percent. Each build passed 72 gauge slices covering 10 models, 63 nozzle variants and 37 process presets. Nozzle sizes ranged from 0.2 to 1.2 mm. Both packaged profile sets matched the source.",
+    "result": "passed",
+    "reviewed_by": "REPLACE_WITH_REVIEWER"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-12T22:57:34.435465+00:00"
+  },
+  "status": "active",
+  "supersedes": [],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

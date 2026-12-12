@@ -1,0 +1,127 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "inlong-infinity-surface-and-width-defaults",
+  "key": "inlong-infinity-process-line-widths",
+  "type": "fact",
+  "conclusion": "INLONG and _Infinity3DP define their nine Quality line widths as nozzle-relative 100% values in the common process presets. Check all machine defaults and inherited process settings, including bridge_line_width. Bridge flow, density and minimum bead width are separate settings. Increase the vendor manifest versions for bundled changes to reach existing installations at startup. Refresh Inlong Only resources separately from the Release resource junction and preserve user overrides. In Walls and surfaces, set_other_flow_ratios enables role-specific multipliers. Overhang wall flow is 1.03 while the other visible flow ratios are 1. These multiply the existing global print and material ratios. Keep the hidden print_flow_ratio calibration and the filament calibration separate. Verify E on matching deposited XY moves in addition to inspecting settings.",
+  "scope": "bundled-process-profiles",
+  "modules": [
+    "PresetBundle",
+    "Profiles"
+  ],
+  "tags": [
+    "process",
+    "profile",
+    "line-width",
+    "flow"
+  ],
+  "files": [
+    "resources/profiles/INLONG.json",
+    "resources/profiles/INLONG/process/process_common.json",
+    "resources/profiles/INLONG/process/sc_process_common.json",
+    "resources/profiles/_Infinity3DP.json",
+    "resources/profiles/_Infinity3DP/process/IXBOX_DUO_common.json",
+    "resources/profiles/_Infinity3DP/process/IXBOX_common.json",
+    "resources/profiles/_Infinity3DP/process/X1_common.json",
+    "resources/profiles/_Infinity3DP/process/X2_DUO_common.json",
+    "resources/profiles/_Infinity3DP/process/X2_common.json",
+    "resources/profiles/_Infinity3DP/process/X3_common.json",
+    "resources/profiles/_Infinity3DP/process/X600HD_common.json"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG.json",
+      "sha256": "34d00d38612e4d004dd99e4c445f7a9a12ff0c15822fb70122f771426280a641",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "version"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/process/process_common.json",
+      "sha256": "7cae29b578805f04a315e50c95e57c3ad3d658923d0a91638526ac5b8a523b1b",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width and wall and surface flow settings"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/process/sc_process_common.json",
+      "sha256": "099c09e4c96b9218915740d322d07cc399e9a5c2007c403a9c54bcd62b31a0ce",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width and wall and surface flow settings"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP.json",
+      "sha256": "7379538d55501a307224eb0044f24689498146958eba4965506f1b7f7a4034e1",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "version"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/IXBOX_DUO_common.json",
+      "sha256": "fdba3a204e3d7fa474849e2ec62c99e8cb6735a6cf1b06f0f6b6ba143faf2b0b",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width and wall and surface flow settings"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/IXBOX_common.json",
+      "sha256": "4511514c96f3e28f9a63ee70003bc3fb6c3e85a3c49fade82cac9b36573e1998",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width and wall and surface flow settings"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X1_common.json",
+      "sha256": "7a7f30d239a045a15aab57494c44f9a5ac1db184ebb562120fca1511c297c5e4",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width and wall and surface flow settings"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X2_DUO_common.json",
+      "sha256": "8142539c78c06562af3ea7ccf198ea0e51839c8f5f2b106c4fe73a1e4f579041",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width and wall and surface flow settings"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X2_common.json",
+      "sha256": "f84394ed33448007e5873a21dac1bde9c52b045030bfef41d95a499977f1493f",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width and wall and surface flow settings"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X3_common.json",
+      "sha256": "1e107bf38aff5291f69b132a62bba9d8736f21d7b5733d00610d69efac13c880",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width and wall and surface flow settings"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X600HD_common.json",
+      "sha256": "432150a57a5a4c41c510f874509cb201e6b9b00d967af89a4244561e613d988a",
+      "commit": "Local product changes based on 7a7df9783f762e4e2a6472d49a532400aeb83e7d",
+      "locator": "Quality line width and wall and surface flow settings"
+    }
+  ],
+  "verified_utc": "2026-12-12T23:07:40.551177+00:00",
+  "verification": {
+    "method": "Checked strict bundled profile format, versions, inheritance and all displayed roles. Re-sliced an overhang gauge with Release and Inlong Only. Compared matching relative-extrusion segments for SC12060 and X2 before and after the flow change.",
+    "summary": "All 252 declared pairs resolved to 16 expected wall and surface fields and nine 100 percent widths. Each binary passed 72 slices covering all 63 nozzle variants and 37 process presets. Matching SC12060 and X2 overhang paths extruded 3 percent more. Top and bottom rose by about 1.01 percent. Support, support interfaces, inner and outer walls and internal infill stayed unchanged.",
+    "result": "passed",
+    "reviewed_by": "REPLACE_WITH_REVIEWER"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-12T23:07:40.551177+00:00"
+  },
+  "status": "active",
+  "supersedes": [
+    "inlong-infinity-nozzle-width-defaults"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

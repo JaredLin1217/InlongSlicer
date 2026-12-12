@@ -2407,7 +2407,7 @@ msgid "Choose one file (GCODE/3MF):"
 msgstr "选择一个文件（GCODE/3MF）："
 
 msgid "Ext"
-msgstr "Ext"
+msgstr "外部"
 
 msgid "Some presets are modified."
 msgstr "预设已被修改。"
@@ -3866,7 +3866,7 @@ msgid "Check the status of current system services"
 msgstr "请检查当前系统服务状态"
 
 msgid "code"
-msgstr "代码"
+msgstr "错误代码"
 
 # AI Translated
 #. TRN Short for "description" of a connection error
@@ -5261,7 +5261,8 @@ msgid "The recommended nozzle temperature for this filament type is [%d, %d] deg
 msgstr "该耗材丝的推荐喷嘴温度是[%d, %d]摄氏度。"
 
 msgid "Adaptive Pressure Advance model validation failed:\n"
-msgstr "自适应 Pressure Advance 模型验证失败：\n"
+msgstr ""
+"自适应压力提前模型验证失败。\n"
 
 msgid ""
 "Too small max volumetric speed.\n"
@@ -5581,11 +5582,11 @@ msgstr "使用非传送带打印机，将“裙边圈数”设为大于 0 并关
 
 # AI Translated
 msgid "Skirts are unavailable for belt printers."
-msgstr "传送带打印机无法使用裙边。"
+msgstr "输送带打印机不支持裙边。"
 
 # AI Translated
 msgid "Select a brim type other than No brim to use this setting."
-msgstr "将“Brim类型”设为“无Brim”以外的选项后，才能使用此设置。"
+msgstr "请选择“无边缘”以外的边缘类型，才能使用此设置。"
 
 # AI Translated
 msgid "Enable a brim on a printer without a tilted belt to use this setting."
@@ -5605,7 +5606,7 @@ msgstr "在切片平面倾斜的传送带打印机上启用 Brim 后，才能使
 
 # AI Translated
 msgid "Enable walls or a brim to select the wall filament."
-msgstr "启用墙或 Brim 后，才能选择墙的耗材丝。"
+msgstr "请启用墙或边缘，才能选择墙的耗材丝。"
 
 # AI Translated
 msgid "Brim ear radius"
@@ -5616,7 +5617,7 @@ msgstr "边缘宽度"
 
 # AI Translated
 msgid "Set brim width above zero to edit brim ear detection."
-msgstr "将“Brim宽度”设为大于 0 后，才能编辑耳状 Brim 检测。"
+msgstr "请将边缘宽度设为大于 0 的值，才能调整鼠耳边缘检测。"
 
 # AI Translated
 msgid "Use painted brim ears or set brim width above zero to edit this setting."
@@ -6583,7 +6584,7 @@ msgstr "层时间（对数）"
 
 # AI Translated
 msgid "Pressure Advance"
-msgstr "Pressure Advance"
+msgstr "压力提前（PA）"
 
 # AI Translated
 msgid "Noop"
@@ -7943,7 +7944,7 @@ msgstr "最大体积流量"
 
 # AI Translated
 msgid "Pressure advance"
-msgstr "Pressure Advance"
+msgstr "压力提前（PA）"
 
 msgid "Flow ratio"
 msgstr "流量比例"
@@ -8987,7 +8988,7 @@ msgstr "最大体积流量校准"
 
 # AI Translated
 msgid "Pressure Advance Calibration"
-msgstr "Pressure Advance 校准"
+msgstr "压力提前（PA）校准"
 
 # AI Translated
 msgid "Flow Ratio Calibration"
@@ -10558,7 +10559,7 @@ msgstr ""
 
 # AI Translated
 msgid "Pressure Advance Test"
-msgstr "Pressure Advance 测试"
+msgstr "压力提前（PA）测试"
 
 msgid "INFO:"
 msgstr "信息："
@@ -13609,7 +13610,7 @@ msgstr "该材料的推荐喷嘴温度范围。0表示未设置"
 
 # AI Translated
 msgid "Flow ratio and Pressure Advance"
-msgstr "流量比例和 Pressure Advance"
+msgstr "流量比例与压力提前（PA）"
 
 # AI Translated
 msgid "Print chamber temperature"
@@ -13773,7 +13774,7 @@ msgstr "启用空气过滤并勾选“完成时”后，才能编辑排气风扇
 
 # AI Translated
 msgid "Enable pressure advance to use this setting."
-msgstr "启用 Pressure Advance 后，才能使用此设置。"
+msgstr "请启用压力提前（PA），才能使用此设置。"
 
 # AI Translated
 msgid "Select this bed type or enable support for multiple bed types in the printer profile to show its temperature settings."
@@ -17139,11 +17140,11 @@ msgid "Speed of internal bridges. If the value is expressed as a percentage, it 
 msgstr "内部桥接的速度。如果以%表示，将基于桥接速度计算。默认值为150%。"
 
 msgid "This is the distance from the model to the outermost brim line."
-msgstr "从模型到最外圈Brim走线的距离。"
+msgstr "模型至最外圈边缘线的距离。"
 
 # AI Translated
 msgid "Leading brim length"
-msgstr "前缘 Brim 长度"
+msgstr "边缘前伸长度"
 
 # AI Translated
 msgid ""
@@ -17165,7 +17166,7 @@ msgstr ""
 
 # AI Translated
 msgid "Extra brim width"
-msgstr "额外 Brim 宽度"
+msgstr "额外边缘宽度"
 
 # AI Translated
 msgid ""
@@ -17217,7 +17218,7 @@ msgstr ""
 "注意：所得的值不会受首层流量比例的影响。"
 
 msgid "Brim follows compensated outline"
-msgstr "边缘 遵循补偿轮廓"
+msgstr "边缘沿补偿后的轮廓生成"
 
 # AI Translated
 msgid ""
@@ -17913,17 +17914,17 @@ msgstr ""
 "最终的对象流量比例是此值乘以耗材丝流量比例。"
 
 msgid "Enable pressure advance"
-msgstr "启用 Pressure Advance"
+msgstr "启用压力提前（PA）"
 
 msgid "Enable pressure advance, auto calibration result will be overwritten once enabled."
 msgstr "启用 Pressure Advance，一旦启用会覆盖自动检测的结果。"
 
 # AI Translated
 msgid "Pressure advance (Klipper) AKA Linear advance factor (Marlin)."
-msgstr "Pressure Advance（Klipper），即 Marlin 中的 Linear Advance 系数。"
+msgstr "Klipper 的压力提前（Pressure Advance），相当于 Marlin 的线性提前（Linear Advance）系数。"
 
 msgid "Enable adaptive pressure advance (beta)"
-msgstr "启用自适应 Pressure Advance（试验）"
+msgstr "启用自适应压力提前（测试版）"
 
 # AI Translated
 #, no-c-format, no-boost-format
@@ -17943,7 +17944,7 @@ msgstr ""
 "\n"
 
 msgid "Adaptive pressure advance measurements (beta)"
-msgstr "自适应 Pressure Advance 参数（试验）"
+msgstr "自适应压力提前测量值（测试版）"
 
 # AI Translated
 #, no-c-format, no-boost-format
@@ -17972,7 +17973,7 @@ msgstr ""
 
 # AI Translated
 msgid "Enable adaptive pressure advance within features (beta)"
-msgstr "在特征内启用自适应 Pressure Advance（试验）"
+msgstr "在特征内启用自适应压力提前（测试版）"
 
 # AI Translated
 msgid ""
@@ -17990,7 +17991,7 @@ msgstr ""
 
 # AI Translated
 msgid "Static pressure advance for bridges"
-msgstr "桥接的静态 Pressure Advance"
+msgstr "桥接的固定压力提前值"
 
 # AI Translated
 msgid ""
@@ -18735,19 +18736,19 @@ msgstr "首层的打印加速度。限制加速度可以改善与热床的粘接
 
 # AI Translated
 msgid "Enable accel_to_decel"
-msgstr "启用 accel_to_decel"
+msgstr "启用加减速比例（accel_to_decel）"
 
 msgid "Klipper's max_accel_to_decel will be adjusted automatically."
 msgstr "Klipper的max_accel_to_decel将被自动调整。"
 
 # AI Translated
 msgid "accel_to_decel"
-msgstr "accel_to_decel"
+msgstr "加减速比例（accel_to_decel）"
 
 # AI Translated
 #, no-c-format, no-boost-format
 msgid "Klipper's max_accel_to_decel will be adjusted to this % of acceleration."
-msgstr "Klipper 的 max_accel_to_decel 将调整为加速度的此百分比。"
+msgstr "将 Klipper 的 max_accel_to_decel 设为加速度乘以此百分比。"
 
 msgid "Default jerk."
 msgstr "默认抖动。"
@@ -20896,23 +20897,23 @@ msgid "The wipe speed is determined by the speed setting specified in this confi
 msgstr "擦拭速度是根据此配置中指定的速度设置确定的。如果该值以百分比形式表示（例如80%），则将根据上方的空驶速度设置进行计算。该参数的默认值为80%。"
 
 msgid "Skirt distance"
-msgstr "Skirt距离"
+msgstr "裙边距离"
 
 # AI Translated
 msgid "This is the distance from the skirt to the brim or the object."
 msgstr "从裙边到模型或者Brim的距离。"
 
 msgid "Skirt start point"
-msgstr "Skirt起始点"
+msgstr "裙边起始位置"
 
 msgid "Angle from the object center to skirt start point. Zero is the most right position, counter clockwise is positive angle."
 msgstr "从模型中心到skirt起始点的角度。0是最右边的位置，逆时针是正角度。"
 
 msgid "Skirt height"
-msgstr "Skirt高度"
+msgstr "裙边高度"
 
 msgid "Number of skirt layers: usually only one"
-msgstr "裙边有多少层。通常只有一层"
+msgstr "裙边的层数，通常只有一层。"
 
 msgid "Single loop after first layer"
 msgstr "首层后单圈"
@@ -20935,7 +20936,7 @@ msgstr ""
 "启用 = 裙边与最高的打印对象一样高。否则使用“裙边高度”。"
 
 msgid "Skirt type"
-msgstr "Skirt类型"
+msgstr "裙边类型"
 
 msgid "Combined - single skirt for all objects, Per object - individual object skirt."
 msgstr "合并 - 所有对象共用一个skirt，Per object - 每个对象单独的skirt。"
@@ -20944,19 +20945,19 @@ msgid "Per object"
 msgstr "按对象"
 
 msgid "Skirt loops"
-msgstr "Skirt圈数"
+msgstr "裙边圈数"
 
 msgid "This is the number of loops for the skirt. 0 means the skirt is disabled."
 msgstr "裙边的圈数。0表示关闭裙边。"
 
 msgid "Skirt speed"
-msgstr "Skirt速度"
+msgstr "裙边速度"
 
 msgid "Speed of skirt, in mm/s. Zero means use default layer extrusion speed."
 msgstr "skirt速度，单位为mm/s。0表示使用默认的层挤出速度。"
 
 msgid "Skirt minimum extrusion length"
-msgstr "Skirt最小挤出长度"
+msgstr "裙边最小挤出长度"
 
 # AI Translated
 msgid ""
@@ -40944,7 +40945,7 @@ msgid "Reading"
 msgstr "读取中"
 
 msgid "Reset direction"
-msgstr ""
+msgstr "重置方向"
 
 #, boost-format
 msgid "Filament count exceeds the maximum number that painting tool supports. Only the first %1% filaments will be available in painting tool."
@@ -41039,7 +41040,7 @@ msgid "InlongSliced Combo"
 msgstr "InlongSliced 组合"
 
 msgid "Inlong Badge"
-msgstr ""
+msgstr "Inlong 徽章"
 
 msgid "Inlong Tolerance Test"
 msgstr "Inlong误差测试"
@@ -41051,7 +41052,7 @@ msgid "Filament "
 msgstr "耗材丝"
 
 msgid "Please check the network connection of the printer and InlongSlicer."
-msgstr ""
+msgstr "请检查打印机与 InlongSlicer 的网络连接。"
 
 msgid "hotend"
 msgstr "热端"
@@ -41118,7 +41119,7 @@ msgid "Filaments %s cannot be printed directly on the surface of this plate."
 msgstr "耗材 %s 不能直接打印在该板的表面上。"
 
 msgid "Hostname or IP"
-msgstr ""
+msgstr "主机名称或 IP 地址"
 
 msgid "will be closed before creating a new model. Do you want to continue?"
 msgstr "将会被关闭以创建新模型，是否继续?"
@@ -41656,7 +41657,7 @@ msgid "Find on Inlong Cloud"
 msgstr "在 Inlong Cloud 上查找"
 
 msgid "with InlongSlicer so that Inlong can open models from"
-msgstr ""
+msgstr "与 InlongSlicer 建立关联，让 Inlong 能从以下来源打开模型"
 
 #, c-format, boost-format
 msgid "Cost %dg filament and %d changes more than optimal grouping."
@@ -41724,10 +41725,10 @@ msgid "Repair canceled"
 msgstr "修复被取消"
 
 msgid "Downloading new vendor profile(s): "
-msgstr ""
+msgstr "正在下载新的厂商配置文件… "
 
 msgid "Failed to download vendor profile(s): "
-msgstr ""
+msgstr "无法下载厂商配置文件。 "
 
 # AI Translated
 #, boost-format
@@ -41775,24 +41776,36 @@ msgid ""
 "InlongSlicer will automatically cap the jerk speed to ensure it doesn't surpass the printer's capabilities.\n"
 "You can adjust the maximum jerk setting in your printer's configuration to get higher speeds."
 msgstr ""
+"抖动设置超过打印机的上限（machine_max_jerk_x/machine_max_jerk_y）。\n"
+"InlongSlicer 会自动限制抖动，使其不超过设备上限。\n"
+"若需要更高的速度，可在打印机设置中调整最大抖动。"
 
 msgid ""
 "Junction deviation setting exceeds the printer's maximum value (machine_max_junction_deviation).\n"
 "InlongSlicer will automatically cap the junction deviation to ensure it doesn't surpass the printer's capabilities.\n"
 "You can adjust the machine_max_junction_deviation value in your printer's configuration to get higher limits."
 msgstr ""
+"结点偏差设置超过打印机的上限（machine_max_junction_deviation）。\n"
+"InlongSlicer 会自动限制结点偏差，使其不超过设备上限。\n"
+"若需要提高上限，可在打印机设置中调整 machine_max_junction_deviation。"
 
 msgid ""
 "The acceleration setting exceeds the printer's maximum acceleration (machine_max_acceleration_extruding).\n"
 "InlongSlicer will automatically cap the acceleration speed to ensure it doesn't surpass the printer's capabilities.\n"
 "You can adjust the machine_max_acceleration_extruding value in your printer's configuration to get higher speeds."
 msgstr ""
+"加速度设置超过打印机的最大加速度（machine_max_acceleration_extruding）。\n"
+"InlongSlicer 会自动限制加速度，使其不超过设备上限。\n"
+"若需要更高的速度，可在打印机设置中调整 machine_max_acceleration_extruding。"
 
 msgid ""
 "The travel acceleration setting exceeds the printer's maximum travel acceleration (machine_max_acceleration_travel).\n"
 "InlongSlicer will automatically cap the travel acceleration speed to ensure it doesn't surpass the printer's capabilities.\n"
 "You can adjust the machine_max_acceleration_travel value in your printer's configuration to get higher speeds."
 msgstr ""
+"空驶加速度设置超过打印机的最大空驶加速度（machine_max_acceleration_travel）。\n"
+"InlongSlicer 会自动限制空驶加速度，使其不超过设备上限。\n"
+"若需要更高的速度，可在打印机设置中调整 machine_max_acceleration_travel。"
 
 msgid ""
 "Line width of the Bridge. If expressed as a %, it will be computed over the nozzle diameter.\n"
@@ -42463,7 +42476,7 @@ msgid "Export to InlongCloud"
 msgstr "导出到 InlongCloud"
 
 msgid "Inlong Preset Bundle (*.inlong_bundle)|*.inlong_bundle"
-msgstr ""
+msgstr "Inlong 预设包 (*.inlong_bundle)|*.inlong_bundle"
 
 msgid "Performing desktop integration failed - could not create Gcodeviewer desktop file. Inlong Slicer desktop file was probably created successfully."
 msgstr "执行桌面集成失败：无法创建 Gcodeviewer 桌面文件。Inlong Slicer 桌面文件可能已成功创建。"
@@ -43354,3 +43367,1345 @@ msgstr "模型为空，将不应用流量补偿。"
 #, c-format, boost-format
 msgid "Flow Compensation Model: %s"
 msgstr "流量补偿模型：%s"
+
+msgid "MCP server"
+msgstr "MCP 服务器"
+
+msgid "Printer asset plugins"
+msgstr "打印机资源插件"
+
+msgid "Resource printer asset plugins whose bed model or texture this printer uses."
+msgstr "提供此打印机所用打印板模型或纹理的资源插件。"
+
+msgid "Printer plugins used"
+msgstr "使用的打印机插件"
+
+msgid "Plugin capabilities referenced by this printer preset, stored as name;uuid;capability."
+msgstr "此打印机预设引用的插件功能，以 name;uuid;capability 格式保存。"
+
+msgid "When enabled on a height range modifier, this Z band is printed in spiral vase mode (single continuous wall, no infill or top solid layers). Use with wall loops = 1 and zero infill. Global Spiral vase in print settings overrides this. Unlike global Spiral vase, there are no solid bottom layers inside the band: spiral slicing starts on the first layer of the modifier. Place solid floors and walls in the print settings below the band; the slicer adds top solid layers on the last normal layer before the band."
+msgstr "在高度范围修改器中启用后，指定的 Z 高度区间会以旋转花瓶打印（单道连续墙，无填充与顶部实心层）。请将墙层数设为 1、填充密度设为 0。全局打印设置中的旋转花瓶优先。此区间内没有实心底层，从修改器的第一层就开始螺旋切片。请在此区间下方的打印设置中安排实心底层与墙。切片器会在进入此区间前的最后一个一般层加上顶部实心层。"
+
+msgid "Only one wall on bottom surfaces"
+msgstr "底面单层墙"
+
+msgid ""
+"Use only one wall on bottom surfaces above the first layer, such as the underside of a part or a ledge printed on supports, to give more space to the bottom infill pattern. Overhangs printed without supports lose their inner walls too.\n"
+"\n"
+"Bottom surfaces narrower than the one wall threshold keep their walls."
+msgstr ""
+"首层以上的底面只打印一道墙，为底面填充图案留出更多空间。例如零件底面或由支撑托住的凸台底面。没有支撑的悬垂区域也会移除内墙。\n"
+"\n"
+"宽度小於单层墙阈值的底面会保留原有的墙。"
+
+#, no-c-format, no-boost-format
+msgid ""
+"Enable this option to slow down printing in areas where perimeters may have curled upwards.\n"
+"For example, additional slowdown will be applied when printing overhangs on sharp corners like the front of the Benchy hull, reducing curling which compounds over multiple layers.\n"
+"\n"
+"It is generally recommended to have this option switched on unless your printer cooling is powerful enough or the print speed is slow enough that perimeter curling does not happen.\n"
+"If printing with a high external perimeter speed, this parameter may introduce wall artifacts when slowing down, due to the potentially large variance in print speeds causing the extruder to be unable to keep up with the requested flow change.\n"
+"Root cause of these artifacts is most likely PA tuning being slightly off, especially when combined with a high PA smooth time.\n"
+"\n"
+"Recommendations when enabling this option:\n"
+"1. Reduce Pressure Advance smooth time to 0.015 - 0.02 so the extruder reacts quickly to the speed changes.\n"
+"2. Increase the minimum print speeds to limit the magnitude of the slowdown and reduce the variance between fast and slow segments.\n"
+"3. If artifacts still appear, enable Extrusion Rate Smoothing (ERS) to further smooth the flow transitions.\n"
+"\n"
+"Note: When this option is enabled, overhang perimeters are treated like overhangs, meaning the overhang speed is applied even if the overhanging perimeter is part of a bridge.\n"
+"For example, when the perimeters are 100% overhanging, with no wall supporting them from underneath, the 75-87% overhang speed will be applied, limited by the bridge speed."
+msgstr ""
+"启用后，在轮廓可能向上翘起的区域降低打印速度。\n"
+"例如打印 Benchy 船头等尖角处的悬垂部分时，会进一步降速，减少逐层累积的翘曲。\n"
+"\n"
+"一般建议启用。若打印机的冷却能力够强，或打印速度够低，轮廓不会翘起，则可禁用。\n"
+"外墙打印速度较高时，降速可能使速度变化过大，挤出机无法及时调整流量，造成墙面瑕疵。\n"
+"这些瑕疵通常与压力提前（PA）校准略有偏差有关，尤其是在 PA 平滑时间较长时。\n"
+"\n"
+"启用时建议按照以下步骤操作。\n"
+"1. 将压力提前平滑时间降至 0.015 至 0.02，让挤出机能快速响应速度变化。\n"
+"2. 提高最低打印速度，限制降速幅度，缩小快慢区段的速度差。\n"
+"3. 若仍有瑕疵，请启用挤出速率平滑（ERS），让流量变化更平顺。\n"
+"\n"
+"注意，启用后，即使悬垂轮廓是桥接的一部分，也会应用悬垂速度。\n"
+"例如轮廓 100% 悬垂、下方完全没有墙承托时，会使用 75-87% 的悬垂速度，且不超过桥接速度。"
+
+#, no-c-format, no-boost-format
+msgid ""
+"Speeds for walls that overhang the layer below, by how much of their line width overhangs. The speed blends from the wall speed at 10% to each speed in turn, and reaches each one at the top of its range.\n"
+"Above 87%, the last speed holds while \"Slow down for curled perimeters\" is on. Otherwise the speed blends into the external bridge speed at 100%.\n"
+"A percentage is taken of the outer wall speed for outer walls, and of the inner wall speed for inner walls. 0 keeps the wall speed at that point."
+msgstr ""
+"根据线宽超出下层的比例设置悬垂墙的打印速度。悬垂比例从 10% 开始，速度从原本的墙速逐段平滑过渡，到达各区间上限时达到该区间的设置速度。\n"
+"超过 87% 时，若启用“翘边降速”，会维持最后一段的速度。否则会逐渐过渡，在 100% 时达到外部桥接速度。\n"
+"使用百分比时，外墙以外墙速度为基准，内墙以内墙速度为基准。设为 0 会在该点保留原本的墙速。"
+
+msgid ""
+"Speed of the externally visible bridge extrusions.\n"
+"\n"
+"In addition, if Slow down for curled perimeters is disabled, it will be the print speed of overhang walls that are supported by less than 13%, whether they are part of a bridge or an overhang.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and \"Max external volumetric speed\"."
+msgstr ""
+"从外部可见的桥接线条打印速度。\n"
+"\n"
+"禁用“翘边降速”时，底部承托比例低于 13% 的悬垂墙也会使用此速度，包含桥接和其他悬垂区域。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”和“最大外部体积流量”限制。"
+
+msgid ""
+"Speed of internal bridges. If the value is expressed as a percentage, it will be calculated based on the bridge_speed. Default value is 150%.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+"内部桥接的打印速度。若使用百分比，会以桥接速度（bridge_speed）为基准计算。默认值为 150%。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制。"
+
+msgid ""
+"Filament to print the brim.\n"
+"\"Default\" prints it with the first filament that prints the object on the first layer."
+msgstr ""
+"打印边缘（Brim）使用的耗材丝。\n"
+"选择“默认”时，会使用首层最先打印对象的耗材丝。"
+
+msgid ""
+"The direction change at a corner is measured over a window of this length along the outline.\n"
+"The window grows while the outline keeps curving, so a rounded corner counts as one corner once its whole turn is seen.\n"
+"0 to measure the angle at every vertex without smoothing."
+msgstr ""
+"沿轮廓取此长度的区段，量测转角处的方向变化。\n"
+"只要轮廓持续弯曲，量测区段就会延长，让整个圆角在转向完成后计为一个转角。\n"
+"设为 0 时，会直接量测每个顶点的角度，不做平滑处理。"
+
+msgid "Contour Concentric"
+msgstr "轮廓同心"
+
+msgid "Bottom surface expansion"
+msgstr "底面扩展"
+
+msgid ""
+"Expands the bottom surfaces above the first layer, bridges included, by this distance to connect distinct bottom surfaces and fill gaps.\n"
+"Useful for cases where a bottom surface is interrupted by the part it rests on, such as a plate printed over posts. Expanding it lets the bottom or bridge infill run across the posts as one continuous layer, anchored on them.\n"
+"A bottom surface never grows into a top surface."
+msgstr ""
+"将首层以上的底面（含桥接）向外扩展指定距离，连接分离的底面并填补间隙。\n"
+"适用于底面被下方零件隔开的情况，例如在立柱上打印平板。扩展后，底面或桥接填充可连续跨过立柱，并固定在立柱上。\n"
+"底面不会延伸到顶面。"
+
+msgid "Bottom expansion wall margin"
+msgstr "底面扩展与墙的间距"
+
+msgid ""
+"Using “Bottom surface expansion” may cause a surface that did not previously touch the model's outer walls to now do so.\n"
+"This can cause contraction marks on the outer walls.\n"
+"By adding a small margin, this contraction will not occur directly on the walls, thereby preventing a visible mark."
+msgstr ""
+"“底面扩展”可能使原本未接触模型外墙的底面碰到外墙。\n"
+"这可能在外墙留下收缩痕迹。\n"
+"预留少许间距可避免收缩直接发生在墙面上，减少可见痕迹。"
+
+msgid "Bottom expansion direction"
+msgstr "底面扩展方向"
+
+msgid ""
+"Direction in which the bottom surface expansion grows.\n"
+" - Inward grows into the holes and gaps left by the parts a bottom surface rests on, such as posts under a plate.\n"
+" - Outward grows the outer edge of the surface further over the part it rests on, connecting surfaces that part separates.\n"
+" - Inward and Outward does both."
+msgstr ""
+"设置底面扩展的方向。\n"
+" - 向内会填入下方零件留下的孔洞与间隙，例如平板下方立柱所在的位置。\n"
+" - 向外会将底面的外缘延伸到下方零件上，连接被该零件隔开的底面。\n"
+" - 向内与向外会同时沿两个方向扩展。"
+
+msgid ""
+"Direction in which top surfaces are filled when using a center-based pattern (Concentric, Contour Concentric, Spiral Inset, Archimedean Chords, Octagram Spiral).\n"
+"Outward starts at the center of the surface, so any excess material is pushed towards the edge where it is least visible. Inward starts at the edge and ends with the tight curves at the center.\n"
+"Default uses shortest-path ordering, which may run in either direction."
+msgstr ""
+"使用以中心为基准的图案（同心、轮廓同心、螺旋内缩、阿基米德和弦、八角螺旋）时的顶面填充方向。\n"
+"向外从中心开始，将多余材料推向较不显眼的边缘。向内从边缘开始，最后打印中心的小半径曲线。\n"
+"默认按最短路径排序，可能采用任一方向。"
+
+msgid ""
+"Direction in which bottom surfaces are filled when using a center-based pattern (Concentric, Contour Concentric, Spiral Inset, Archimedean Chords, Octagram Spiral).\n"
+"Inward starts each surface with the wider outer curves, which improves first layer adhesion on build plates where the tight curves at the center may not stick. Outward starts at the center, pushing any excess material towards the edge.\n"
+"Default uses shortest-path ordering, which may run in either direction."
+msgstr ""
+"使用以中心为基准的图案（同心、轮廓同心、螺旋内缩、阿基米德和弦、八角螺旋）时的底面填充方向。\n"
+"向内会先打印外侧较宽的曲线，适用于中心小半径曲线不易粘附的打印板，可提升首层附著力。向外从中心开始，将多余材料推向边缘。\n"
+"默认按最短路径排序，可能采用任一方向。"
+
+msgid "Top surface global fill"
+msgstr "顶面整体填充"
+
+msgid ""
+"Fills each top surface in a single sweep across its holes, instead of filling the areas around the holes one after the other. This avoids a visible line where those areas meet, but the extra travel takes longer.\n"
+"Available for the Monotonic line, Rectilinear, Aligned Rectilinear, Contour Concentric, Archimedean Chords and Octagram Spiral patterns. The Outward and Inward fill orders already print this way."
+msgstr ""
+"一次扫过整个顶面，跨越孔洞依序填充，避免分区填充时在孔洞周围的交界留下可见接线，但会增加空驶时间。\n"
+"适用於单调线、直线、直线排列、轮廓同心、阿基米德和弦及八角螺旋图案。向外与向内的填充顺序已采用此方式。"
+
+msgid "Bottom surface global fill"
+msgstr "底面整体填充"
+
+msgid ""
+"Fills each bottom surface in a single sweep across its holes, instead of filling the areas around the holes one after the other. This avoids a visible line where those areas meet, but the extra travel takes longer.\n"
+"Available for the Monotonic line, Rectilinear, Aligned Rectilinear, Contour Concentric, Archimedean Chords and Octagram Spiral patterns. The Outward and Inward fill orders already print this way."
+msgstr ""
+"一次扫过整个底面，跨越孔洞依序填充，避免分区填充时在孔洞周围的交界留下可见接线，但会增加空驶时间。\n"
+"适用於单调线、直线、直线排列、轮廓同心、阿基米德和弦及八角螺旋图案。向外与向内的填充顺序已采用此方式。"
+
+msgid ""
+"This is the printing speed for the outer walls of parts. These are generally printed slower than inner walls for higher quality.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and \"Max external volumetric speed\"."
+msgstr ""
+"零件外墙的打印速度。为了提升表面质量，外墙通常比内墙印得慢。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”和“最大外部体积流量”限制。"
+
+msgid ""
+"This separate setting will affect the speed of perimeters having radius <= small_perimeter_threshold (usually holes). If expressed as percentage (for example: 80%) it will be calculated on the outer wall speed setting above.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and, on outer walls, \"Max external volumetric speed\"."
+msgstr ""
+"单独设置半径小于或等于微小部位阈值（small_perimeter_threshold）的轮廓速度，通常用于孔洞。若使用百分比（例如 80%），会以上方的外墙速度为基准计算。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制，外墙还会受“最大外部体积流量”限制。"
+
+msgid ""
+"Same as \"Small perimeters\", but for supports. This separate setting will affect the speed of support for areas <= `small_support_perimeter_threshold`. If expressed as a percentage (for example: 80%), it will be calculated on the support or support interface speed setting above.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+"与“微小部位”相同，适用于支撑。单独设置面积小于或等于 small_support_perimeter_threshold 的支撑区域速度。若使用百分比（例如 80%），会以上方的支撑或支撑面速度为基准计算。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制。"
+
+msgid "Volumetric speeds"
+msgstr "体积流量模式"
+
+msgid ""
+"Set the speed of each feature as a volumetric flow (mm³/s) instead of a linear speed (mm/s). Each line is then printed at its feature's flow divided by the line's cross section, so lines of different width or height extrude the same flow. A volumetric speed expressed as a percentage is calculated on the filament's \"Max volumetric speed\", which still limits every speed, as \"Max external volumetric speed\" does for the visible features.\n"
+"\n"
+"Small perimeter, overhang, ironing and travel speeds keep their own settings, applied over the resulting speeds. Calibration prints ignore this option."
+msgstr ""
+"以体积流量（mm³/s）设置各类路径的速度，将该类路径的流量除以每条线的截面积，即可得到打印速度（mm/s）。如此一来，线宽或层高不同的线条也能维持相同流量。若使用百分比，会以耗材丝的“最大体积流量”为基准。所有速度仍受此值限制，可见的路径另受“最大外部体积流量”限制。\n"
+"\n"
+"微小部位、悬垂、熨烫及空驶会保留各自的速度设置，应用于换算后的速度。校准打印会忽略此选项。"
+
+msgid ""
+"Volumetric flow of this feature when volumetric speeds are enabled. If expressed as a percentage, it is calculated on the filament's \"Max volumetric speed\".\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+"启用体积流量模式时，此值指定这类路径的体积流量。若使用百分比，会以耗材丝的“最大体积流量”为基准计算。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制。"
+
+msgid ""
+"Volumetric flow of this feature when volumetric speeds are enabled. If expressed as a percentage, it is calculated on the filament's \"Max volumetric speed\".\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and, on outer walls, \"Max external volumetric speed\"."
+msgstr ""
+"启用体积流量模式时，此值指定这类路径的体积流量。若使用百分比，会以耗材丝的“最大体积流量”为基准计算。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制，外墙还会受“最大外部体积流量”限制。"
+
+msgid ""
+"Volumetric flow of this feature when volumetric speeds are enabled. If expressed as a percentage, it is calculated on the filament's \"Max volumetric speed\".\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and \"Max external volumetric speed\"."
+msgstr ""
+"启用体积流量模式时，此值指定这类路径的体积流量。若使用百分比，会以耗材丝的“最大体积流量”为基准计算。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”和“最大外部体积流量”限制。"
+
+msgid ""
+"Volumetric flow of this feature when volumetric speeds are enabled. If expressed as a percentage, it is calculated on the filament's \"Max volumetric speed\".\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and, unless the surface is ironed, \"Max external volumetric speed\"."
+msgstr ""
+"启用体积流量模式时，此值指定这类路径的体积流量。若使用百分比，会以耗材丝的“最大体积流量”为基准计算。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制。若表面未熨烫，还会受“最大外部体积流量”限制。"
+
+msgid "First layer volumetric speed"
+msgstr "首层体积流量"
+
+msgid "mm³/s or %"
+msgstr "mm³/s 或 %"
+
+msgid "First layer infill volumetric speed"
+msgstr "首层填充体积流量"
+
+msgid "Inner wall volumetric speed"
+msgstr "内墙体积流量"
+
+msgid "Sparse infill volumetric speed"
+msgstr "稀疏填充体积流量"
+
+msgid "Internal solid infill volumetric speed"
+msgstr "内部实心填充体积流量"
+
+msgid "Top surface volumetric speed"
+msgstr "顶面体积流量"
+
+msgid "Gap infill volumetric speed"
+msgstr "缝隙填充体积流量"
+
+msgid "Support volumetric speed"
+msgstr "支撑体积流量"
+
+msgid "Support interface volumetric speed"
+msgstr "支撑面体积流量"
+
+msgid "External bridge volumetric speed"
+msgstr "外部桥接体积流量"
+
+msgid "Internal bridge volumetric speed"
+msgstr "内部桥接体积流量"
+
+msgid ""
+"This option sets the min point for the allowed bed mesh area. Due to the probe's XY offset, most printers are unable to probe the entire bed. To ensure the probe point does not go outside the bed area, the minimum and maximum points of the bed mesh should be set appropriately. InlongSlicer ensures that adaptive_bed_mesh_min/adaptive_bed_mesh_max values do not exceed these min/max points. This information can usually be obtained from your printer manufacturer.\n"
+"\n"
+"The default setting is (-99999, -99999), which means there are no limits, thus allowing probing across the entire bed."
+msgstr ""
+"设置允许探测的热床网格区域最小坐标。由于探针有 XY 偏移，大部分打印机无法探测整个热床。请正确设置热床网格的最小和最大坐标，以免探测点超出热床。InlongSlicer 会确保 adaptive_bed_mesh_min 和 adaptive_bed_mesh_max 不超出这些界限。通常可向打印机制造商取得这些数据。\n"
+"\n"
+"默认值为 (-99999, -99999)，表示不设限，允许探测整个热床。"
+
+msgid ""
+"This option sets the max point for the allowed bed mesh area. Due to the probe's XY offset, most printers are unable to probe the entire bed. To ensure the probe point does not go outside the bed area, the minimum and maximum points of the bed mesh should be set appropriately. InlongSlicer ensures that adaptive_bed_mesh_min/adaptive_bed_mesh_max values do not exceed these min/max points. This information can usually be obtained from your printer manufacturer.\n"
+"\n"
+"The default setting is (99999, 99999), which means there are no limits, thus allowing probing across the entire bed."
+msgstr ""
+"设置允许探测的热床网格区域最大坐标。由于探针有 XY 偏移，大部分打印机无法探测整个热床。请正确设置热床网格的最小和最大坐标，以免探测点超出热床。InlongSlicer 会确保 adaptive_bed_mesh_min 和 adaptive_bed_mesh_max 不超出这些界限。通常可向打印机制造商取得这些数据。\n"
+"\n"
+"默认值为 (99999, 99999)，表示不设限，允许探测整个热床。"
+
+msgid "Max external volumetric speed"
+msgstr "最大外部体积流量"
+
+msgid ""
+"Lower volumetric speed limit for the visible external features: outer walls, external bridges and overhang walls, and top surfaces that are not ironed. It applies on top of the max volumetric speed. 0 means no extra limit.\n"
+"\n"
+"Set it to the highest flow at which this material still prints glossy, to keep the surface finish while the rest of the print runs at the max volumetric speed."
+msgstr ""
+"在最大体积流量的基础上，为外墙、外部桥接、悬垂墙及未熨烫的顶面等外露区域设置更低的流量上限。设为 0 表示不额外限制。\n"
+"\n"
+"建议设为此材料仍能印出光泽表面的最高流量，让外表维持光泽，其他区域仍能使用最大体积流量打印。"
+
+msgid "Sparse infill strategy"
+msgstr "稀疏填充策略"
+
+msgid ""
+"How the lines of the Grid, Triangles, Tri-hexagon, Cubic, Quarter Cubic, Adaptive Cubic and Support Cubic patterns meet.\n"
+" - Default: crossing with a single line, non-crossing with multiline infill.\n"
+" - Crossing: the lines run straight across each other. With multiline infill, the lines of two walls overlap where they cross.\n"
+" - Non-crossing: the lines turn back where they meet instead of crossing, so the walls touch without overlapping."
+msgstr ""
+"设置网格、三角形、内六边形、立方体、四分之一立方体、自适应立方体和支撑立方体图案的线条相接方式。\n"
+" - 默认为单线填充时交叉，多线填充时不交叉。\n"
+" - 交叉时线条直行穿过彼此。使用多线填充时，两道墙的线条会在交叉处重叠。\n"
+" - 不交叉时线条会在相遇处折返，让墙彼此接触且不重叠。"
+
+msgid "Crossing"
+msgstr "交叉"
+
+msgid "Non-crossing"
+msgstr "不交叉"
+
+msgid ""
+"This is the speed for the walls and brim of the first layer.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and, on outer walls, \"Max external volumetric speed\"."
+msgstr ""
+"首层的墙与边缘（Brim）的打印速度。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制，外墙还会受“最大外部体积流量”限制。"
+
+msgid ""
+"This is the speed for the first layer except for walls and brim, such as infill, gap fill and support.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+"首层除了墙与边缘（Brim）以外的打印速度，适用于填充、缝隙填充与支撑等。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制。"
+
+#, no-c-format, no-boost-format
+msgid ""
+"Fuzzy skin generation mode. Works only with Arachne!\n"
+"Displacement: Classic mode when the pattern is formed by shifting the nozzle sideways from the original path.\n"
+"Extrusion: The mode when the pattern formed by the amount of extruded plastic. This is the fast and straight algorithm without unnecessary nozzle shake that gives a smooth pattern. But it is more useful for forming loose walls in the entire they array.\n"
+"Combined: Joint mode [Displacement] + [Extrusion]. The appearance of the walls is similar to [Displacement] Mode, but it leaves no pores between the perimeters.\n"
+"\n"
+"Attention! The [Extrusion] and [Combined] modes works only the fuzzy_skin_thickness parameter not more than the thickness of printed loop. At the same time, the width of the extrusion for a particular layer should also not be below a certain level. It is usually equal 15-25% of a layer height. Therefore, the maximum fuzzy skin thickness with a perimeter width of 0.4 mm and a layer height of 0.2 mm will be 0.4-(0.2*0.25)=±0.35mm! If you enter a higher parameter than this, the error Flow::spacing() will displayed, and the model will not be sliced. You can choose this number until this error is repeated."
+msgstr ""
+"绒毛表面生成模式，仅适用于 Arachne。\n"
+"位移模式以经典方式让喷嘴沿原始路径左右偏移，形成纹理。\n"
+"挤出模式通过改变挤出量形成纹理。算法快速直接，能减少喷嘴不必要的晃动，使纹理平顺，较适合在整个墙体形成疏松的结构。\n"
+"合并模式同时使用“位移”与“挤出”。墙面外观接近位移模式，但各道墙之间不会留下孔隙。\n"
+"\n"
+"注意，“挤出”与“合并”模式要求绒毛表面厚度（fuzzy_skin_thickness）不超过打印轮廓的线宽。每层的挤出宽度也必须保留一定的下限，通常为层高的 15-25%。因此，线宽 0.4 mm、层高 0.2 mm 时，最大绒毛表面厚度为 0.4-(0.2*0.25)=±0.35 mm。若设置过高，会出现 Flow::spacing() 错误，模型将无法切片。请逐步调低此值，直到不再出现错误。"
+
+msgid ""
+"This is the speed for gap infill. Gaps usually have irregular line width and should be printed more slowly.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+"缝隙填充的打印速度。缝隙的线宽通常不规则，建议以较低的速度打印。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制。"
+
+msgid ""
+"Do not write the CONFIG_BLOCK (slicer configuration key/value pairs) into the G-code file. This can help with printers whose firmware crashes when parsing these comment lines (e.g. Anycubic go-klipper).\n"
+"\n"
+"Note: the G-code file will no longer contain slicer settings, so importing it back into InlongSlicer will not restore the configuration."
+msgstr ""
+"不将 CONFIG_BLOCK（切片设置的键和值）写入 G-code 文件。部分打印机的固件（例如 Anycubic go-klipper）在解析这些注解时会崩溃，可借此避免。\n"
+"\n"
+"注意，G-code 文件将不再包含切片设置，因此重新导入 InlongSlicer 时无法还原设置。"
+
+msgid ""
+"This is the speed for internal sparse infill.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+"内部稀疏填充的打印速度。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制。"
+
+msgid ""
+"This is the print speed for ironing lines.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+"熨烫线条的打印速度。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制。"
+
+msgid ""
+"This is the speed for inner walls.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+"内墙的打印速度。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制。"
+
+msgid "Retract after outer wall"
+msgstr "外墙打印后回抽"
+
+msgid ""
+"Always retract when the nozzle leaves an outer wall, even if the travel is shorter than the travel distance threshold.\n"
+"\n"
+"Without a retraction, a very short travel, for example to gap infill inside a thin wall, can drag the end of the outer wall inward and leave a visible dent at the seam."
+msgstr ""
+"喷嘴离开外墙时一律回抽，即使空驶距离小于设置的阈值也会回抽。\n"
+"\n"
+"若不回抽，极短的空驶（例如移至薄墙内的缝隙填充处）可能将外墙末端向内拉，在接缝处留下可见的凹痕。"
+
+msgid ""
+"This is the speed for internal solid infill, not including the top or bottom surface.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+"内部实心填充的打印速度，不含顶面与底面。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制。"
+
+msgid "This enables spiraling, which smooths out the Z moves of the outer contour and turns a solid model into a single walled print with solid bottom layers. The final generated model has no seam. Global Spiral vase overrides height-range spiral modifiers."
+msgstr "启用螺旋打印，使外轮廓的 Z 轴移动平滑，将实心模型印成有实心底层的单层墙对象。成品没有接缝。全局旋转花瓶优先于高度范围修改器的螺旋设置。"
+
+msgid ""
+"Force the toolhead to travel to the wipe tower before issuing the tool change command (Tx).\n"
+"\n"
+"Only relevant for multi-extruder (multi-toolhead) printers using a Type 2 wipe tower. By default Inlong skips the travel on multi-toolhead machines because the firmware handles the head swap, which can result in the Tx command being issued above the printed part. Enable this option if you want the tool change to always be issued above the wipe tower instead."
+msgstr ""
+"强制工具头先移至擦拭塔，再发出工具切换命令（Tx）。\n"
+"\n"
+"仅适用于使用第 2 型擦拭塔的多挤出机（多工具头）打印机。多工具头设备由固件负责切换，Inlong 默认会略过这段空驶，因此可能在打印件上方发出 Tx 命令。若希望一律在擦拭塔上方发出工具切换命令，请启用此选项。"
+
+msgid ""
+"This is the speed for support interfaces.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+"支撑面的打印速度。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制。"
+
+msgid ""
+"This is the speed for support.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\"."
+msgstr ""
+"支撑的打印速度。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制。"
+
+msgid ""
+"This is the chamber temperature at which printing should start, while the chamber continues heating toward the \"Target\" chamber temperature. For example, set the Target to 60 and the Minimal to 50 to begin printing once the chamber reaches 50°C, without waiting for the full 60°C.\n"
+"\n"
+"It sets a G-code variable named chamber_minimal_temperature, which can be passed to your print start macro or a heat soak macro, like this:\n"
+"PRINT_START (other variables) CHAMBER_MIN_TEMP=[chamber_minimal_temperature]\n"
+"\n"
+"Unlike the \"Target\" chamber temperature, this option does not emit any M141/M191 commands; it only exposes the value to your custom G-code. It should not exceed the \"Target\" chamber temperature."
+msgstr ""
+"腔体达到此温度即可开始打印，之后继续加热至“目标”腔温。例如，目标设为 60、最低值设为 50，腔体达到 50°C 即可开始打印，无须等到 60°C。\n"
+"\n"
+"此设置提供 G-code 变量 chamber_minimal_temperature，可传给打印起始或均温宏，例如\n"
+"PRINT_START (其他变量) CHAMBER_MIN_TEMP=[chamber_minimal_temperature]\n"
+"\n"
+"此选项只向自定义 G-code 提供数值，不会像“目标”腔温一样输出 M141/M191 命令。设置值不应超过“目标”腔温。"
+
+msgid ""
+"This is the speed for solid top surface infill.\n"
+"\n"
+"The resulting speed is limited by the filament's \"Max volumetric speed\" and, unless the surface is ironed, \"Max external volumetric speed\"."
+msgstr ""
+"顶面实心填充的打印速度。\n"
+"\n"
+"实际速度受耗材丝的“最大体积流量”限制。若表面未熨烫，还会受“最大外部体积流量”限制。"
+
+msgid "Start the MCP server for AI agents on 127.0.0.1 for this run, whatever the preference says."
+msgstr "本次运行时在 127.0.0.1 启动供 AI 代理程式使用的 MCP 服务器，忽略偏好设置。"
+
+msgid "MCP server port"
+msgstr "MCP 服务器端口"
+
+msgid "Start the MCP server for this run on this port, as --mcp does. 0 takes the port from the preference, or 13619."
+msgstr "与 --mcp 相同，本次运行时在指定的端口启动 MCP 服务器。设为 0 时会读取偏好设置，未设置时使用 13619。"
+
+msgid "MCP stdio bridge"
+msgstr "MCP 标准输入输出桥接"
+
+msgid "Act as an MCP server on standard input and output for clients that cannot use HTTP, forwarding to the running InlongSlicer (started with --mcp when none answers)."
+msgstr "为不支持 HTTP 的客户端提供通过标准输入与输出通信的 MCP 服务器，将请求转送给运行中的 InlongSlicer。若没有响应，会以 --mcp 启动 InlongSlicer。"
+
+msgid "Run a replay or script"
+msgstr "运行重播或脚本"
+
+msgid "Run a replay (.json) or a Python script (.py) once the GUI is ready, then exit: 0 when it passed or finished, 1 when a step failed or the script did not finish, 2 when the file is invalid or cannot be read."
+msgstr "图形界面就绪后运行重播档（.json）或 Python 脚本（.py），完成后结束。通过或运行完毕时返回 0，步骤失败或脚本未完成时返回 1，文件无效或无法读取时返回 2。"
+
+msgid "Unrestricted Python scripts"
+msgstr "不限制 Python 脚本"
+
+msgid "Let Python scripts bypass the permission checks for this run, whatever the preference says."
+msgstr "本次运行时允许 Python 脚本略过权限检查，忽略偏好设置。"
+
+msgid "Design tab"
+msgstr "设计选项卡"
+
+msgid "Show the Design tab and offer its commands for this run, whatever the CAD feature preference says."
+msgstr "本次运行时显示“设计”选项卡并提供相关命令，忽略 CAD 功能的偏好设置。"
+
+msgid "This is the output directory for exported files. With --run, it is where the run's files go: a replay's result.json and screenshots, and the files saved without a path."
+msgstr "导出文件的输出目录。使用 --run 时，重播产生的 result.json 和屏幕截图，以及未指定路径的文件都会保存于此。"
+
+#, boost-format
+msgid "Line %1%: only numbers, commas and dots are allowed"
+msgstr "第 %1% 行只能包含数字、半角逗号与小数点"
+
+#, boost-format
+msgid "Line %1%: must contain exactly 3 comma-separated values (PA, flow, acceleration)"
+msgstr "第 %1% 行必须刚好有 3 个以半角逗号分隔的数值（PA、流量、加速度）"
+
+#, boost-format
+msgid "Line %1%: missing PA value"
+msgstr "第 %1% 行缺少 PA 值"
+
+#, boost-format
+msgid "Line %1%: missing flow value"
+msgstr "第 %1% 行缺少流量值"
+
+#, boost-format
+msgid "Line %1%: missing acceleration value"
+msgstr "第 %1% 行缺少加速度值"
+
+#, boost-format
+msgid "Line %1%: PA value must be less than 2"
+msgstr "第 %1% 行的 PA 值必须小于 2"
+
+#, boost-format
+msgid "Line %1%: flow value must be greater than PA value"
+msgstr "第 %1% 行的流量值必须大于 PA 值"
+
+#, boost-format
+msgid "Line %1%: acceleration value must be greater than flow value"
+msgstr "第 %1% 行的加速度值必须大于流量值"
+
+#, boost-format
+msgid "Line %1%: invalid numeric value"
+msgstr "第 %1% 行的数值无效"
+
+msgid "From asset pack..."
+msgstr "从资源包选择…"
+
+msgid "No installed printer asset pack has a bed model (.stl). Subscribe to a Resource printer assets plugin on Orca Cloud first."
+msgstr "已安装的打印机资源包都不含打印板模型（.stl）。请先在 Orca Cloud 订阅打印机资源插件。"
+
+msgid "No installed printer asset pack has a bed texture (.png or .svg). Subscribe to a Resource printer assets plugin on Orca Cloud first."
+msgstr "已安装的打印机资源包都不含打印板纹理（.png 或 .svg）。请先在 Orca Cloud 订阅打印机资源插件。"
+
+msgid "From asset pack"
+msgstr "从资源包选择"
+
+msgid "Select the Grid, Triangles, Tri-hexagon, Cubic, Quarter Cubic, Adaptive Cubic or Support Cubic sparse infill pattern with nonzero sparse infill density to use this setting."
+msgstr "请将稀疏填充密度设为非零值，并选用网格、三角形、内六边形、立方体、四分之一立方体、自适应立方体或支撑立方体图案，才能使用此设置。"
+
+msgid "Use nonzero sparse infill density and an infill pattern, multiline and strategy setting that support infill smoothing."
+msgstr "请将稀疏填充密度设为非零值，并选用支持填充平滑的填充图案、多线填充和填充策略组合。"
+
+msgid "Set bottom surface expansion above zero to use this setting."
+msgstr "请将底面扩展设为大于 0 的值，才能使用此设置。"
+
+msgid "Use a top shell with nonzero surface density and the Concentric, Contour Concentric, Spiral Inset, Archimedean Chords or Octagram Spiral surface pattern."
+msgstr "请启用顶部外壳，将顶面密度设为非零值，并选用同心、轮廓同心、螺旋内缩、阿基米德和弦或八角螺旋图案。"
+
+msgid "Use bottom shell layers and the Concentric, Contour Concentric, Spiral Inset, Archimedean Chords or Octagram Spiral surface pattern."
+msgstr "请启用底部外壳层，并选用同心、轮廓同心、螺旋内缩、阿基米德和弦或八角螺旋图案。"
+
+msgid "Use a top shell with nonzero surface density, and the Monotonic line, Rectilinear or Aligned Rectilinear surface pattern, or the Contour Concentric, Archimedean Chords or Octagram Spiral surface pattern with the Default fill order."
+msgstr "请启用顶部外壳，将顶面密度设为非零值，并选用单调线、直线或直线排列图案。若填充顺序设为“默认”，也可选用轮廓同心、阿基米德和弦或八角螺旋。"
+
+msgid "Use bottom shell layers, and the Monotonic line, Rectilinear or Aligned Rectilinear surface pattern, or the Contour Concentric, Archimedean Chords or Octagram Spiral surface pattern with the Default fill order."
+msgstr "请启用底部外壳层，并选用单调线、直线或直线排列图案。若填充顺序设为“默认”，也可选用轮廓同心、阿基米德和弦或八角螺旋。"
+
+msgid "Disable volumetric speeds to use this setting."
+msgstr "请禁用体积流量模式，才能使用此设置。"
+
+msgid "Enable volumetric speeds to use this setting."
+msgstr "请启用体积流量模式，才能使用此设置。"
+
+msgid "Enable only one wall on top or bottom surfaces with shell layers, or use Arachne with a minimum wall length factor above 0.5."
+msgstr "请在有外壳层的顶面或底面启用单层墙，或使用 Arachne 并将最小墙长系数设为大于 0.5 的值。"
+
+msgid "The project has no objects."
+msgstr "项目中没有对象。"
+
+msgid "The excluded bed area is invalid. It must be a simple, non-self-intersecting polygon."
+msgstr "打印板排除区域无效。请使用边线不相交的简单多边形。"
+
+msgid ""
+"G-code processor post-process export failed.\n"
+"Cannot open file for reading.\n"
+msgstr ""
+"G-code 处理器在后处理时导出失败。\n"
+"无法打开文件以供读取。\n"
+
+msgid ""
+"G-code processor post-process export failed.\n"
+"Cannot open file for writing.\n"
+msgstr ""
+"G-code 处理器在后处理时导出失败。\n"
+"无法打开文件以供写入。\n"
+
+msgid "The G-code post-processor encountered an invalid tool change, maybe from custom G-code:"
+msgstr "G-code 后处理器遇到无效的工具切换命令，可能来自自定义 G-code。"
+
+msgid "Generated M104 lines may be incorrect."
+msgstr "产生的 M104 命令可能有误。"
+
+msgid ""
+"G-code processor post-process export failed.\n"
+"Error while reading from file.\n"
+msgstr ""
+"G-code 处理器在后处理时导出失败。\n"
+"读取文件时发生错误。\n"
+
+#. TRN %1% is the temporary file path, %2% the output file path.
+#, boost-format
+msgid ""
+"Failed to rename the output G-code file from %1% to %2%.\n"
+"Is %1% locked?"
+msgstr ""
+"无法将输出的 G-code 文件从 %1% 重命名为 %2%。\n"
+"%1% 是否已被锁定？"
+
+msgid ""
+"G-code processor pre-heat injection pass failed.\n"
+"Cannot open file for reading.\n"
+msgstr ""
+"G-code 处理器插入预热命令失败。\n"
+"无法打开文件以供读取。\n"
+
+msgid ""
+"G-code processor pre-heat injection pass failed.\n"
+"Cannot open file for writing.\n"
+msgstr ""
+"G-code 处理器插入预热命令失败。\n"
+"无法打开文件以供写入。\n"
+
+msgid ""
+"G-code processor pre-heat injection pass failed.\n"
+"Error while reading from file.\n"
+msgstr ""
+"G-code 处理器插入预热命令失败。\n"
+"读取文件时发生错误。\n"
+
+msgid "Plane offset"
+msgstr "平面偏移"
+
+msgid "Painted modifier"
+msgstr "手绘修改器"
+
+msgid "New painted modifier"
+msgstr "新增手绘修改器"
+
+msgid ""
+"How far the painted area reaches into the part, measured from the painted surface.\n"
+"0 reaches across the whole part, up to the nearest unpainted surface."
+msgstr ""
+"从涂绘表面算起，手绘区域向零件内部延伸的深度。\n"
+"设为 0 时，会穿过零件，延伸至最近的未涂绘表面。"
+
+msgid "The part this modifier was painted on has been removed."
+msgstr "应用此手绘修改器的零件已被移除。"
+
+msgid "Paint the modifier area"
+msgstr "涂绘修改器区域"
+
+msgid "Erase the modifier area"
+msgstr "擦除修改器区域"
+
+msgid "Change painted modifier depth"
+msgstr "更改手绘修改器深度"
+
+msgid "Entering painted modifier"
+msgstr "进入手绘修改器"
+
+msgid "Leaving painted modifier"
+msgstr "离开手绘修改器"
+
+msgid "Painted modifier editing"
+msgstr "编辑手绘修改器"
+
+msgctxt "Paint stroke direction"
+msgid "Free"
+msgstr "自由"
+
+msgid "Free: paint in any direction."
+msgstr "自由模式可沿任意方向涂绘。"
+
+msgid "Vertical: keep the stroke on a vertical line."
+msgstr "垂直模式会将笔画限制在垂直线上。"
+
+msgid "Horizontal: keep the stroke on a horizontal line."
+msgstr "水平模式会将笔画限制在水平线上。"
+
+msgctxt "Fill mode"
+msgid "Connected"
+msgstr "相连"
+
+msgctxt "Fill mode"
+msgid "Smart"
+msgstr "智能"
+
+msgctxt "Fill mode"
+msgid "Planar"
+msgstr "平面"
+
+msgid "Connected: fill all connected faces with the same color as the clicked face, whatever the angle between them."
+msgstr "相连模式会填入所有与点击面同色且相连的面，不受夹角限制。"
+
+msgid "Smart: fill connected faces until the angle between them exceeds the threshold."
+msgstr "智能模式会填入相连的面，直到相邻面的夹角超过阈值。"
+
+msgid "Planar: fill faces on the plane of the clicked face, or up to the plane offset away from it."
+msgstr "平面模式会填入与点击面共平面，或距该平面不超过指定偏移量的面。"
+
+msgid "Include connected faces"
+msgstr "包含相连的面"
+
+msgid "Fill only the parallel faces connected to the clicked face, together with the faces between them and the parallel faces they enclose."
+msgstr "仅填入与点击面相连的平行面，以及这些平行面之间的面与其包围的平行面。"
+
+msgid "Add Painted Modifier"
+msgstr "新增手绘修改器"
+
+msgid "Add a modifier whose shape is painted on the part"
+msgstr "新增可在零件上手绘形状的修改器"
+
+msgid "Edit Painting"
+msgstr "编辑涂绘"
+
+msgid "Paint the area of the selected painted modifier"
+msgstr "涂绘所选手绘修改器的作用区域"
+
+msgid "Delete the selected painted modifier"
+msgstr "删除所选的手绘修改器"
+
+#, boost-format
+msgid "Painted modifier %1%"
+msgstr "手绘修改器 %1%"
+
+msgid "Add painted modifier"
+msgstr "新增手绘修改器"
+
+msgid "A text or SVG part can only be a part, a negative part or a modifier."
+msgstr "文字或 SVG 零件只能设为一般零件、负零件或修改器。"
+
+#. TRN %1% is the object index asked for, %2% the last object's.
+#, boost-format
+msgid "Object %1% does not exist: the project has objects 0 to %2%."
+msgstr "找不到对象 %1%。项目中的对象编号为 0 到 %2%。"
+
+#. TRN %1% is an object's index, %2% a plate's.
+#, boost-format
+msgid "Object %1% is not on plate %2%."
+msgstr "对象 %1% 不在打印板 %2% 上。"
+
+#. TRN %1% is an object's index.
+#, boost-format
+msgid "The order names object %1% twice."
+msgstr "排序中重复指定了对象 %1%。"
+
+#. TRN %1% is a plate's index, %2% the indices of the objects left out, separated by commas.
+#, boost-format
+msgid "The order leaves out objects of plate %1%: %2%. Name each of its objects once."
+msgstr "排序中遗漏了打印板 %1% 上的对象 %2%。请为每个对象指定一次顺序。"
+
+msgid "Mixed Materials"
+msgstr "混合材料"
+
+msgid "Recommendations"
+msgstr "建议"
+
+#. TRN %1% is a comma-separated list of 1-based filament slots, %2% the configured tool count.
+#, boost-format
+msgid "The print uses filament slots past the configured tool count (used: %1%; configured: %2%). The generated G-code may use a tool the printer does not have."
+msgstr "打印所用的耗材丝槽位超过设置的工具数量（已使用 %1%，设置为 %2%）。产生的 G-code 可能会呼叫打印机没有的工具。"
+
+#. TRN "Precise Z height" is a print setting, "prime tower" the tower that purges the nozzle between filaments.
+msgid "Precise Z height is not applied: with the prime tower, objects of different heights that use variable layer height have to share their layers."
+msgstr "这次未应用精确 Z 高度。启用擦拭塔时，使用可变层高且高度不同的对象必须共用相同的分层。"
+
+#. TRN %1% is the object name.
+#, boost-format
+msgid "The sparse infill of the object %1% uses the Crossing strategy with more than 3 lines. Its walls overlap over a large area at every crossing, which can over-extrude there and make the nozzle scrape the infill. Use the Non-crossing strategy or fewer lines."
+msgstr "对象 %1% 的稀疏填充使用交叉策略，线数超过 3 条。每个交叉点都会有大面积重叠，可能造成过度挤出，使喷嘴刮到填充。请改用不交叉策略或减少线数。"
+
+msgid "The brim filament cannot be a mixed filament."
+msgstr "边缘（Brim）不能使用混合耗材丝。"
+
+#. TRN %1% is the object name.
+#, boost-format
+msgid "The prime tower is printed at the height of a spiral vase height range of the object %1%. These layers will not print as a continuous spiral."
+msgstr "擦拭塔的打印高度落在对象 %1% 的螺旋花瓶高度区间内。这些层将无法以连续螺旋打印。"
+
+#. TRN %1% is the filament slot number, %2% the variant the printer requires, %3% the variant whose values are published.
+#, boost-format
+msgid "Slot %1%: the printer needs the \"%2%\" variant, which the filament does not define. Publishing the values printed with \"%3%\"."
+msgstr "槽位 %1% 所用的打印机需要“%2%”版本，但耗材丝未定义此版本。将发布使用“%3%”打印的参数。"
+
+msgid "To publish a mixed filament, publish every filament it uses."
+msgstr "若要发布混合耗材丝，请一并发布其使用的所有耗材丝。"
+
+msgctxt "Publish"
+msgid "Color"
+msgstr "颜色"
+
+msgid "Publish this filament slot's color in the 3MF file"
+msgstr "在 3MF 文件中发布此耗材丝槽位的颜色"
+
+msgctxt "Publish"
+msgid "Type"
+msgstr "类型"
+
+msgid "Publish this filament slot's material type in the 3MF file"
+msgstr "在 3MF 文件中发布此耗材丝槽位的材料类型"
+
+#, c-format, boost-format
+msgid "Slot %d uses \"%s\". Select that filament in the sidebar first to edit its settings."
+msgstr "槽位 %d 使用“%s”。请先在侧栏选择该耗材丝，才能编辑其设置。"
+
+msgid ""
+"Name is invalid;\n"
+"control characters are not allowed."
+msgstr ""
+"名称无效。\n"
+"请勿使用控制字符。"
+
+msgid "Speed definition"
+msgstr "速度设置方式"
+
+msgid "Set volumetric speed for external and internal bridges"
+msgstr "设置外部与内部桥接的体积流量"
+
+msgid "Fuzzy Skin"
+msgstr "绒毛表面"
+
+msgid "Filament map plus for multi nozzle"
+msgstr "多喷嘴高级耗材丝映射"
+
+msgid "Filament map to the index identified by extruder and nozzle_volume_type"
+msgstr "将耗材丝映射到由挤出机与 nozzle_volume_type 决定的索引"
+
+msgid "Filament device value count"
+msgstr "耗材丝设备参数值数量"
+
+msgid "Extruder nozzle stats"
+msgstr "挤出机喷嘴统计"
+
+msgid "Physical nozzle counts per extruder, keyed by nozzle volume type."
+msgstr "依喷嘴流量类型统计每个挤出机的实体喷嘴数量。"
+
+msgid "extruder nozzle count"
+msgstr "挤出机喷嘴数量"
+
+msgid "Extruder nozzle volume type"
+msgstr "挤出机喷嘴流量类型"
+
+msgid "Nozzle volume type per physical nozzle of an extruder."
+msgstr "挤出机上每个实体喷嘴的流量类型。"
+
+msgid "Allow filaments with high/low temperature to be printed together"
+msgstr "允许高温与低温耗材丝一起打印"
+
+msgid "Allow filaments with high/low temperature to be printed together."
+msgstr "允许高温与低温耗材丝一起打印。"
+
+#. TRN: Co-extruded filament has two or more solid colors side by side along its length (e.g. dual color silk).
+msgid "Add co-extruded color"
+msgstr "新增共挤颜色"
+
+msgid "Co-extruded color"
+msgstr "共挤颜色"
+
+#. TRN Variable layer height tool, checkbox shown with several objects selected: give each object its own
+#. layer heights instead of one profile they all share.
+msgid "Each object separately"
+msgstr "分别编辑各对象"
+
+#. TRN Variable layer height tool: each selected object has a layer height bar at the right edge of the 3D view.
+#. Painting over an object in the 3D view, or over its bar, edits the layer heights of that object.
+msgid "Paint over an object or its bar to edit its layers."
+msgstr "在对象或其层高调节条上涂绘，即可编辑该对象的分层。"
+
+msgid "Increase/decrease edit area on the bar"
+msgstr "放大或缩小调节条上的编辑范围"
+
+#. TRN "Adaptive", "Smooth" and "Reset" are the buttons of the variable layer height tool.
+msgid "Variable layer height: only the three tallest selected objects have a bar. The others still take Adaptive, Smooth and Reset."
+msgstr "使用可变层高时，只有选择对象中最高的三个会显示调节条。其他对象仍可使用自适应、平滑与重置功能。"
+
+#, boost-format
+msgid ""
+"The following settings refer to plugins Orca Slicer can't identify on this computer:\n"
+"\n"
+"%1%\n"
+"\n"
+"If you save anyway, the preset won't keep the plugin references for these settings. On another computer, Orca Slicer won't know which plugins to offer, and the settings may not work there."
+msgstr ""
+"下列设置引用的插件无法由此电脑上的 Orca Slicer 识别。\n"
+"\n"
+"%1%\n"
+"\n"
+"若仍要保存，此预设将不会保留这些设置的插件引用。换到其他电脑时，Orca Slicer 将无法判断应提供哪些插件，这些设置也可能无法使用。"
+
+#, boost-format
+msgid ""
+"The following settings refer to plugins Orca Slicer can't identify on this computer:\n"
+"\n"
+"%1%\n"
+"\n"
+"If you save anyway, the project won't keep the plugin references for these settings. On another computer, Orca Slicer won't know which plugins to offer, and the settings may not work there."
+msgstr ""
+"下列设置引用的插件无法由此电脑上的 Orca Slicer 识别。\n"
+"\n"
+"%1%\n"
+"\n"
+"若仍要保存，此项目将不会保留这些设置的插件引用。换到其他电脑时，Orca Slicer 将无法判断应提供哪些插件，这些设置也可能无法使用。"
+
+#, boost-format
+msgid ""
+"The presets being saved refer to plugins Orca Slicer can't identify on this computer:\n"
+"\n"
+"%1%\n"
+"\n"
+"If you save anyway, the presets won't keep the plugin references for these settings. On another computer, Orca Slicer won't know which plugins to offer, and the settings may not work there."
+msgstr ""
+"即将保存的预设引用了此电脑上的 Orca Slicer 无法识别的插件。\n"
+"\n"
+"%1%\n"
+"\n"
+"若仍要保存，这些预设将不会保留相关设置的插件引用。换到其他电脑时，Orca Slicer 将无法判断应提供哪些插件，这些设置也可能无法使用。"
+
+msgid "Removing this filament will shift the tool numbers of later filament slots. Check that the filament assignments still match your printer's physical tools. Continue?"
+msgstr "移除此耗材丝会改变后续耗材丝槽位的工具编号。请确认耗材丝分配仍与打印机上的实体工具相符。要继续吗？"
+
+msgid "The 3MF file has no project settings that InlongSlicer can import."
+msgstr "此 3MF 文件中没有可供 InlongSlicer 导入的项目设置。"
+
+msgid "The invalid area has been removed, so please define it again using a valid polygon."
+msgstr "已移除无效区域，请使用有效的多边形重新定义。"
+
+msgid ""
+"Arrange is not available when printing by object with a per-object skirt and Skirt minimum extrusion length is not zero.\n"
+"Please set Skirt minimum extrusion length to zero or change the print sequence or skirt type to use Arrange."
+msgstr ""
+"逐件打印时，若每个对象都有独立裙边，且裙边最小挤出长度不为零，就无法自动排列。\n"
+"请将裙边最小挤出长度设为零，或更改打印顺序或裙边类型，再使用自动排列。"
+
+#. TRN %1%: plate number, %2%: filament number, %3%: filament preset name, %4%: build plate type, such as "Textured PEI Plate"
+#, boost-format
+msgid "Plate %1%: filament %2% (%3%) has a bed temperature of 0 on the %4%. Filament presets use 0 for plates that do not suit the filament; if you did not set it on purpose, choose another plate."
+msgstr "打印板 %1% 上的耗材丝 %2%（%3%）在 %4% 上的热床温度为 0。耗材丝预设通常以 0 表示不适用的打印板。若非刻意设为 0，请选用其他打印板。"
+
+msgid "If timelapse is enabled, the camera will take a snapshot after each layer is printed, and once the print job is complete, all snapshots will be compiled into a timelapse video."
+msgstr "启用延时摄影后，相机会在每层打印完成时拍摄一张照片。打印任务结束后，所有照片会合成一段延时视频。"
+
+msgid "Filament: "
+msgstr "耗材丝： "
+
+#. TRN %1% is a filament preset name, %2% the number of the extruder that prints it.
+#, boost-format
+msgid "%1% (Extruder %2%)"
+msgstr "%1%（挤出机 %2%）"
+
+#. TRN %1% is a filament slot number.
+#, boost-format
+msgid "Added filament slot %1%."
+msgstr "已新增耗材丝槽位 %1%。"
+
+#. TRN %1% is a filament slot number.
+#, boost-format
+msgid "Deleted filament slot %1%."
+msgstr "已删除耗材丝槽位 %1%。"
+
+msgid "List the filaments"
+msgstr "列出耗材丝"
+
+msgid "Add Filament Slot"
+msgstr "新增耗材丝槽位"
+
+msgid "Delete Filament Slot"
+msgstr "删除耗材丝槽位"
+
+msgid "Set a filament's colour"
+msgstr "设置耗材丝颜色"
+
+msgid "Set the flushing"
+msgstr "设置冲刷"
+
+msgid "Install system filaments"
+msgstr "安装系统耗材丝预设"
+
+msgid "Uninstall system filaments"
+msgstr "卸载系统耗材丝预设"
+
+msgid "List presets"
+msgstr "列出预设"
+
+msgid "Select a preset"
+msgstr "选择预设"
+
+msgid "Save a preset"
+msgstr "保存预设"
+
+msgid "Delete a preset"
+msgstr "删除预设"
+
+msgid "List settings"
+msgstr "列出设置"
+
+msgid "List settings pages"
+msgstr "列出设置页面"
+
+msgid "Read settings"
+msgstr "读取设置"
+
+msgid "Change settings"
+msgstr "更改设置"
+
+msgid "Set the settings mode"
+msgstr "设置操作模式"
+
+msgid "List printer models"
+msgstr "列出打印机型号"
+
+msgid "Install printer models"
+msgstr "安装打印机型号"
+
+msgid "Uninstall printer models"
+msgstr "卸载打印机型号"
+
+msgid "Test the print host"
+msgstr "测试打印主机"
+
+msgid "Printer status"
+msgstr "打印机状态"
+
+msgid "Pause the print"
+msgstr "暂停打印"
+
+msgid "Resume the print"
+msgstr "继续打印"
+
+msgid "Stop the print"
+msgstr "停止打印"
+
+#, boost-format
+msgid "\"%1%\" names several hidden presets. Use the preset's internal name."
+msgstr "有多个隐藏预设的名称为“%1%”。请使用预设的内部名称。"
+
+#, boost-format
+msgid "\"%1%\" is not compatible with the selected printer."
+msgstr "“%1%”与所选打印机不相容。"
+
+#. TRN %1% is a preset name, %2% a filament slot number.
+#, boost-format
+msgid "The selector of filament slot %2% does not offer \"%1%\"."
+msgstr "耗材丝槽位 %2% 的菜单中没有“%1%”。"
+
+#, boost-format
+msgid "The preset selector does not offer \"%1%\"."
+msgstr "预设菜单中没有“%1%”。"
+
+#, boost-format
+msgid "The name \"%1%\" is ambiguous in the selector of filament slot %2%. Use the preset's internal name."
+msgstr "耗材丝槽位 %2% 的菜单中有多个“%1%”。请使用预设的内部名称。"
+
+#, boost-format
+msgid "The name \"%1%\" is ambiguous in the preset selector. Use the preset's internal name."
+msgstr "预设菜单中有多个“%1%”。请使用预设的内部名称。"
+
+msgid "The settings tab is not available."
+msgstr "目前无法使用设置选项卡。"
+
+#. TRN %1% is the filament slot number asked for, %2% the last slot's number.
+#, boost-format
+msgid "Filament slot %1% does not exist (the slots are 1..%2%)"
+msgstr "找不到耗材丝槽位 %1%（可用槽位为 1 到 %2%）"
+
+msgid "The unsaved changes cannot be transferred: a printer's changes stay with it."
+msgstr "无法转移未保存的更改。打印机的更改只适用于原设备。"
+
+#, boost-format
+msgid "The unsaved changes cannot be transferred: \"%1%\" is a filament of another type."
+msgstr "无法转移未保存的更改。“%1%”是另一种类型的耗材丝。"
+
+#, boost-format
+msgid "Filament slot %1% is a mixed-color virtual slot, which has no filament preset of its own."
+msgstr "耗材丝槽位 %1% 是混色虚拟槽位，没有独立的耗材丝预设。"
+
+#, boost-format
+msgid "Selecting \"%1%\" was cancelled."
+msgstr "已取消选择“%1%”。"
+
+#. TRN %1% is the preset asked for, %2% the one that is selected.
+#, boost-format
+msgid "\"%2%\" was selected instead of \"%1%\"."
+msgstr "已改选“%2%”，原先指定的是“%1%”。"
+
+msgid ""
+"No presets were imported.\n"
+"Hint: Make sure you have added the corresponding printer before importing the configs."
+msgstr ""
+"未导入任何预设。\n"
+"请先确认已新增对应的打印机，再导入设置。"
+
+msgid "Filament slots belong to a filament (FFF) project, not to a G-code file."
+msgstr "耗材丝槽位仅适用于耗材丝（FFF）项目，无法用于 G-code 文件。"
+
+msgid "No more filament slots can be added."
+msgstr "无法再新增耗材丝槽位。"
+
+msgid "The only filament slot cannot be deleted."
+msgstr "不能删除唯一的耗材丝槽位。"
+
+msgid "Give the filaments and their ratios together, or neither for the dialog."
+msgstr "请同时提供耗材丝及其比例，或将两者都留空以打开对话框。"
+
+msgid "No filament slot was added."
+msgstr "未新增耗材丝槽位。"
+
+#. TRN %1% is the number of the last filament slot.
+#, boost-format
+msgid "Filament slot must be 1 to %1%."
+msgstr "耗材丝槽位必须介于 1 到 %1% 之间。"
+
+#. TRN %1% is the number of the last filament slot.
+#, boost-format
+msgid "The slot to merge into must be 1 to %1%."
+msgstr "合并目标槽位必须介于 1 到 %1% 之间。"
+
+msgid "A filament slot cannot be merged into itself."
+msgstr "耗材丝槽位无法合并至自身。"
+
+#. TRN %1% is a filament slot number.
+#, boost-format
+msgid "Filament slot %1% is a mixed filament, which can be deleted but not merged."
+msgstr "耗材丝槽位 %1% 使用混合耗材丝，只能删除，无法合并。"
+
+msgid "With one physical filament the mixed filaments are hidden and cannot be deleted; add a filament slot first."
+msgstr "仅有一种实体耗材丝时，混合耗材丝会隐藏且无法删除。请先新增耗材丝槽位。"
+
+#, boost-format
+msgid "Deleting filament slot %1% shifts the tool numbers of the slots after it."
+msgstr "删除耗材丝槽位 %1% 会改变后续槽位的工具编号。"
+
+#. TRN %1% is a filament slot number, %2% the slot of the mixed filament that mixes it.
+#, boost-format
+msgid "Merging filament slot %1% into the mixed filament of slot %2% removes a filament that mixed filament mixes."
+msgstr "若将耗材丝槽位 %1% 合并至槽位 %2% 的混合耗材丝，会移除该混合耗材丝使用的一种耗材丝。"
+
+#. TRN %1% is a filament slot number.
+#, boost-format
+msgid "Merging filament slot %1% was cancelled."
+msgstr "已取消合并耗材丝槽位 %1%。"
+
+#. TRN %1% is a filament slot number.
+#, boost-format
+msgid "Deleting filament slot %1% was cancelled."
+msgstr "已取消删除耗材丝槽位 %1%。"
+
+msgid "The filament slot was not deleted."
+msgstr "未删除耗材丝槽位。"
+
+#. TRN %1% is a filament slot number.
+#, boost-format
+msgid "Filament %1% is named twice: a mixed filament mixes each filament once."
+msgstr "耗材丝 %1% 被指定了两次。每种耗材丝在混合耗材丝中只能指定一次。"
+
+msgid "A mixed filament mixes two filaments or more."
+msgstr "混合耗材丝至少需要两种耗材丝。"
+
+#. TRN %1% is the filament slot asked for, %2% the number of the last filament that can be mixed.
+#, boost-format
+msgid "Filament %1% does not exist: the filaments that mix are 1 to %2%."
+msgstr "找不到耗材丝 %1%。可参与混合的耗材丝编号为 1 到 %2%。"
+
+msgid "Give one ratio per filament, as percentages that add up to 100."
+msgstr "请为每种耗材丝指定一个百分比，总和必须为 100。"
+
+msgid "No mixed filament was added."
+msgstr "未新增混合耗材丝。"
+
+#. TRN %1% is a filament slot number.
+#, boost-format
+msgid "Filament slot %1% is not a mixed filament."
+msgstr "耗材丝槽位 %1% 未使用混合耗材丝。"
+
+msgid "Map takes a project with objects on a plate; with none, the filament list is overwritten."
+msgstr "耗材丝映射需要项目中至少有一个打印板放有对象。若所有打印板都没有对象，耗材丝列表将被覆盖。"
+
+msgid "This printer has no print host. Set one in the printer's connection settings."
+msgstr "此打印机尚未设置打印主机。请在设备的连接设置中指定主机。"
+
+msgid "Not every plate is sliced and ready to print. Slice all plates first."
+msgstr "仍有打印板尚未完成切片，请先将所有打印板切片再打印。"
+
+msgid "The plate is not sliced and ready to print. Slice it first."
+msgstr "此打印板尚未完成切片，请先切片再打印。"
+
+msgid "For this printer the Print button offers no action on all plates. Name one plate."
+msgstr "此打印机的“打印”按钮无法同时操作所有打印板。请指定一个打印板。"
+
+msgid "This printer's kind of print host has no connection test."
+msgstr "此打印机所用的打印主机类型不支持连接测试。"
+
+msgid "No printer is connected. Connect one on the Device tab."
+msgstr "尚未连接打印机。请在“设备”选项卡连接一台设备。"
+
+#, boost-format
+msgid "The printer's state is %1%, in which its print cannot be paused."
+msgstr "打印机当前的状态为 %1%，无法暂停打印。"
+
+#, boost-format
+msgid "The printer's state is %1%, in which no print is paused to resume."
+msgstr "打印机当前的状态为 %1%，没有已暂停的打印任务可继续。"
+
+#, boost-format
+msgid "The printer's state is %1%, in which no print runs to stop."
+msgstr "打印机当前的状态为 %1%，没有运行中的打印任务可停止。"
+
+msgid "The printer does not support this command."
+msgstr "打印机不支持此命令。"
+
+#, boost-format
+msgid "The command was not sent to the printer (error %1%)."
+msgstr "命令未传送至打印机（错误 %1%）。"
+
+msgid "For support enforcers only"
+msgstr "仅在强制支撑区域"
+
+msgid "Support on build plate only"
+msgstr "仅在打印板上产生支撑"
+
+msgid "Around object"
+msgstr "对象周围"
+
+msgid "Below object"
+msgstr "对象下方"
+
+msgid "Resource Printer Asset"
+msgstr "打印机资源"
+
+msgid "Matching Color"
+msgstr "匹配颜色"
+
+msgid "Unable to load the G-code preview. The sliced G-code is still available."
+msgstr "无法加载 G-code 预览。切片产生的 G-code 仍可使用。"
+
+msgid "Generate a calibration test"
+msgstr "产生校准测试"
+
+msgid "Read a plate's settings"
+msgstr "读取打印板设置"
+
+msgid "Change a plate's settings"
+msgstr "更改打印板设置"
+
+msgid "List plates"
+msgstr "列出打印板"
+
+msgid "Slice All Plates"
+msgstr "切片所有打印板"
+
+msgid "Set custom G-code at a layer"
+msgstr "在指定层设置自定义 G-code"
+
+msgid "Get slice statistics"
+msgstr "取得切片统计数据"
+
+msgid "Web interface"
+msgstr "网页界面"
+
+#, boost-format
+msgid "Plate %1% could not be selected."
+msgstr "无法选择打印板 %1%。"
+
+msgid "The preview has no layers. Slice the plate first."
+msgstr "预览中没有图层。请先将打印板切片。"
+
+#. TRN %1% is the plate index asked for.
+#, boost-format
+msgid "Plate %1% does not exist (the project has plate 0 only)"
+msgstr "找不到打印板 %1%（项目中只有打印板 0）"
+
+#. TRN %1% is the plate index asked for, %2% the last plate's index.
+#, boost-format
+msgid "Plate %1% does not exist (the project has plates 0..%2%)"
+msgstr "找不到打印板 %1%（项目中的打印板编号为 0 到 %2%）"
+
+msgid "Wait for the running background job to finish."
+msgstr "请等候运行中的后台任务完成。"
+
+msgid "Wait for the slicing to finish."
+msgstr "请等候切片完成。"
+
+msgid "The plate was not renamed."
+msgstr "打印板未重命名。"
+
+msgid "There are no objects to arrange."
+msgstr "没有可排列的对象。"
+
+msgid "Almost complete"
+msgstr "即将完成"
