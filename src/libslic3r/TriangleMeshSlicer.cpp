@@ -620,9 +620,11 @@ static inline std::vector<IntersectionLines> slice_make_lines(
             slice_facet_at_zs(vertices, transform_vertex_fn, indices[face_idx], face_edge_ids[face_idx], zs, lines, locks);
         }
     };
-    const tbb::blocked_range<int> faces(0, int(indices.size()));
-    // Short branch meshes already run in parallel with other branches.
-    if (indices.size() < 1024) {
+    // Short organic tubes already run in parallel with other branches.
+    // Avoid launching nested tasks and acquiring a mutex per intersection
+    // for just a few rings. Large meshes still share work in face batches.
+    const tbb::blocked_range<int> faces(0, int(indices.size()), 256);
+    if (indices.size() < 4096 && zs.size() < 64) {
         slice_faces(faces, nullptr);
     } else {
         std::array<std::mutex, 64> lines_mutex;
@@ -639,8 +641,8 @@ static inline std::vector<IntersectionLines> slice_make_lines(
                        std::make_tuple(r.edge_a_id, r.edge_b_id, r.a_id, r.b_id, r.a.x(), r.a.y(), r.b.x(), r.b.y(), r.edge_type, r.flags);
             });
     };
-    const tbb::blocked_range<size_t> layers(0, lines.size());
-    if (lines.size() < 16)
+    const tbb::blocked_range<size_t> layers(0, lines.size(), 4);
+    if (lines.size() < 16 || (indices.size() < 4096 && lines.size() < 64))
         sort_lines(layers);
     else
         tbb::parallel_for(layers, sort_lines);

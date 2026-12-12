@@ -919,11 +919,15 @@ static std::pair<size_t, size_t> farthest_contour_vertices(const Points &points)
     Polygons ret = safe_union(me); // ensure sane input
 
     // Trim the collision polygons with the region of interest for diff() efficiency.
-    Polygons collision_trimmed_buffer;
+    // An empty window is also a valid result. The first window includes
+    // the full offset distance, so later steps cannot reach new obstacles.
+    std::optional<Polygons> collision_trimmed_buffer;
     auto collision_trimmed = [&collision_trimmed_buffer, &collision, &ret, distance]() -> const Polygons& {
-        if (collision_trimmed_buffer.empty() && ! collision.empty())
+        if (collision.empty())
+            return collision;
+        if (!collision_trimmed_buffer)
             collision_trimmed_buffer = ClipperUtils::clip_clipper_polygons_with_subject_bbox(collision, get_extents(ret).inflated(std::max((coord_t)0, distance) + SCALED_EPSILON));
-        return collision_trimmed_buffer;
+        return *collision_trimmed_buffer;
     };
 
     if (distance == 0)
@@ -957,6 +961,8 @@ static std::pair<size_t, size_t> farthest_contour_vertices(const Points &points)
     // offset in steps
     for (int i = 0; i < steps; ++ i) {
         ret = diff(offset(ret, step_size, jtRound, scaled<float>(0.01)), collision_trimmed());
+        if (ret.empty())
+            return {};
         // ensure that if many offsets are done the performance does not suffer extremely by the new vertices of jtRound.
         if (i % 10 == 7)
             ret = polygons_simplify(ret, scaled<double>(0.015));
@@ -1307,12 +1313,22 @@ static Polygons project_supported_interface(
 
 static Polygons tip_footprint(const LineInformations &tips, coord_t radius)
 {
+    size_t count = 0;
+    for (const LineInformation &line : tips)
+        count += line.size();
+    if (count == 0)
+        return {};
     const Polygon outline = make_circle(radius, SUPPORT_TREE_CIRCLE_RESOLUTION);
     Polygons footprint;
+    footprint.reserve(count);
     for (const LineInformation &line : tips)
-        for (const auto &tip : line)
-            footprint.emplace_back(outline).translate(tip.first);
-    return footprint.empty() ? Polygons{} : union_(footprint);
+        for (const auto &tip : line) {
+            Points &points = footprint.emplace_back().points;
+            points.reserve(outline.size());
+            for (const Point &point : outline.points)
+                points.emplace_back(point + tip.first);
+        }
+    return union_(footprint);
 }
 
 // Called by generate_initial_areas(), used in parallel by multiple layers.
@@ -3661,13 +3677,10 @@ static void organic_smooth_branches_avoid_collisions(
         const bool            locked;
         coord_t               scaled_radius;
         float                 radius;
-        // Current position, when nudged away from the collision.
-        Vec3f                 position;
-        // Previous position, for Laplacian smoothing.
-        Vec3f                 prev_position;
+        float                 z;
         // The collision geometry is fixed throughout smoothing.
         Vec2f                 collision_origin{Vec2f::Constant(std::numeric_limits<float>::quiet_NaN())};
-        Vec3f                 last_collision;
+        Vec2f                 last_collision;
         double                last_collision_depth;
         // Minimum Z for which the sphere collision will be evaluated.
         // Limited by the minimum sloping angle and by the bottom of the tree.
@@ -3681,6 +3694,8 @@ static void organic_smooth_branches_avoid_collisions(
 
     std::vector<CollisionSphere> collision_spheres;
     collision_spheres.reserve(elements_with_link_down.size());
+    std::vector<Vec2f> positions;
+    positions.reserve(elements_with_link_down.size());
     for (const std::pair<SupportElement*, int> &element_with_link : elements_with_link_down) {
         const SupportElement &element   = *element_with_link.first;
         const int             link_down = element_with_link.second;
@@ -3691,23 +3706,23 @@ static void organic_smooth_branches_avoid_collisions(
             // locked
             element.parents.empty() || (link_down == -1 && element.state.layer_idx > 0),
             radius, unscaled<float>(radius),
-            // 3D position
-            to_3d(unscaled<float>(element.state.result_on_layer), float(layer_z(slicing_params, config, element.state.layer_idx)))
+            float(layer_z(slicing_params, config, element.state.layer_idx))
         });
+        positions.emplace_back(unscaled<float>(element.state.result_on_layer));
         // Update min_z coordinate to min_z of the tree below.
         CollisionSphere &collision_sphere = collision_spheres.back();
         if (link_down != -1) {
             const size_t offset_below = linear_data_layers[element.state.layer_idx - 1];
             collision_sphere.min_z = collision_spheres[offset_below + link_down].min_z;
         } else
-            collision_sphere.min_z = collision_sphere.position.z();
+            collision_sphere.min_z = collision_sphere.z;
     }
     // Update max_z by propagating max_z from the tips of the branches.
     for (int collision_sphere_id = int(collision_spheres.size()) - 1; collision_sphere_id >= 0; -- collision_sphere_id) {
         CollisionSphere &collision_sphere = collision_spheres[collision_sphere_id];
         if (collision_sphere.element.parents.empty())
             // Tip
-            collision_sphere.max_z = collision_sphere.position.z();
+            collision_sphere.max_z = collision_sphere.z;
         else {
             // Below tip
             const size_t offset_above = linear_data_layers[collision_sphere.element.state.layer_idx + 1];
@@ -3721,8 +3736,8 @@ static void organic_smooth_branches_avoid_collisions(
     // Update min_z / max_z to limit the search Z span of a given sphere for collision detection.
     for (CollisionSphere &collision_sphere : collision_spheres) {
         //FIXME limit the collision span by the tree slope.
-        collision_sphere.min_z = std::max(collision_sphere.min_z, collision_sphere.position.z() - collision_sphere.radius);
-        collision_sphere.max_z = std::min(collision_sphere.max_z, collision_sphere.position.z() + collision_sphere.radius);
+        collision_sphere.min_z = std::max(collision_sphere.min_z, collision_sphere.z - collision_sphere.radius);
+        collision_sphere.max_z = std::min(collision_sphere.max_z, collision_sphere.z + collision_sphere.radius);
         collision_sphere.layer_begin = std::min(collision_sphere.element.state.layer_idx, layer_idx_ceil(slicing_params, config, collision_sphere.min_z));
         assert(collision_sphere.layer_begin < layer_collision_cache.size());
         collision_sphere.layer_end   = std::min(LayerIndex(layer_collision_cache.size()), std::max(collision_sphere.element.state.layer_idx, layer_idx_floor(slicing_params, config, collision_sphere.max_z)) + 1);
@@ -3737,7 +3752,8 @@ static void organic_smooth_branches_avoid_collisions(
 
     // Orca:
     // Collision and Laplacian smoothing run iteratively; keep each candidate reachable from linked upper/lower layers to avoid accumulated drift.
-    auto limit_candidate_to_linked_layers = [&collision_spheres, &linear_data_layers, &config](const size_t collision_sphere_id, Vec2d candidate) {
+    auto limit_candidate_to_linked_layers = [&collision_spheres, &linear_data_layers, &config, &positions](
+            size_t collision_sphere_id, const Vec2d &current_pos, Vec2d candidate) {
         auto constrain_to_anchor = [](Vec2d candidate, const Vec2d &current_pos, const Vec2d &anchor, double allowed_shift) {
             const Vec2d delta = candidate - anchor;
             const double candidate_dist = delta.norm();
@@ -3750,7 +3766,6 @@ static void organic_smooth_branches_avoid_collisions(
 
         const CollisionSphere &sphere = collision_spheres[collision_sphere_id];
         const LayerIndex layer_idx = sphere.element.state.layer_idx;
-        const Vec2d current_pos = to_2d(sphere.position).cast<double>();
         const double current_radius = double(sphere.scaled_radius);
         const double maximum_move_distance_slow = double(config.maximum_move_distance_slow);
 
@@ -3760,7 +3775,7 @@ static void organic_smooth_branches_avoid_collisions(
                 const CollisionSphere &lower = collision_spheres[lower_id];
                 const double lower_radius = double(lower.scaled_radius);
                 const double allowed_shift = unscaled<double>(std::max(0., lower_radius - current_radius) + maximum_move_distance_slow);
-                candidate = constrain_to_anchor(candidate, current_pos, to_2d(lower.prev_position).cast<double>(), allowed_shift);
+                candidate = constrain_to_anchor(candidate, current_pos, positions[lower_id].cast<double>(), allowed_shift);
             }
         }
 
@@ -3774,23 +3789,24 @@ static void organic_smooth_branches_avoid_collisions(
                 const CollisionSphere &upper = collision_spheres[upper_id];
                 const double upper_radius = double(upper.scaled_radius);
                 const double allowed_shift = unscaled<double>(std::max(0., current_radius - upper_radius) + maximum_move_distance_slow);
-                candidate = constrain_to_anchor(candidate, current_pos, to_2d(upper.prev_position).cast<double>(), allowed_shift);
+                candidate = constrain_to_anchor(candidate, current_pos, positions[upper_id].cast<double>(), allowed_shift);
             }
         }
 
         return candidate;
     };
 
+    // Read all neighbours from the same iteration. Each worker writes only
+    // its own XY pair; locked anchors stay fixed in both buffers.
+    std::vector<Vec2f> next_positions = positions;
     enum SmoothingResult : unsigned { CollisionPending = 1, PositionChanged = 2 };
     for (size_t iter = 0; iter < num_iter; ++ iter) {
-        // Back up prev position before Laplacian smoothing.
-        for (CollisionSphere &collision_sphere : collision_spheres)
-            collision_sphere.prev_position = collision_sphere.position;
         const unsigned result = tbb::parallel_reduce(tbb::blocked_range<size_t>(0, collision_spheres.size()), 0u,
             [&](const tbb::blocked_range<size_t> &range, unsigned status) {
             for (size_t collision_sphere_id = range.begin(); collision_sphere_id < range.end(); ++ collision_sphere_id)
                 if (CollisionSphere &collision_sphere = collision_spheres[collision_sphere_id]; ! collision_sphere.locked) {
-                    const Vec2f position = to_2d(collision_sphere.position);
+                    const Vec2f position = positions[collision_sphere_id];
+                    Vec2f updated = position;
                     if (position != collision_sphere.collision_origin) {
                         collision_sphere.collision_origin = position;
                         collision_sphere.last_collision_depth = -std::numeric_limits<double>::max();
@@ -3806,7 +3822,7 @@ static void organic_smooth_branches_avoid_collisions(
                                         const double collision_depth = sqrt(r2) - dist;
                                         if (collision_depth > collision_sphere.last_collision_depth) {
                                             collision_sphere.last_collision_depth = collision_depth;
-                                            collision_sphere.last_collision = to_3d(hit_point_out.cast<float>(), float(layer_z(slicing_params, config, layer_id)));
+                                            collision_sphere.last_collision = hit_point_out.cast<float>();
                                         }
                                     }
                                 }
@@ -3821,10 +3837,9 @@ static void organic_smooth_branches_avoid_collisions(
                             status |= CollisionPending;
                         // Limit collision-avoidance nudge per iteration.
                         double nudge_dist = std::min(std::max(0., collision_sphere.last_collision_depth + collision_extra_gap), max_nudge_collision_avoidance);
-                        Vec2d nudge_vector = (to_2d(collision_sphere.position) - to_2d(collision_sphere.last_collision)).cast<double>().normalized() * nudge_dist;
-                        Vec2d candidate = to_2d(collision_sphere.position).cast<double>() + nudge_vector * nudge_dist;
-                        candidate = limit_candidate_to_linked_layers(collision_sphere_id, candidate);
-                        collision_sphere.position.head<2>() = candidate.cast<float>();
+                        Vec2d nudge_vector = (position - collision_sphere.last_collision).cast<double>().normalized() * nudge_dist;
+                        Vec2d candidate = position.cast<double>() + nudge_vector * nudge_dist;
+                        updated = limit_candidate_to_linked_layers(collision_sphere_id, position.cast<double>(), candidate).cast<float>();
                     }
                     // Laplacian smoothing
                     Vec2d avg{ 0, 0 };
@@ -3833,18 +3848,18 @@ static void organic_smooth_branches_avoid_collisions(
                     double weight = 0.;
                     for (auto iparent : collision_sphere.element.parents) {
                         double w = collision_sphere.radius;
-                        avg += w * to_2d(collision_spheres[offset_above + iparent].prev_position.cast<double>());
+                        avg += w * positions[offset_above + iparent].cast<double>();
                         weight += w;
                     }
                     if (collision_sphere.element_below_id != -1) {
                         const size_t offset_below = linear_data_layers[collision_sphere.element.state.layer_idx - 1];
                         const double w = weight; //  support_element_radius(config, move_bounds[element.state.layer_idx - 1][below]);
-                        avg += w * to_2d(collision_spheres[offset_below + collision_sphere.element_below_id].prev_position.cast<double>());
+                        avg += w * positions[offset_below + collision_sphere.element_below_id].cast<double>();
                         weight += w;
                     }
                     avg /= weight;
                     static constexpr const double smoothing_factor = 0.5;
-                    Vec2d old_pos = to_2d(collision_sphere.position).cast<double>();
+                    Vec2d old_pos = updated.cast<double>();
                     Vec2d new_pos = (1. - smoothing_factor) * old_pos + smoothing_factor * avg;
                     Vec2d shift   = new_pos - old_pos;
                     double nudge_dist_max = shift.norm();
@@ -3852,23 +3867,24 @@ static void organic_smooth_branches_avoid_collisions(
                     double nudge_dist = std::min(std::max(0., nudge_dist_max), max_nudge_smoothing);
                     if (nudge_dist > 0.) {
                         Vec2d candidate = old_pos + shift * (nudge_dist / nudge_dist_max);
-                        candidate = limit_candidate_to_linked_layers(collision_sphere_id, candidate);
-                        collision_sphere.position.head<2>() = candidate.cast<float>();
+                        updated = limit_candidate_to_linked_layers(collision_sphere_id, old_pos, candidate).cast<float>();
                     }
 
-                    if (position != to_2d(collision_sphere.position))
+                    next_positions[collision_sphere_id] = updated;
+                    if (position != updated)
                         status |= PositionChanged;
                     throw_on_cancel();
                 }
             return status;
         }, std::bit_or<unsigned>{});
+        positions.swap(next_positions);
         // Once every node is stationary, repeating the same step cannot move it.
         if (result != (CollisionPending | PositionChanged))
             break;
     }
 
     for (size_t i = 0; i < collision_spheres.size(); ++ i)
-        elements_with_link_down[i].first->state.result_on_layer = scaled<coord_t>(to_2d(collision_spheres[i].position));
+        elements_with_link_down[i].first->state.result_on_layer = scaled<coord_t>(positions[i]);
 }
 #else // TREE_SUPPORT_ORGANIC_NUDGE_NEW
 // Old version using OpenVDB, works but it is extremely slow for complex meshes.
@@ -4351,27 +4367,43 @@ static void place_organic_support_slabs(
             SupportGeneratorLayer *lower = body[upper - 1];
             if (!lower)
                 return;
-            Polygons roof;
-            bool combine_contacts = false;
-            if (params.num_top_interface_layers > 0 && top[upper])
-                append(roof, top[upper]->polygons);
+            // These layer polygons are immutable during the landing pass.
+            // Borrow a single roof and materialize only a combined or clipped one.
+            const Polygons *roof = nullptr;
+            Polygons combined;
+            if (params.num_top_interface_layers > 0 && top[upper] && !top[upper]->polygons.empty())
+                roof = &top[upper]->polygons;
             if (const SupportGeneratorLayer *roof_layer = interfaces[upper]) {
                 const size_t interface_layers = roof_layer->layer_type == SupporLayerType::BottomInterface ?
                     params.num_bottom_interface_layers : params.num_top_interface_layers;
-                if (interface_layers > 0) {
-                    combine_contacts = !roof.empty();
-                    append(roof, roof_layer->polygons);
+                if (interface_layers > 0 && !roof_layer->polygons.empty()) {
+                    if (roof) {
+                        combined.reserve(roof->size() + roof_layer->polygons.size());
+                        append(combined, *roof);
+                        append(combined, roof_layer->polygons);
+                        roof = &combined;
+                    } else {
+                        roof = &roof_layer->polygons;
+                    }
                 }
             }
-            if (!roof.empty()) {
+            if (roof) {
                 // Only the roof within offset distance of this branch can
                 // create a landing. Dissolve the shared cap and stack edges
                 // before offsetting them as a single material region.
                 const BoundingBox window = get_extents(lower->polygons).inflated(bearing_reach + 4 * SCALED_EPSILON);
-                if (!window.contains(get_extents(roof)))
-                    roof = ClipperUtils::clip_clipper_polygons_with_subject_bbox(roof, window);
-                Polygons extended = combine_contacts ? offset_union(roof, bearing_reach, jtRound) :
-                    offset(roof, bearing_reach, jtRound);
+                const BoundingBox bounds = get_extents(*roof);
+                if (!window.overlap(bounds)) {
+                    throw_on_cancel();
+                    return;
+                }
+                const bool combine_contacts = !combined.empty();
+                if (!window.contains(bounds)) {
+                    combined = ClipperUtils::clip_clipper_polygons_with_subject_bbox(*roof, window);
+                    roof = &combined;
+                }
+                Polygons extended = combine_contacts ? offset_union(*roof, bearing_reach, jtRound) :
+                    offset(*roof, bearing_reach, jtRound);
                 Polygons landing = intersection_clipped(extended, lower->polygons);
                 if (!landing.empty())
                     lower->organic_bearing = std::make_unique<Polygons>(std::move(landing));

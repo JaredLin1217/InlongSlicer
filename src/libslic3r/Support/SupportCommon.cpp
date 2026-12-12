@@ -1128,7 +1128,7 @@ static Polygons support_interface_wall_keepout(
         boxes.emplace_back(boxes.size(), get_extents(region.contour).inflated(padding));
     Tree tree;
     tree.build_modify_input(boxes);
-    const auto reaches_fill = [&tree](const BoundingBox &bounds) {
+    const auto reaches_fill = [&tree](const BoundingBoxBase<Point, Points> &bounds) {
         const Tree::BoundingBox window(bounds.min, bounds.max);
         bool found = false;
         AABBTreeIndirect::traverse(tree,
@@ -1157,9 +1157,8 @@ static Polygons support_interface_wall_keepout(
         for (size_t lo = 0; lo < edges; lo += block_edges) {
             const auto first = line.points.begin() + (lo == 0 ? 0 : lo - 1);
             const auto last = line.points.begin() + std::min(edges, lo + block_edges + 1) + 1;
-            const Polyline block(Points(first, last));
-            if (reaches_fill(get_extents(block)))
-                append_support_polygons(strokes, offset(block, radius));
+            if (reaches_fill(BoundingBoxBase<Point, Points>(first, last)))
+                append_support_polygons(strokes, offset(Polyline(Points(first, last)), radius));
         }
     }
     return offset_union(strokes, expansion);

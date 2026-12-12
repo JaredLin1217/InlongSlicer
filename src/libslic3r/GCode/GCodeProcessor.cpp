@@ -8164,13 +8164,14 @@ void GCodeProcessor::process_filaments(CustomGCode::Type code)
 void GCodeProcessor::calculate_time(GCodeProcessorResult& result, size_t keep_last_n_blocks, float additional_time, EMoveType target_move_type, bool is_final)
 {
     // calculate times
-    std::vector<TimeMachine::ActualSpeedMove> actual_speed_moves;
+    // Only the normal time model emits speed samples. Reuse its allocation
+    // across look-ahead windows, including windows that need no insertions.
+    auto &actual_speed_moves = m_time_processor.machines[static_cast<size_t>(PrintEstimatedStatistics::ETimeMode::Normal)].actual_speed_moves;
+    actual_speed_moves.clear();
     for (size_t i = 0; i < static_cast<size_t>(PrintEstimatedStatistics::ETimeMode::Count); ++i) {
         TimeMachine& machine = m_time_processor.machines[i];
         machine.klipper = m_flavor == gcfKlipper;
         machine.calculate_time(m_result, static_cast<PrintEstimatedStatistics::ETimeMode>(i), keep_last_n_blocks, additional_time, target_move_type, is_final);
-        if (static_cast<PrintEstimatedStatistics::ETimeMode>(i) == PrintEstimatedStatistics::ETimeMode::Normal)
-            actual_speed_moves = std::move(machine.actual_speed_moves);
     }
 
     // actual_speed_moves holds, per block in move order, the moves to insert before the block's move and then an
@@ -8253,6 +8254,11 @@ void GCodeProcessor::calculate_time(GCodeProcessorResult& result, size_t keep_la
     std::reverse(m_actual_speed_id_map.begin(), m_actual_speed_id_map.end());
     for (size_t i = 0; i < static_cast<size_t>(PrintEstimatedStatistics::ETimeMode::Count); ++i) {
         for (GCodeProcessor::TimeBlock& block : m_time_processor.machines[i].blocks) {
+            // The unflushed look-ahead tail normally follows every insertion.
+            if (block.move_id > m_actual_speed_id_map.back().first) {
+                block.move_id += (unsigned int)inserted_actual_speed_moves_count;
+                continue;
+            }
             auto it = std::lower_bound(m_actual_speed_id_map.begin(), m_actual_speed_id_map.end(), block.move_id,
                                        [](const std::pair<unsigned int, unsigned int>& entry, unsigned int id) { return entry.first < id; });
             block.move_id = (it != m_actual_speed_id_map.end() && it->first == block.move_id) ?

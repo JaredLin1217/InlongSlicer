@@ -2164,17 +2164,24 @@ namespace Clipper2Lib {
 
   inline void ClipperBase::AdjustCurrXAndCopyToSEL(const int64_t top_y)
   {
-    Active* e = actives_;
-    sel_ = e;
-    while (e)
+    // Most scanbeams keep their AEL order. Project every edge (including
+    // joined edges), but only build the temporary list if an edge overtakes
+    // its predecessor. Equal X values retain their original stable order.
+    Active* prev = actives_;
+    prev->curr_x = TopX(*prev, top_y);
+    bool inverted = false;
+    for (Active* e = prev->next_in_ael; e; e = e->next_in_ael)
+    {
+      e->curr_x = TopX(*e, top_y);
+      inverted |= e->curr_x < prev->curr_x;
+      prev = e;
+    }
+    sel_ = inverted ? actives_ : nullptr;
+    for (Active* e = sel_; e; e = e->next_in_ael)
     {
       e->prev_in_sel = e->prev_in_ael;
       e->next_in_sel = e->next_in_ael;
       e->jump = e->next_in_sel;
-      // it is safe to ignore 'joined' edges here because
-      // if necessary they will be split in IntersectEdges()
-      e->curr_x = TopX(*e, top_y);
-      e = e->next_in_ael;
     }
   }
 
@@ -2442,11 +2449,12 @@ namespace Clipper2Lib {
 
   bool ClipperBase::BuildIntersectList(const int64_t top_y)
   {
-    if (!actives_ || !actives_->next_in_ael) return false;
+    if (!actives_) return false;
 
     //Calculate edge positions at the top of the current scanbeam, and from this
     //we will determine the intersections required to reach these new positions.
     AdjustCurrXAndCopyToSEL(top_y);
+    if (!sel_) return false;
     //Find all edge intersections in the current scanbeam using a stable merge
     //sort that ensures only adjacent edges are intersecting. Intersect info is
     //stored in FIntersectList ready to be processed in ProcessIntersectList.
@@ -2464,6 +2472,14 @@ namespace Clipper2Lib {
         l_end = right;
         r_end = right->jump;
         left->jump = r_end;
+        // Both runs are already sorted. An ordered boundary rules out
+        // every cross-run intersection, without changing the merge tree.
+        if (right->prev_in_sel->curr_x <= right->curr_x)
+        {
+          prev_base = curr_base;
+          left = r_end;
+          continue;
+        }
         while (left != l_end && right != r_end)
         {
           if (right->curr_x < left->curr_x)
@@ -2771,6 +2787,10 @@ namespace Clipper2Lib {
 
   void ClipperBase::DoTopOfScanbeam(const int64_t y)
   {
+    // On an ordered scanbeam all current X values, including a single
+    // remaining open edge, are already projected to y. Only processing
+    // intersections can have overwritten them with an intersection X.
+    const bool reproject = sel_ != nullptr;
     sel_ = nullptr;  // sel_ is reused to flag horizontals (see PushHorz below)
     Active* e = actives_;
     while (e)
@@ -2794,7 +2814,7 @@ namespace Clipper2Lib {
             PushHorz(*e);  // horizontals are processed later
         }
       }
-      else // i.e. not the top of the edge
+      else if (reproject)
         e->curr_x = TopX(*e, y);
 
       e = e->next_in_ael;

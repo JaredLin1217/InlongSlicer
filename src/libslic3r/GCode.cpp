@@ -5167,9 +5167,19 @@ static size_t gcode_export_pipeline_tokens()
     if (memory.physical == 0 || memory.available == 0)
         return 1;
 
+    // A pipeline token owns transient layer data, not a persistent copy of
+    // the support geometry. Keep the normal cache budget for deep pipelines,
+    // but let generation, cooling and analysis overlap even after the model
+    // has consumed the cache allowance. Leave room for the growing move list.
+    constexpr size_t mib = size_t(1) << 20;
     const SupportCacheBudget budget = support_cache_budget(memory.physical, memory.available);
-    constexpr size_t token_bytes = size_t(128) << 20;
-    return std::clamp(budget.cache_limit / token_bytes, size_t(1), max_tokens);
+    const size_t cache_tokens = std::min(max_tokens, budget.cache_limit / (128 * mib));
+    const size_t available = std::min(memory.physical, memory.available);
+    const size_t reserve = std::clamp(memory.physical / 32, 768 * mib, 2048 * mib);
+    size_t working_tokens = 1;
+    if (memory.physical > (uint64_t(4) << 30) && available > reserve)
+        working_tokens += std::min(size_t(5), (available - reserve) / (256 * mib));
+    return std::max(cache_tokens, working_tokens);
 }
 
 // Hands out the index of each layer to process_layers(), then computes the layers' overhang data in parallel.
