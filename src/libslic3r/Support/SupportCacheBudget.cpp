@@ -45,7 +45,12 @@ SupportMemorySnapshot support_memory_snapshot()
 #ifdef _WIN32
     MEMORYSTATUSEX memory{};
     memory.dwLength = sizeof(memory);
-    return GlobalMemoryStatusEx(&memory) ? SupportMemorySnapshot{size_t(memory.ullTotalPhys), size_t(memory.ullAvailPhys)} : SupportMemorySnapshot{};
+    if (!GlobalMemoryStatusEx(&memory))
+        return {};
+    // Physical RAM may still be free when this process has run out of commit
+    // or address space. Only budget memory that can actually be allocated.
+    const auto available = std::min({memory.ullAvailPhys, memory.ullAvailPageFile, memory.ullAvailVirtual});
+    return {size_t(memory.ullTotalPhys), size_t(available)};
 #elif defined(__APPLE__)
     uint64_t physical = 0;
     size_t physical_size = sizeof(physical);

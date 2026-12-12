@@ -300,6 +300,47 @@ coordf_t raft_layer_expansion_offset(
 
 namespace {
 
+// The support generator passes raw pointer vectors to the fill algorithms.
+// Transfer ownership only after the destination has successfully grown.
+void append_support_entity(ExtrusionEntitiesPtr &dst, std::unique_ptr<ExtrusionEntity> entity)
+{
+    dst.push_back(entity.get());
+    entity.release();
+}
+
+void transfer_support_entity(ExtrusionEntitiesPtr &dst, ExtrusionEntity *&entity)
+{
+    dst.push_back(entity);
+    entity = nullptr;
+}
+
+void transfer_support_entities(ExtrusionEntitiesPtr &dst, ExtrusionEntitiesPtr &src)
+{
+    if (dst.empty())
+        dst.swap(src);
+    else {
+        dst.insert(dst.end(), src.begin(), src.end());
+        src.clear();
+    }
+}
+
+// Avoid leaving duplicates or deleted pointers in a collection when a
+// geometry predicate throws after several successful removals.
+template<class Predicate>
+void remove_support_entities_if(ExtrusionEntitiesPtr &entities, const Predicate &remove)
+{
+    size_t kept = 0;
+    for (ExtrusionEntity *&entity : entities) {
+        const bool drop = remove(entity);
+        auto *value = std::exchange(entity, nullptr);
+        if (drop)
+            delete value;
+        else
+            entities[kept++] = value;
+    }
+    entities.resize(kept);
+}
+
 void append_valid_clipped_paths(
     const ExtrusionPath         &path,
     const ExPolygons            &occupied,
@@ -307,14 +348,11 @@ void append_valid_clipped_paths(
 {
     ExtrusionEntityCollection fragments;
     path.subtract_expolygons(occupied, &fragments);
-    for (ExtrusionEntity *entity : fragments.entities) {
+    for (ExtrusionEntity *&entity : fragments.entities) {
         const auto *fragment = dynamic_cast<const ExtrusionPath *>(entity);
         if (fragment != nullptr && fragment->polyline.points.size() >= 2 && fragment->length() > EPSILON)
-            out.entities.emplace_back(entity);
-        else
-            delete entity;
+            transfer_support_entity(out.entities, entity);
     }
-    fragments.entities.clear();
 }
 
 void append_paths_without_overlap(
@@ -1041,7 +1079,7 @@ static void collapse_narrow_interface_contours(
     ExtrusionEntitiesPtr &dst, size_t first_entity, const ExPolygons &regions, const Flow &flow,
     bool compact_roof_arcs = false)
 {
-    ExtrusionEntitiesPtr result;
+    ExtrusionEntityCollection result;
     const ExPolygons legal_centers = offset_ex(regions,
         -0.5f * float(flow.scaled_width()) + float(SCALED_EPSILON));
     for (size_t idx = first_entity; idx < dst.size(); ++idx) {
@@ -1049,7 +1087,7 @@ static void collapse_narrow_interface_contours(
         if (path == nullptr || path->role() != erSupportMaterialInterface || path->z_contoured ||
             path->first_point3() != path->last_point3() ||
             std::abs(path->width - flow.width()) > EPSILON) {
-            result.push_back(dst[idx]);
+            transfer_support_entity(result.entities, dst[idx]);
             continue;
         }
         Polylines medial = support_interface_single_road(path->polyline.to_polyline(), legal_centers,
@@ -1061,13 +1099,16 @@ static void collapse_narrow_interface_contours(
                 medial = compact_interface_source_arc(path->polyline.to_polyline(), legal_centers,
                     flow.scaled_spacing(), flow.scaled_width());
         }
-        if (medial.empty()) { result.push_back(path); continue; }
+        if (medial.empty()) {
+            transfer_support_entity(result.entities, dst[idx]);
+            continue;
+        }
         for (Polyline &line : medial)
-            result.push_back(new ExtrusionPath(Polyline3(std::move(line)), *path));
-        delete path;
+            append_support_entity(result.entities, std::make_unique<ExtrusionPath>(Polyline3(std::move(line)), *path));
+        delete std::exchange(dst[idx], nullptr);
     }
     dst.resize(first_entity);
-    append(dst, std::move(result));
+    transfer_support_entities(dst, result.entities);
 }
 
 // The wall mask only affects infill. Skip portions of long walls that cannot
@@ -1221,7 +1262,7 @@ void fill_support_interface_with_walls(
         // clearance for the connectors and the clipped fill paths. Index the
         // mask once so each road only clips against its own neighbourhood.
         const TreeSupport3D::OrganicSupportPolygonGeometry wall_geometry(std::move(wall_keepout));
-        ExtrusionEntitiesPtr clipped;
+        ExtrusionEntityCollection clipped;
         for (size_t idx = first_fill; idx < dst.size(); ++idx) {
             const auto *path = dynamic_cast<const ExtrusionPath*>(dst[idx]);
             assert(path != nullptr);
@@ -1230,11 +1271,11 @@ void fill_support_interface_with_walls(
             const Polygons nearby_walls = TreeSupport3D::organic_support_clipped_candidates(window, wall_geometry);
             for (Polyline &fragment : diff_pl(line, nearby_walls))
                 if (fragment.is_valid())
-                    clipped.emplace_back(new ExtrusionPath(Polyline3(std::move(fragment)), *path));
-            delete dst[idx];
+                    append_support_entity(clipped.entities, std::make_unique<ExtrusionPath>(Polyline3(std::move(fragment)), *path));
+            delete std::exchange(dst[idx], nullptr);
         }
         dst.resize(first_fill);
-        append(dst, std::move(clipped));
+        transfer_support_entities(dst, clipped.entities);
     }
     if (fill_params.preserve_short_paths && role == erSupportMaterialInterface)
         collapse_narrow_interface_contours(dst, first_entity, regions, flow);
@@ -1247,16 +1288,16 @@ void fill_support_interface_with_walls(
         append_narrow_contact_paths(dst, narrow_fill_regions, first_entity, role, flow);
         // variable_width() may return a closed ExtrusionLoop for a thin annulus.
         // Support height modulation requires paths; retain every segment's flow.
-        ExtrusionEntitiesPtr narrow_paths;
+        ExtrusionEntityCollection narrow_paths;
         for (size_t idx = first_narrow; idx < dst.size(); ++idx)
             if (auto *loop = dynamic_cast<ExtrusionLoop*>(dst[idx])) {
                 for (ExtrusionPath &path : loop->paths)
-                    narrow_paths.emplace_back(new ExtrusionPath(std::move(path)));
-                delete loop;
+                    append_support_entity(narrow_paths.entities, std::make_unique<ExtrusionPath>(std::move(path)));
+                delete std::exchange(dst[idx], nullptr);
             } else
-                narrow_paths.emplace_back(dst[idx]);
+                transfer_support_entity(narrow_paths.entities, dst[idx]);
         dst.resize(first_narrow);
-        append(dst, std::move(narrow_paths));
+        transfer_support_entities(dst, narrow_paths.entities);
     }
     // A clipped interface can leave a positive-flow remnant shorter than the
     // printer's coordinate resolution. Keeping those remnants produces many
@@ -1374,7 +1415,7 @@ void tree_supports_generate_paths(
             for (ExtrusionEntity *wall : walls->entities)
                 wall->set_reverse();
             if (!walls->empty())
-                dst.push_back(walls.release());
+                append_support_entity(dst, std::move(walls));
         }
         return;
     }
@@ -1569,7 +1610,7 @@ void tree_supports_generate_paths(
         if (eec) {
             if (!eec->empty()) {
                 std::reverse(eec->entities.begin(), eec->entities.end());
-                dst.emplace_back(eec.release());
+                append_support_entity(dst, std::move(eec));
             }
         }
     }
@@ -1672,7 +1713,7 @@ void fill_expolygons_with_sheath_generate_paths(
         // Fill in the rest.
         fill_interior(out, offset_ex(expoly, float(-0.4 * spacing)));
         if (no_sort && ! eec->empty())
-            dst.emplace_back(eec.release());
+            append_support_entity(dst, std::move(eec));
     }
 }
 
@@ -2001,7 +2042,8 @@ struct SupportGeneratorLayerExtruded
 {
     SupportGeneratorLayerExtruded& operator=(SupportGeneratorLayerExtruded &&rhs) {
         this->layer = rhs.layer;
-        this->extrusions = std::move(rhs.extrusions);
+        this->extrusions.clear();
+        this->extrusions.entities.swap(rhs.extrusions.entities);
         m_polygons_to_extrude = std::move(rhs.m_polygons_to_extrude);
         rhs.layer = nullptr;
         return *this;
@@ -2017,6 +2059,7 @@ struct SupportGeneratorLayerExtruded
         else
             *m_polygons_to_extrude = std::move(polygons);
     }
+    void release_fill_polygons() { m_polygons_to_extrude.reset(); }
     Polygons& polygons_to_extrude() { return (m_polygons_to_extrude == nullptr) ? layer->polygons : *m_polygons_to_extrude; }
     const Polygons& polygons_to_extrude() const { return (m_polygons_to_extrude == nullptr) ? layer->polygons : *m_polygons_to_extrude; }
 
@@ -2047,8 +2090,7 @@ struct SupportGeneratorLayerExtruded
             *m_polygons_to_extrude = union_safety_offset(*m_polygons_to_extrude);
         }
         // 2) Merge the extrusions.
-        this->extrusions.insert(this->extrusions.end(), other.extrusions.begin(), other.extrusions.end());
-        other.extrusions.clear();
+        transfer_support_entities(this->extrusions.entities, other.extrusions.entities);
         // 3) Merge the infill polygons.
         Slic3r::polygons_append(this->layer->polygons, std::move(other.layer->polygons));
         this->layer->polygons = union_safety_offset(this->layer->polygons);
@@ -2063,7 +2105,7 @@ struct SupportGeneratorLayerExtruded
     // The source layer. It carries the height and extrusion type (bridging / non bridging, extrusion height).
     SupportGeneratorLayer  *layer { nullptr };
     // Collect extrusions. They will be exported sorted by the bottom height.
-    ExtrusionEntitiesPtr                  extrusions;
+    ExtrusionEntityCollection             extrusions;
 
 private:
     // In case the extrusions are non-empty, m_polygons_to_extrude may contain the rest areas yet to be filled by additional support.
@@ -2298,7 +2340,7 @@ void LoopInterfaceProcessor::generate(SupportGeneratorLayerExtruded &top_contact
 
     // Transform loops into ExtrusionPath objects.
     extrusion_entities_append_paths(
-        top_contact_layer.extrusions,
+        top_contact_layer.extrusions.entities,
         std::move(loop_lines),
         ExtrusionRole::erSupportMaterialInterface, flow.mm3_per_mm(), flow.width(), flow.height());
 }
@@ -2414,8 +2456,8 @@ public:
     using Slabs = TreeSupport3D::OrganicSupportContactDomain::BodyContactSlabs;
     using Field = std::shared_ptr<const SupportContactField>;
 
-    SupportContactFieldCache(const TreeSupport3D::OrganicSupportContactDomain &domain, size_t limit)
-        : m_domain(domain), m_limit(limit) {}
+    explicit SupportContactFieldCache(const TreeSupport3D::OrganicSupportContactDomain &domain)
+        : m_domain(domain), m_budget(size_t(96) << 20, support_memory_snapshot()) {}
 
     Field get(const Slabs &slabs, float padding)
     {
@@ -2423,33 +2465,47 @@ public:
             return std::make_shared<SupportContactField>(padding == 0.f ? m_domain.body_contact_material(slabs) :
                 offset(get(slabs, 0.f)->polygons, padding, jtRound, scale_(0.001)));
         };
-        if (!m_limit) return construct();
-        const Key key{slabs, padding};
+        const size_t limit = m_budget.bytes();
+        if (!limit) return construct();
+        Key key;
         std::shared_ptr<Entry> entry;
-        {
+        try {
+            key = {slabs, padding};
             std::lock_guard<std::mutex> lock(m_mutex);
-            auto &slot = m_entries.try_emplace(key).first->second;
-            if (!slot) slot = std::make_shared<Entry>();
-            entry = slot;
+            const auto found = m_entries.find(key);
+            if (found != m_entries.end())
+                entry = found->second;
+            else {
+                entry = std::make_shared<Entry>();
+                m_entries.emplace(key, entry);
+            }
+        } catch (const std::bad_alloc &) {
+            // The lookup is optional. Errors building the geometry must propagate.
+            return construct();
         }
         // Compute a missing field outside the cache lock. Only callers with
         // the same exact ordered slabs and padding wait for the same result.
         std::call_once(entry->ready, [&] {
             entry->field = construct();
-            entry->bytes = entry->field->estimated_bytes() + key.first.capacity() * sizeof(size_t) + sizeof(Entry);
+            entry->bytes = entry->field->estimated_bytes() + key.first.capacity() * sizeof(size_t) +
+                sizeof(Entry) + sizeof(Entries::value_type) + sizeof(Entries::iterator);
             std::lock_guard<std::mutex> lock(m_mutex);
-            if (entry->bytes > m_limit) {
+            if (entry->bytes > limit) {
                 m_entries.erase(key);
                 return;
             }
-            while (m_bytes > m_limit - entry->bytes) {
+            while (m_bytes > limit - entry->bytes) {
                 const auto oldest = m_order.front();
                 m_bytes -= oldest->second->bytes;
                 m_order.pop_front();
                 m_entries.erase(oldest);
             }
-            m_order.push_back(m_entries.find(key));
-            m_bytes += entry->bytes;
+            try {
+                m_order.push_back(m_entries.find(key));
+                m_bytes += entry->bytes;
+            } catch (const std::bad_alloc &) {
+                m_entries.erase(key);
+            }
         });
         return entry->field;
     }
@@ -2463,7 +2519,8 @@ private:
     };
     using Entries = std::map<Key, std::shared_ptr<Entry>>;
     const TreeSupport3D::OrganicSupportContactDomain &m_domain;
-    const size_t m_limit;
+    // Keep the shared reservation until all cached fields have been released.
+    SupportBatchBudget m_budget;
     std::mutex m_mutex;
     Entries m_entries;
     std::deque<Entries::iterator> m_order;
@@ -2533,57 +2590,40 @@ static void modulate_extrusion_by_overlapping_layers(
         // The extrusions do not overlap with any other extrusion.
         return;
 
-    // Hollow organic walls are ordered collections. Keep that ordering and
-    // recurse into their paths before the flow-specific fragmentation below;
-    // treating a collection as an ExtrusionPath dereferences a null cast.
-    if (std::any_of(extrusions_in_out.begin(), extrusions_in_out.end(),
-            [](const ExtrusionEntity *entity) { return dynamic_cast<const ExtrusionEntityCollection *>(entity) != nullptr; })) {
-        ExtrusionEntitiesPtr source = std::move(extrusions_in_out);
-        extrusions_in_out.clear();
-        for (size_t first = 0; first < source.size();) {
-            if (auto *collection = dynamic_cast<ExtrusionEntityCollection *>(source[first])) {
-                modulate_extrusion_by_overlapping_layers(collection->entities, this_layer, overlapping_layers, preserve_attributes, planned_bearings, source_centerline_expansion);
-                if (collection->empty())
-                    delete collection;
-                else
-                    extrusions_in_out.push_back(collection);
-                ++first;
-            } else {
-                size_t last = first + 1;
-                while (last < source.size() && dynamic_cast<ExtrusionEntityCollection *>(source[last]) == nullptr)
-                    ++last;
-                ExtrusionEntitiesPtr run(source.begin() + first, source.begin() + last);
-                modulate_extrusion_by_overlapping_layers(run, this_layer, overlapping_layers, preserve_attributes, planned_bearings, source_centerline_expansion);
-                append(extrusions_in_out, std::move(run));
-                first = last;
-            }
-        }
-        return;
-    }
-
-    // Walls use the nominal flow, but narrow contact gap fill has variable
-    // widths. Modulating the whole vector with its first path's flow would
-    // widen those thin paths again. Process consecutive homogeneous runs while
-    // retaining their original order and every segment's extrusion parameters.
+    // Split mixed inputs into homogeneous flow runs while keeping ordered
+    // hollow walls intact. Every pending path has an owner even on cancellation.
     auto same_flow = [](const ExtrusionEntity *lhs, const ExtrusionEntity *rhs) {
         const auto *a = dynamic_cast<const ExtrusionPath*>(lhs);
         const auto *b = dynamic_cast<const ExtrusionPath*>(rhs);
-        assert(a != nullptr && b != nullptr);
-        return a->role() == b->role() && a->width == b->width &&
+        return a && b && a->role() == b->role() && a->width == b->width &&
                a->height == b->height && a->mm3_per_mm == b->mm3_per_mm && a->can_reverse() == b->can_reverse();
     };
-    if (std::any_of(extrusions_in_out.begin() + 1, extrusions_in_out.end(),
+    if (dynamic_cast<const ExtrusionEntityCollection *>(extrusions_in_out.front()) ||
+        std::any_of(extrusions_in_out.begin() + 1, extrusions_in_out.end(),
                     [&](const ExtrusionEntity *entity) { return !same_flow(extrusions_in_out.front(), entity); })) {
-        ExtrusionEntitiesPtr source = std::move(extrusions_in_out);
-        extrusions_in_out.clear();
+        ExtrusionEntityCollection pending;
+        auto &source = pending.entities;
+        source.swap(extrusions_in_out);
+        extrusions_in_out.reserve(source.size());
         for (size_t first = 0; first < source.size();) {
+            if (auto *collection = dynamic_cast<ExtrusionEntityCollection *>(source[first])) {
+                modulate_extrusion_by_overlapping_layers(collection->entities, this_layer, overlapping_layers,
+                    preserve_attributes, planned_bearings, source_centerline_expansion);
+                if (!collection->empty())
+                    transfer_support_entity(extrusions_in_out, source[first]);
+                ++first;
+                continue;
+            }
             size_t last = first + 1;
             while (last < source.size() && same_flow(source[first], source[last]))
                 ++last;
-            ExtrusionEntitiesPtr run(source.begin() + first, source.begin() + last);
-            modulate_extrusion_by_overlapping_layers(run, this_layer, overlapping_layers, preserve_attributes, planned_bearings, source_centerline_expansion);
-            append(extrusions_in_out, std::move(run));
-            first = last;
+            ExtrusionEntityCollection run;
+            run.entities.reserve(last - first);
+            for (; first < last; ++first)
+                transfer_support_entity(run.entities, source[first]);
+            modulate_extrusion_by_overlapping_layers(run.entities, this_layer, overlapping_layers,
+                preserve_attributes, planned_bearings, source_centerline_expansion);
+            transfer_support_entities(extrusions_in_out, run.entities);
         }
         return;
     }
@@ -2685,12 +2725,12 @@ static void modulate_extrusion_by_overlapping_layers(
     // Collect the paths of this_layer.
     {
         Polylines &polylines = path_fragments.back().polylines;
-        for (ExtrusionEntity *ee : extrusions_in_out) {
+        for (ExtrusionEntity *&ee : extrusions_in_out) {
             ExtrusionPath *path = dynamic_cast<ExtrusionPath*>(ee);
             assert(path != nullptr);
             polylines.emplace_back(path->polyline.to_polyline());
             path_ends.emplace_back(std::pair<Point, Point>(polylines.back().points.front(), polylines.back().points.back()));
-            delete path;
+            delete std::exchange(ee, nullptr);
         }
     }
     // Destroy the original extrusion paths, their polylines were moved to path_fragments already.
@@ -2844,11 +2884,11 @@ static void modulate_extrusion_by_overlapping_layers(
                 multipath.set_reverse();
             if (multipath.paths.size() == 1) {
                 // This path was not fragmented.
-                extrusions_in_out.push_back(new ExtrusionPath(std::move(multipath.paths.front())));
+                append_support_entity(extrusions_in_out, std::make_unique<ExtrusionPath>(std::move(multipath.paths.front())));
             } else {
                 // This path was fragmented. Copy the collection as a whole object, so the order inside the collection will not be changed
                 // during the chaining of extrusions_in_out.
-                extrusions_in_out.push_back(new ExtrusionMultiPath(std::move(multipath)));
+                append_support_entity(extrusions_in_out, std::make_unique<ExtrusionMultiPath>(std::move(multipath)));
             }
         }
     }
@@ -2859,11 +2899,11 @@ static void modulate_extrusion_by_overlapping_layers(
         if (preserve_attributes) {
             for (Polyline &line : it_fragment->polylines) {
                 if (line.size() < 2) continue;
-                auto *part = new ExtrusionPath(Polyline3(std::move(line)), path_attributes);
+                auto part = std::make_unique<ExtrusionPath>(Polyline3(std::move(line)), path_attributes);
                 part->mm3_per_mm = it_fragment->mm3_per_mm;
                 part->width = it_fragment->width;
                 part->height = it_fragment->height;
-                extrusions_in_out.push_back(part);
+                append_support_entity(extrusions_in_out, std::move(part));
             }
         } else
             extrusion_entities_append_paths(extrusions_in_out, std::move(it_fragment->polylines), extrusion_role,
@@ -2977,14 +3017,7 @@ static void remove_unprintable_interface_paths(ExtrusionEntitiesPtr &entities)
     std::function<bool(ExtrusionEntity *)> prune_short_children =
         [&](ExtrusionEntity *entity) {
         if (auto *collection = dynamic_cast<ExtrusionEntityCollection *>(entity)) {
-            collection->entities.erase(std::remove_if(collection->entities.begin(), collection->entities.end(),
-                [&](ExtrusionEntity *child) {
-                    if (prune_short_children(child)) {
-                        delete child;
-                        return true;
-                    }
-                    return false;
-                }), collection->entities.end());
+            remove_support_entities_if(collection->entities, prune_short_children);
             return collection->empty();
         }
         if (auto *multi = dynamic_cast<ExtrusionMultiPath *>(entity)) {
@@ -3005,39 +3038,39 @@ static void remove_unprintable_interface_paths(ExtrusionEntitiesPtr &entities)
         }
         return entity->role() == erSupportMaterialInterface && entity->length() < minimum_interface_length;
     };
-    entities.erase(std::remove_if(entities.begin(), entities.end(), [&](ExtrusionEntity *entity) {
-        if (!prune_short_children(entity))
-            return false;
-        delete entity;
-        return true;
-    }), entities.end());
+    remove_support_entities_if(entities, prune_short_children);
 
     auto invalid = [](const ExtrusionPath &path) {
         return path.role() == erSupportMaterialInterface && !path.z_contoured &&
             path.height > 0.f && path.width + float(EPSILON) < path.height;
     };
-    ExtrusionEntitiesPtr result;
-    for (ExtrusionEntity *entity : entities) {
+    // Both lists must own their contents throughout a split, including when
+    // allocating a replacement path fails partway through a layer.
+    ExtrusionEntityCollection original;
+    original.entities.swap(entities);
+    entities.reserve(original.entities.size());
+    for (ExtrusionEntity *&entity : original.entities) {
         if (auto *collection = dynamic_cast<ExtrusionEntityCollection *>(entity)) {
             remove_unprintable_interface_paths(collection->entities);
-            if (collection->empty()) delete collection;
-            else result.push_back(collection);
+            if (!collection->empty())
+                transfer_support_entity(entities, entity);
             continue;
         }
-        if (entity->role() == erSupportMaterialInterface && entity->length() < scale_(3.5)) {
-            delete entity;
+        if (entity->role() == erSupportMaterialInterface && entity->length() < scale_(3.5))
             continue;
-        }
         bool needs_filter = false;
         for_each_extrusion_path(*entity, [&](const ExtrusionPath &path) { needs_filter |= invalid(path); });
-        if (!needs_filter) { result.push_back(entity); continue; }
+        if (!needs_filter) {
+            transfer_support_entity(entities, entity);
+            continue;
+        }
         ExtrusionPaths run;
         auto finish_run = [&]() {
             if (run.empty()) return;
-            auto *part = new ExtrusionMultiPath;
+            auto part = std::make_unique<ExtrusionMultiPath>();
             part->paths = std::move(run);
             if (!entity->can_reverse()) part->set_reverse();
-            result.push_back(part);
+            append_support_entity(entities, std::move(part));
             run.clear();
         };
         for_each_extrusion_path(*entity, [&](const ExtrusionPath &path) {
@@ -3048,9 +3081,7 @@ static void remove_unprintable_interface_paths(ExtrusionEntitiesPtr &entities)
             }
         });
         finish_run();
-        delete entity;
     }
-    entities = std::move(result);
 }
 
 // An organic contact footprint may remain after its originating tip is gone.
@@ -3171,9 +3202,10 @@ static void remove_unsupported_interfaces(
     // independently, without changing ordinary contact path composition.
     for (size_t index = 0; index < layers.size(); ++index) {
         auto &entities = layers[index]->support_fills.entities;
-        ExtrusionEntitiesPtr split_entities;
-        bool changed = false;
-        for (ExtrusionEntity *entity : entities) {
+        ExtrusionEntityCollection original;
+        original.entities.swap(entities);
+        entities.reserve(original.entities.size());
+        for (ExtrusionEntity *&entity : original.entities) {
             auto *multi = dynamic_cast<ExtrusionMultiPath *>(entity);
             const auto source = interface_types[index].find(entity);
             const bool generic = generic_interfaces[index].count(entity) != 0;
@@ -3187,27 +3219,24 @@ static void remove_unsupported_interfaces(
                 });
             }
             if (!split) {
-                split_entities.push_back(entity);
+                transfer_support_entity(entities, entity);
                 continue;
             }
-            changed = true;
             generic_interfaces[index].erase(entity);
             for (const ExtrusionPath &path : multi->paths) {
-                auto *part = new ExtrusionMultiPath(path);
+                auto replacement = std::make_unique<ExtrusionMultiPath>(path);
+                entities.push_back(replacement.get());
+                auto *part = replacement.release();
                 if (!multi->can_reverse())
                     part->set_reverse();
                 if (generic)
                     generic_interfaces[index].insert(part);
                 interface_types[index][part] = source->second;
                 interface_sources[index][part] = interface_sources[index][entity];
-                split_entities.push_back(part);
             }
             interface_types[index].erase(entity);
             interface_sources[index].erase(entity);
-            delete entity;
         }
-        if (changed)
-            entities = std::move(split_entities);
     }
     size_t candidate_count = 0;
     for (size_t index = 0; index < layers.size(); ++index)
@@ -3227,15 +3256,8 @@ static void remove_unsupported_interfaces(
     if (candidate_count == 0)
         return;
 
-    struct PathRef {
-        const ExtrusionEntity *owner;
-        const ExtrusionPath *path;
-        BoundingBox bounds;
-        double bottom;
-    };
-
     struct LayerPathIndex {
-        std::vector<PathRef> paths;
+        std::vector<Road> paths;
         // Prefix maxima let a query skip intervals whose right edge is
         // strictly before the query's left edge while retaining exact AABB
         // overlap semantics for every remaining path.
@@ -3250,15 +3272,21 @@ static void remove_unsupported_interfaces(
     // index of printable support paths and their AABBs when the live cache
     // budget allows it.  The index is only an acceleration structure: all
     // final overlap decisions still use the same exact intersection_pl test.
-    const SupportMemorySnapshot cleanup_memory = support_memory_snapshot();
-    const size_t cleanup_cache_limit = support_cache_budget(cleanup_memory.physical,
-        cleanup_memory.available).cache_limit;
-    const bool use_path_index = cleanup_cache_limit >= (size_t(128) << 20);
-    const size_t max_index_paths = use_path_index ? cleanup_cache_limit / 64 : 0;
+    // Account for vector growth and the prefix index. Keep the reservation
+    // with this index, shared with other objects being sliced concurrently.
+    constexpr size_t path_bytes = 2 * sizeof(Road) + sizeof(int64_t);
+    const size_t headers = layers.size() * sizeof(LayerPathIndex);
+    size_t request = headers;
+    for (const auto *layer : layers)
+        request += layer->support_fills.entities.size() * path_bytes;
+    std::optional<SupportBatchBudget> index_budget;
+    index_budget.emplace(std::max(request, size_t(128) << 20), support_memory_snapshot());
     std::vector<LayerPathIndex> support_paths;
-    size_t indexed_paths = 0;
-    bool path_index_complete = false;
-    if (use_path_index) {
+    auto build_index = [&]() {
+        if (index_budget->bytes() <= headers)
+            return false;
+        const size_t max_index_paths = (index_budget->bytes() - headers) / path_bytes;
+        size_t indexed_paths = 0;
         support_paths.resize(layers.size());
         for (size_t layer_idx = 0; layer_idx < layers.size() && indexed_paths <= max_index_paths; ++layer_idx)
             for (const ExtrusionEntity *entity : layers[layer_idx]->support_fills.entities)
@@ -3277,46 +3305,38 @@ static void remove_unsupported_interfaces(
                     }
                     ++indexed_paths;
                 });
-        if (indexed_paths > max_index_paths) {
-            support_paths.clear();
-            indexed_paths = 0;
-        } else {
-            path_index_complete = true;
-            for (LayerPathIndex &layer : support_paths) {
-                std::stable_sort(layer.paths.begin(), layer.paths.end(), [](const PathRef &lhs, const PathRef &rhs) {
-                    if (lhs.bounds.min.x() != rhs.bounds.min.x())
-                        return lhs.bounds.min.x() < rhs.bounds.min.x();
-                    if (lhs.bounds.max.x() != rhs.bounds.max.x())
-                        return lhs.bounds.max.x() < rhs.bounds.max.x();
-                    if (lhs.bounds.min.y() != rhs.bounds.min.y())
-                        return lhs.bounds.min.y() < rhs.bounds.min.y();
-                    return lhs.bounds.max.y() < rhs.bounds.max.y();
-                });
-                layer.prefix_max_x.reserve(layer.paths.size());
-                int64_t prefix_max = std::numeric_limits<int64_t>::min();
-                for (const PathRef &path : layer.paths) {
-                    prefix_max = std::max(prefix_max, int64_t(path.bounds.max.x()));
-                    layer.prefix_max_x.push_back(prefix_max);
-                }
+        if (indexed_paths > max_index_paths)
+            return false;
+        for (LayerPathIndex &layer : support_paths) {
+            std::stable_sort(layer.paths.begin(), layer.paths.end(), [](const Road &lhs, const Road &rhs) {
+                if (lhs.bounds.min.x() != rhs.bounds.min.x())
+                    return lhs.bounds.min.x() < rhs.bounds.min.x();
+                if (lhs.bounds.max.x() != rhs.bounds.max.x())
+                    return lhs.bounds.max.x() < rhs.bounds.max.x();
+                if (lhs.bounds.min.y() != rhs.bounds.min.y())
+                    return lhs.bounds.min.y() < rhs.bounds.min.y();
+                return lhs.bounds.max.y() < rhs.bounds.max.y();
+            });
+            layer.prefix_max_x.reserve(layer.paths.size());
+            int64_t prefix_max = std::numeric_limits<int64_t>::min();
+            for (const Road &path : layer.paths) {
+                prefix_max = std::max(prefix_max, int64_t(path.bounds.max.x()));
+                layer.prefix_max_x.push_back(prefix_max);
             }
         }
-    }
-    // An oversized input deliberately falls back to the exact streaming
-    // walk.  Do not treat the cleared, incomplete index as an empty index:
-    // that would skip all overlap checks and can remove live compact
-    // interfaces (or index past the cleared vector on an upper-layer query).
-    const bool indexed = use_path_index && path_index_complete;
-    std::unordered_map<const ExtrusionPath *, BoundingBox> bounds_cache;
-    if (indexed)
-        bounds_cache.reserve(std::min(max_index_paths, size_t(1) << 20));
-    auto cached_bounds = [&](const ExtrusionPath &path) {
-        if (!indexed)
-            return support_path_bounds(path);
-        auto [it, inserted] = bounds_cache.try_emplace(&path);
-        if (inserted)
-            it->second = support_path_bounds(path);
-        return it->second;
+        return true;
     };
+    bool indexed = false;
+    try {
+        indexed = build_index();
+    } catch (const std::bad_alloc &) {
+        // An incomplete index cannot answer queries. Use the exact streaming walk.
+        indexed = false;
+    }
+    if (!indexed) {
+        std::vector<LayerPathIndex>().swap(support_paths);
+        index_budget.reset();
+    }
     auto any_indexed_path = [&](size_t layer_idx, const BoundingBox &query, auto &&predicate) {
         if (!query.defined || layer_idx >= support_paths.size())
             return false;
@@ -3327,10 +3347,10 @@ static void remove_unsupported_interfaces(
             int64_t(query.min.x()));
         const size_t first = size_t(first_it - layer.prefix_max_x.begin());
         const auto end_it = std::upper_bound(layer.paths.begin(), layer.paths.end(), int64_t(query.max.x()),
-            [](int64_t x, const PathRef &path) { return x < int64_t(path.bounds.min.x()); });
+            [](int64_t x, const Road &path) { return x < int64_t(path.bounds.min.x()); });
         const size_t end = size_t(end_it - layer.paths.begin());
         for (size_t index = first; index < end; ++index) {
-            const PathRef &ref = layer.paths[index];
+            const Road &ref = layer.paths[index];
             if (ref.bounds.overlap(query) && predicate(ref))
                 return true;
         }
@@ -3400,19 +3420,10 @@ static void remove_unsupported_interfaces(
                         jtRound, double(SCALED_EPSILON));
                 return !intersection_pl(Polylines{road.path->polyline.to_polyline()}, entry->second).empty();
             };
-            auto check_path = [&](size_t road_layer, const ExtrusionEntity *owner,
-                                  const ExtrusionPath *path, double bottom_min, double bottom_max) {
-                if (owner == entity || removed.count(owner))
-                    return false;
-                const double bottom = layers[road_layer]->print_z - path->height;
-                if (bottom < bottom_min || bottom > bottom_max)
-                    return false;
-                return touches(Road{owner, path, cached_bounds(*path), bottom});
-            };
             const bool bed_foundation = generic && layers[index]->bottom_z() <= slicing_params.raft_contact_top_z + EPSILON &&
                 std::abs(slicing_params.belt_floor_shear_factor) <= EPSILON;
             bool needed = bed_foundation;
-            auto usable_same_layer = [&](const ExtrusionEntity *owner, const ExtrusionPath &) {
+            auto usable_same_layer = [&](const ExtrusionEntity *owner) {
                 if (compact)
                     return true;
                 const auto subject = interface_types[index].find(entity);
@@ -3423,9 +3434,8 @@ static void remove_unsupported_interfaces(
                     (subject->second == SupporLayerType::BottomInterface && contact->second == SupporLayerType::BottomContact);
             };
             if (indexed) {
-                needed = any_indexed_path(index, bounds, [&](const PathRef &ref) {
-                    return usable_same_layer(ref.owner, *ref.path) && check_path(index, ref.owner, ref.path,
-                        -std::numeric_limits<double>::max(), std::numeric_limits<double>::max());
+                needed = needed || any_indexed_path(index, bounds, [&](const Road &ref) {
+                    return usable_same_layer(ref.owner) && touches(ref);
                 });
             } else {
                 for (const ExtrusionEntity *other : layers[index]->support_fills.entities) {
@@ -3433,9 +3443,9 @@ static void remove_unsupported_interfaces(
                         continue;
                     for_each_extrusion_path(*other, [&](const ExtrusionPath &path) {
                         if (needed || !is_support(path.role()) || path.z_contoured || path.height <= 0.f ||
-                            !usable_same_layer(other, path))
+                            !usable_same_layer(other))
                             return;
-                        needed = touches(Road{other, &path, cached_bounds(path), layers[index]->print_z - path.height});
+                        needed = touches(Road{other, &path, support_path_bounds(path), layers[index]->print_z - path.height});
                     });
                 }
             }
@@ -3448,10 +3458,10 @@ static void remove_unsupported_interfaces(
                     if (layer_index.paths.empty() || layer_index.max_bottom < z - EPSILON ||
                         layer_index.min_bottom > z + EPSILON)
                         continue;
-                    needed = any_indexed_path(upper_index, bounds, [&](const PathRef &ref) {
+                    needed = any_indexed_path(upper_index, bounds, [&](const Road &ref) {
                         if (ref.bottom < z - EPSILON || ref.bottom > z + EPSILON)
                             return false;
-                        return check_path(upper_index, ref.owner, ref.path, z - EPSILON, z + EPSILON);
+                        return touches(ref);
                     });
                 } else {
                     for (const ExtrusionEntity *other : layers[upper_index]->support_fills.entities) {
@@ -3463,7 +3473,7 @@ static void remove_unsupported_interfaces(
                             const double bottom = layers[upper_index]->print_z - path.height;
                             if (bottom < z - EPSILON || bottom > z + EPSILON)
                                 return;
-                            needed = touches(Road{other, &path, cached_bounds(path), bottom});
+                            needed = touches(Road{other, &path, support_path_bounds(path), bottom});
                         });
                     }
                 }
@@ -3488,10 +3498,10 @@ static void remove_unsupported_interfaces(
                             double(point.y()) > road.bounds.max.y() + interface_radius)
                             continue;
                         const double bearing_radius = interface_radius + 0.5 * scale_(road.path->width) + SCALED_EPSILON;
-                        const Polyline line = road.path->polyline.to_polyline();
-                        for (size_t segment = 1; segment < line.points.size(); ++segment)
+                        const auto &points = road.path->polyline.points;
+                        for (size_t segment = 1; segment < points.size(); ++segment)
                             if (line_alg::distance_to_squared(
-                                Line(line.points[segment - 1], line.points[segment]), point) <= bearing_radius * bearing_radius)
+                                Line(points[segment - 1].to_point(), points[segment].to_point()), point) <= bearing_radius * bearing_radius)
                                 return true;
                     }
                     return false;
@@ -3500,11 +3510,11 @@ static void remove_unsupported_interfaces(
                     if (dangling_span || path.length() <= max_unsupported_beads * bead ||
                         (!generic && path.first_point3() == path.last_point3()))
                         return;
-                    const Polyline line = path.polyline.to_polyline();
+                    const auto &points = path.polyline.points;
                     double unsupported = 0.;
-                    for (size_t segment = 1; segment < line.points.size() && !dangling_span; ++segment) {
-                        const Point &a = line.points[segment - 1];
-                        const Point &b = line.points[segment];
+                    for (size_t segment = 1; segment < points.size() && !dangling_span; ++segment) {
+                        const Point a = points[segment - 1].to_point();
+                        const Point b = points[segment].to_point();
                         const Vec2d delta = (b - a).cast<double>();
                         const double segment_length = delta.norm();
                         if (segment_length <= EPSILON)
@@ -3725,7 +3735,7 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
     })->max_interface_height;
     if (max_height == 0.f) {
         for (size_t i = 0; i < layers.size(); ++i)
-            layers[i]->support_fills.append(std::move(candidates[i].fills.entities));
+            transfer_support_entities(layers[i]->support_fills.entities, candidates[i].fills.entities);
         return;
     }
 
@@ -3866,21 +3876,17 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
         // the preceding section. The deposited paths provide the section here;
         // a hollow trunk silhouette or a same-plane joint cannot bear a roof.
         const auto fit = [&](auto &&self, std::unique_ptr<ExtrusionEntity> entity, ExtrusionEntityCollection &output) -> void {
-            auto append_entity = [&](std::unique_ptr<ExtrusionEntity> part) {
-                output.entities.push_back(part.get());
-                part.release();
-            };
             if (auto *group = dynamic_cast<ExtrusionEntityCollection *>(entity.get())) {
                 ExtrusionEntityCollection children;
                 children.entities.swap(group->entities);
                 for (ExtrusionEntity *&child : children.entities)
                     self(self, std::unique_ptr<ExtrusionEntity>(std::exchange(child, nullptr)), *group);
                 if (!group->empty())
-                    append_entity(std::move(entity));
+                    append_support_entity(output.entities, std::move(entity));
                 return;
             }
             if (entity->role() != erSupportMaterialInterface) {
-                append_entity(std::move(entity));
+                append_support_entity(output.entities, std::move(entity));
                 return;
             }
 
@@ -3896,7 +3902,7 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
                 changed |= clipped != nullptr;
             });
             if (!changed) {
-                append_entity(std::move(entity));
+                append_support_entity(output.entities, std::move(entity));
                 return;
             }
 
@@ -3905,14 +3911,14 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
                 if (chain.empty())
                     return;
                 if (chain.size() == 1) {
-                    append_entity(std::make_unique<ExtrusionPath>(std::move(chain.front())));
+                    append_support_entity(output.entities, std::make_unique<ExtrusionPath>(std::move(chain.front())));
                     chain.clear();
                 } else {
                     auto path = std::make_unique<ExtrusionMultiPath>();
                     path->paths.swap(chain);
                     if (!entity->can_reverse())
                         path->set_reverse();
-                    append_entity(std::move(path));
+                    append_support_entity(output.entities, std::move(path));
                 }
             };
             auto append_part = [&](ExtrusionPath part) {
@@ -3942,21 +3948,25 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
             const auto &origins = candidates[i].interface_floors;
             auto &destination = layers[i]->support_fills;
             if (origins.empty()) {
-                destination.append(std::move(source));
+                transfer_support_entities(destination.entities, source);
             } else {
                 // Submit the results of the geometry workers in extrusion order.
                 for (ExtrusionEntity *&entity : source) {
                     if (origins.find(entity) == origins.end()) {
-                        destination.entities.push_back(entity);
-                        entity = nullptr;
+                        transfer_support_entity(destination.entities, entity);
                     } else {
                         fit(fit, std::unique_ptr<ExtrusionEntity>(std::exchange(entity, nullptr)), destination);
                     }
                 }
                 source.clear();
             }
+            candidates[i].interface_floors.clear();
             plane.add(destination);
         }
+        // Only the committed roads are used by the next plane. Drop the
+        // clipped roof geometry before building their footprints and indices.
+        std::vector<RoofProjection>().swap(projections);
+        decltype(projection_index)().swap(projection_index);
         // An existing trunk road may cross its own hollow interior. Only
         // roads connected to an earlier foundation may carry later interfaces.
         tbb::parallel_for(size_t(0), plane.roads.size(), [&](size_t index) {
@@ -4548,16 +4558,16 @@ size_t connect_support_interface_paths(ExtrusionEntityCollection &collection,
                     continue;
                 }
             }
-            auto *merged = new ExtrusionMultiPath;
+            auto merged = std::make_unique<ExtrusionMultiPath>();
             merged->paths = proposed;
             if (!chains[small].reversible || !chains[candidate.index].reversible) merged->set_reverse();
             if (changed != nullptr) {
                 changed->erase(*chains[small].slot);
                 changed->erase(*chains[candidate.index].slot);
-                changed->insert(merged);
+                changed->insert(merged.get());
             }
             delete *chains[candidate.index].slot;
-            *chains[candidate.index].slot = merged;
+            *chains[candidate.index].slot = merged.release();
             delete *chains[small].slot;
             *chains[small].slot = nullptr;
             chains[candidate.index].paths = std::move(proposed);
@@ -4773,12 +4783,11 @@ exact_modulation:
                     source.print_z = layer->print_z;
                     source.bottom_z = layer->print_z - path.height;
                     source.height = path.height;
-                    ExtrusionEntitiesPtr fragments{new ExtrusionPath(path)};
-                    modulate_extrusion_by_overlapping_layers(fragments, source, overlaps, repair_small_gaps);
-                    for (ExtrusionEntity *fragment : fragments) {
+                    ExtrusionEntityCollection fragments;
+                    append_support_entity(fragments.entities, std::make_unique<ExtrusionPath>(path));
+                    modulate_extrusion_by_overlapping_layers(fragments.entities, source, overlaps, repair_small_gaps);
+                    for (ExtrusionEntity *fragment : fragments.entities)
                         for_each_extrusion_path(*fragment, [&](const ExtrusionPath &part) { result.push_back(part); });
-                        delete fragment;
-                    }
                     altered = true;
                 });
                 if (altered) {
@@ -4903,7 +4912,17 @@ size_t generate_support_toolpaths(
     // Insert the raft base layers.
     auto n_raft_layers = std::min<size_t>(support_layers.size(), std::max(0, int(slicing_params.raft_layers()) - 1));
 
-    tbb::task_arena raft_arena{ pager != nullptr ? 1 : int(std::max(1u, std::thread::hardware_concurrency())) };
+    // Keep parallelism while there is workspace. Once we reach the system
+    // headroom, process one set of temporary polygons at a time.
+    const auto layer_workers = [pager] {
+        if (pager)
+            return 1;
+        const auto memory = support_memory_snapshot();
+        const auto budget = support_cache_budget(memory.physical, memory.available);
+        return memory.physical && memory.available <= budget.headroom ?
+            1 : int(std::max(1u, std::thread::hardware_concurrency()));
+    };
+    tbb::task_arena raft_arena{ layer_workers() };
     raft_arena.execute([&] {
     tbb::parallel_for(tbb::blocked_range<size_t>(0, n_raft_layers),
         [&support_layers, &raft_layers, &intermediate_layers, &config, &support_params, &slicing_params,
@@ -5129,21 +5148,27 @@ size_t generate_support_toolpaths(
         }
 
         void add_nonempty_and_sort() {
-            for (SupportGeneratorLayerExtruded *item : { &bottom_contact_layer, &top_contact_layer, &interface_layer, &base_interface_layer, &base_layer })
-                if (! item->empty())
-                    this->nonempty.emplace_back(item);
+            // From here on only the original layer and the generated paths
+            // are needed. Do not retain clipped polygons across all layers.
+            auto add_layer = [this](SupportGeneratorLayerExtruded &item) {
+                item.release_fill_polygons();
+                if (!item.empty())
+                    nonempty.emplace_back(&item);
+            };
+            for (auto *item : { &bottom_contact_layer, &top_contact_layer, &interface_layer, &base_interface_layer, &base_layer })
+                add_layer(*item);
             for (auto &item : extra_base_layers)
-                if (!item.empty()) this->nonempty.emplace_back(&item);
+                add_layer(item);
             // Sort the layers with the same print_z coordinate by their heights, thickest first.
             std::stable_sort(this->nonempty.begin(), this->nonempty.end(), [](const LayerCacheItem &lc1, const LayerCacheItem &lc2) { return lc1.layer_extruded->layer->height > lc2.layer_extruded->layer->height; });
         }
     };
     std::optional<SupportContactFieldCache> contact_fields;
     if (contact_domain)
-        contact_fields.emplace(*contact_domain, SupportBatchBudget(size_t(96) << 20, support_memory_snapshot()).bytes());
+        contact_fields.emplace(*contact_domain);
     std::vector<LayerCache>             layer_caches(support_layers.size());
 
-    tbb::task_arena layer_arena{ pager != nullptr ? 1 : int(std::max(1u, std::thread::hardware_concurrency())) };
+    tbb::task_arena layer_arena{ layer_workers() };
     layer_arena.execute([&] {
     tbb::parallel_for(tbb::blocked_range<size_t>(n_raft_layers, support_layers.size()),
         [&config, &slicing_params, &support_params, &support_layers, &bottom_contacts, &top_contacts, &intermediate_layers, &interface_layers, &base_interface_layers, &layer_caches, &loop_interface_processor,
@@ -5511,7 +5536,7 @@ size_t generate_support_toolpaths(
                         (interface_layer_type == InterfaceLayerType::TopContact ||
                          interface_layer_type == InterfaceLayerType::BottomContact) ? support_params.contact_wall_overlap : 0.;
                     const size_t before_interface_fill = layer_ex.extrusions.size();
-                    fill_support_interface_with_walls(layer_ex.extrusions, fill_regions, filler, fill_params,
+                    fill_support_interface_with_walls(layer_ex.extrusions.entities, fill_regions, filler, fill_params,
                         interface_role, interface_flow, wall_count,
                         // Replacing the sparse structural planner must not
                         // also enable new under-width medial fragments. Keep
@@ -5522,7 +5547,7 @@ size_t generate_support_toolpaths(
                         wall_regions.empty() ? nullptr : &wall_regions, wall_overlap, native_organic);
                     if (first_bed_interface && layer_ex.extrusions.size() == before_interface_fill)
                         for (const ExPolygon &region : fill_regions)
-                            extrusion_entities_append_paths(layer_ex.extrusions, draw_perimeters(region, 0.),
+                            extrusion_entities_append_paths(layer_ex.extrusions.entities, draw_perimeters(region, 0.),
                                 interface_role, interface_flow.mm3_per_mm(), interface_flow.width(), interface_flow.height());
                     if (organic_tree && !interface_layer.empty() &&
                         (interface_layer_type == InterfaceLayerType::TopContact ||
@@ -5538,7 +5563,7 @@ size_t generate_support_toolpaths(
                             return;
                         }
                         Polygons printed;
-                        for (const ExtrusionEntity *entity : layer_ex.extrusions)
+                        for (const ExtrusionEntity *entity : layer_ex.extrusions.entities)
                             if (entity != nullptr) entity->polygons_covered_by_width(printed, 1.f);
                         for (const ExPolygon &part : fill_regions) {
                             Polygons footprint = to_polygons(part);
@@ -5553,7 +5578,7 @@ size_t generate_support_toolpaths(
                     if (repair_legacy_contacts && interface_layer_type == InterfaceLayerType::Interface &&
                         layer_ex.layer->layer_type == SupporLayerType::TopInterface &&
                         layer_ex.layer->bottom_z > EPSILON)
-                        collapse_narrow_interface_contours(layer_ex.extrusions, 0, fill_regions, interface_flow, true);
+                        collapse_narrow_interface_contours(layer_ex.extrusions.entities, 0, fill_regions, interface_flow, true);
                 }
             };
             extrude_interface(top_contact_layer,    raft_layer ? InterfaceLayerType::RaftContact : top_interfaces ? InterfaceLayerType::TopContact : InterfaceLayerType::InterfaceAsBase);
@@ -5565,7 +5590,7 @@ size_t generate_support_toolpaths(
                 // projections on the same output Z.
                 if (repair_legacy_contacts)
                     for (const SupportGeneratorLayerExtruded *contact_layer : { &top_contact_layer, &bottom_contact_layer })
-                        for (const ExtrusionEntity *entity : contact_layer->extrusions)
+                        for (const ExtrusionEntity *entity : contact_layer->extrusions.entities)
                             if (entity != nullptr)
                                 entity->polygons_covered_by_width(contact_keepout, 1.f);
                 if (!contact_keepout.empty())
@@ -5590,7 +5615,7 @@ size_t generate_support_toolpaths(
                 filler->link_max_length = coord_t(scale_(filler->spacing * link_max_length_factor / base_interface_density));
                 fill_expolygons_generate_paths(
                     // Destination
-                    base_interface_layer.extrusions,
+                    base_interface_layer.extrusions.entities,
                     //base_layer_interface.extrusions,
                     // Regions to fill
                     union_safety_offset_ex(base_interface_layer.polygons_to_extrude()),
@@ -5642,12 +5667,12 @@ size_t generate_support_toolpaths(
                             layer_cache.contact_mask(*contact_domain, support_layer.print_z, flow.height(), flow.width(),
                                 slicing_params.min_layer_height), true));
                     if (base_layer.layer->organic_bearing)
-                        fill_expolygons_with_sheath_generate_paths(base_layer.extrusions,
+                        fill_expolygons_with_sheath_generate_paths(base_layer.extrusions.entities,
                             base_layer.polygons_to_extrude(), filler, 0.f, erSupportMaterial,
                             flow, support_params, true, no_sort, false, false, false,
                             &support_params.tree_support_wall_seam_gap, base_layer.layer->organic_bearing.get());
                     else
-                        tree_supports_generate_paths(base_layer.extrusions, base_layer.polygons_to_extrude(), flow, support_params);
+                        tree_supports_generate_paths(base_layer.extrusions.entities, base_layer.polygons_to_extrude(), flow, support_params);
                     done = true;
                 }
                 if (! done) {
@@ -5657,7 +5682,7 @@ size_t generate_support_toolpaths(
                                 slicing_params.min_layer_height)));
                     fill_expolygons_with_sheath_generate_paths(
                         // Destination
-                        base_layer.extrusions,
+                        base_layer.extrusions.entities,
                         // Regions to fill
                         base_layer.polygons_to_extrude(),
                         // Filler and its parameters
@@ -5752,6 +5777,8 @@ size_t generate_support_toolpaths(
     // into one support collection; an interface role alone cannot identify contacts.
     std::vector<OrganicSupportCandidates> organic_candidates(check_organic_bearing ? support_layers.size() : 0);
     // Now modulate the support layer height in parallel.
+    tbb::task_arena finishing_arena{ layer_workers() };
+    finishing_arena.execute([&] {
     tbb::parallel_for(tbb::blocked_range<size_t>(n_raft_layers, support_layers.size()),
         [&support_layers, &layer_caches, &support_params, &bbox_object, &organic_candidates,
             &slicing_params,
@@ -5784,15 +5811,15 @@ size_t generate_support_toolpaths(
                         print_config.resolution.value);
                     const double source_expansion = 0.5 * support_params.support_material_flow.width() +
                         2. * fitting_error + 0.005;
-                    modulate_extrusion_by_overlapping_layers(layer_cache_item.layer_extruded->extrusions,
+                    modulate_extrusion_by_overlapping_layers(layer_cache_item.layer_extruded->extrusions.entities,
                         *layer_cache_item.layer_extruded->layer, layer_cache_item.overlapping, true, bearings, source_expansion);
                 } else
-                    modulate_extrusion_by_overlapping_layers(layer_cache_item.layer_extruded->extrusions,
+                    modulate_extrusion_by_overlapping_layers(layer_cache_item.layer_extruded->extrusions.entities,
                         *layer_cache_item.layer_extruded->layer, layer_cache_item.overlapping);
                 const SupporLayerType type = layer_cache_item.layer_extruded->layer->layer_type;
                 if (support_params.support_style == smsTreeOrganic && !native_organic &&
                     !layer_cache_item.layer_extruded->layer->bridging)
-                    remove_unprintable_interface_paths(layer_cache_item.layer_extruded->extrusions);
+                    remove_unprintable_interface_paths(layer_cache_item.layer_extruded->extrusions.entities);
                 if (contact_domain) {
                     const auto &print_config = support_layer.object()->print()->config();
                     const bool fit_arcs = print_config.enable_arc_fitting.value == ArcFittingMode::Enabled && !print_config.spiral_mode;
@@ -5829,10 +5856,7 @@ size_t generate_support_toolpaths(
                         };
                         if (auto *path = dynamic_cast<ExtrusionPath *>(entity)) return legal(*path);
                         if (auto *group = dynamic_cast<ExtrusionEntityCollection *>(entity)) {
-                            group->entities.erase(std::remove_if(group->entities.begin(), group->entities.end(), [&](auto *child) {
-                                if (admit(child)) return false;
-                                delete child; return true;
-                            }), group->entities.end());
+                            remove_support_entities_if(group->entities, [&](auto *child) { return !admit(child); });
                             return !group->empty();
                         }
                         auto filter = [&](ExtrusionPaths &paths) {
@@ -5843,11 +5867,8 @@ size_t generate_support_toolpaths(
                         if (auto *multi = dynamic_cast<ExtrusionMultiPath *>(entity)) return filter(multi->paths);
                         return true;
                     };
-                    auto &candidates = layer_cache_item.layer_extruded->extrusions;
-                    candidates.erase(std::remove_if(candidates.begin(), candidates.end(), [&](auto *candidate) {
-                        if (admit(candidate)) return false;
-                        delete candidate; return true;
-                    }), candidates.end());
+                    auto &candidates = layer_cache_item.layer_extruded->extrusions.entities;
+                    remove_support_entities_if(candidates, [&](auto *candidate) { return !admit(candidate); });
                 }
                 const bool interface_requires_bearing = pending && (type == SupporLayerType::TopContact || type == SupporLayerType::TopInterface ||
                     type == SupporLayerType::BottomContact || type == SupporLayerType::BottomInterface);
@@ -5856,7 +5877,7 @@ size_t generate_support_toolpaths(
                     model_layer_idx < support_layer.object()->layer_count() ?
                     support_layer.object()->get_layer(int(model_layer_idx)) : nullptr;
                 if (capture_source_types || interface_requires_bearing)
-                    for (const ExtrusionEntity *entity : layer_cache_item.layer_extruded->extrusions) {
+                    for (const ExtrusionEntity *entity : layer_cache_item.layer_extruded->extrusions.entities) {
                         if (interface_requires_bearing)
                             pending->interface_floors.emplace(entity, model_floor);
                         for_each_extrusion_path(*entity, [&](const ExtrusionPath &path) {
@@ -5868,7 +5889,7 @@ size_t generate_support_toolpaths(
                                 pending->max_interface_height = std::max(pending->max_interface_height, path.height);
                         });
                     }
-                support_layer.support_fills.append(std::move(layer_cache_item.layer_extruded->extrusions));
+                transfer_support_entities(support_layer.support_fills.entities, layer_cache_item.layer_extruded->extrusions.entities);
             }
             layer_cache.contact_masks.clear();
             layer_cache.emitted_contact_masks.clear();
@@ -5911,12 +5932,17 @@ size_t generate_support_toolpaths(
             }
         }
     });
+    // Phase two has transferred every printable path. Release all per-layer
+    // geometry before constructing the bearing planes and their spatial index.
+    std::vector<LayerCache>().swap(layer_caches);
     contact_fields.reset();
 
     if (!organic_candidates.empty()) {
         tbb::parallel_for(size_t(0), n_raft_layers, [&](size_t i) { prepare_organic_support_fills(*support_layers[i]); });
         publish_organic_support_layers(support_layers, organic_candidates, slicing_params, support_layers.front()->object()->print()->config().high_precision_gcode.value);
+        std::vector<OrganicSupportCandidates>().swap(organic_candidates);
     }
+    });
 
     if (support_params.support_style == smsTreeOrganic && !native_organic && contact_domain == nullptr &&
         std::any_of(bottom_contacts.begin(), bottom_contacts.end(), [](const SupportGeneratorLayer *contact) {

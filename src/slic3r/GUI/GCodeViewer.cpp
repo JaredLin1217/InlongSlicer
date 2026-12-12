@@ -49,6 +49,7 @@
 #include <cstddef>
 #include <cstring>
 #include "slic3r/GUI/LibVGCode/LibVGCodeWrapper.hpp"
+#include "slic3r/GUI/LibVGCode/PreviewTransfer.hpp"
 #include <cassert>
 #include <cstdint>
 #include <boost/algorithm/string/classification.hpp>
@@ -889,14 +890,13 @@ void GCodeViewer::SequentialView::GCodeWindow::load_gcode(const std::string& fil
     if (m_file.is_open())
         return;
 
-    m_filename   = filename;
-    m_lines_ends = lines_ends;
-
     m_selected_line_id = 0;
     m_last_lines_size = 0;
 
     try
     {
+        m_filename   = filename;
+        m_lines_ends = lines_ends;
         m_file.open(boost::filesystem::path(m_filename));
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": mapping file " << m_filename;
     }
@@ -1416,12 +1416,27 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
     const bool update_pending = plater->is_background_process_update_scheduled();
     plater->suppress_background_process(true);
     const ScopeGuard resume_updates([plater, update_pending]() { plater->schedule_background_process(update_pending); });
+    const auto notify_preview_unavailable = [plater] {
+        plater->get_notification_manager()->push_notification(NotificationType::CustomNotification,
+            NotificationManager::NotificationLevel::WarningNotificationLevel,
+            _u8L("Unable to load the G-code preview. The sliced G-code is still available."));
+    };
     std::unique_lock result_lock(gcode_result.result_mutex);
     if (gcode_result.moves.empty() && !gcode_result.lines_ends.empty()) {
         // A completed plate can outlive its GPU preview. Restore its moves from the same exported file.
         result_lock.unlock();
-        print.reload_gcode_moves(&gcode_result);
+        try {
+            print.reload_gcode_moves(&gcode_result);
+        } catch (const std::bad_alloc &) {
+            notify_preview_unavailable();
+            return;
+        }
         result_lock.lock();
+        if (gcode_result.moves.empty()) {
+            result_lock.unlock();
+            notify_preview_unavailable();
+            return;
+        }
     }
     if (gcode_result.moves.empty())
         return;
@@ -1539,17 +1554,57 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
             for (GCodeProcessorResult::ObjectMass& mass : *masses)
                 mass.transform(belt_inv);
     }
-    // Leave room for the viewer's upload buffers while the source moves are
-    // still available for the compact retry.
-    const bool release_source_moves = !print.is_BBL_printer();
-    const size_t available_memory = release_source_moves ? support_memory_snapshot().available : 0;
-    const size_t max_vertices = available_memory != 0 ?
-        available_memory / 2 / sizeof(libvgcode::PathVertex) : std::numeric_limits<size_t>::max();
+    // Finish the consumers of the source before a large preview transfers
+    // ownership. Speed samples are display-only and never enter these totals.
+    const size_t source_move_count = gcode_result.moves.size();
+    std::vector<double> belt_layer_zs_from_moves;
+    if (is_belt) {
+        unsigned int src_layer_id = std::numeric_limits<unsigned int>::max();
+        for (size_t i = 1; i < gcode_result.moves.size(); ++ i) {
+            const GCodeProcessorResult::MoveVertex &mv = gcode_result.moves[i];
+            if (mv.layer_id != src_layer_id) {
+                src_layer_id = mv.layer_id;
+                belt_layer_zs_from_moves.emplace_back(double(mv.print_z));
+            }
+        }
+    }
+    m_move_type_counts.fill(0);
+    for (auto& move_type_times : m_move_type_times)
+        move_type_times.fill(0.0f);
+    m_move_type_distances.fill(0.0f);
+    for (const GCodeProcessorResult::MoveVertex& move : gcode_result.moves) {
+        if (move.internal_only)
+            continue;
+        const size_t move_type = static_cast<size_t>(move.type);
+        if (move_type < m_move_type_counts.size()) {
+            ++m_move_type_counts[move_type];
+            for (size_t mode = 0; mode < move.time.size(); ++mode)
+                m_move_type_times[move_type][mode] += move.time[mode];
+            if (move.type == EMoveType::Retract || move.type == EMoveType::Unretract)
+                m_move_type_distances[move_type] += std::fabs(move.delta_extruder);
+            else
+                m_move_type_distances[move_type] += move.travel_dist;
+        }
+    }
+
+    const bool release_source_moves = !print.is_BBL_printer() &&
+        !gcode_result.filename.empty() && !gcode_result.lines_ends.empty();
+    const auto memory = support_memory_snapshot();
+    const size_t max_vertices = memory.physical != 0 ?
+        memory.available / 2 / sizeof(libvgcode::PathVertex) : std::numeric_limits<size_t>::max();
     m_viewer.reset_default_extrusion_roles_colors();
     const auto load_preview = [&](bool include_speed_samples) {
         try {
-            auto data = libvgcode::convert(gcode_result, str_tool_colors, str_color_print_colors, max_vertices,
-                include_speed_samples, apply_belt ? &belt_inv : nullptr);
+            const auto *transform = apply_belt ? &belt_inv : nullptr;
+            const bool transfer = !include_speed_samples && release_source_moves;
+            // The compact transfer can free moves before the GPU upload. Use
+            // the exact per-move bed test now, while the original moves exist.
+            if (transfer && wxGetApp().is_editor() && !is_belt)
+                m_contained_in_bed = wxGetApp().plater()->build_volume().all_paths_inside(gcode_result, BoundingBoxf3());
+            auto data = transfer ?
+                libvgcode::transfer_compact_preview(gcode_result, str_tool_colors, str_color_print_colors, max_vertices, transform) :
+                libvgcode::convert(gcode_result, str_tool_colors, str_color_print_colors,
+                    include_speed_samples ? max_vertices : std::numeric_limits<size_t>::max(), include_speed_samples, transform);
             if (!data || data->vertices.empty())
                 return false;
             m_viewer.load(std::move(*data));
@@ -1562,11 +1617,9 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
     const bool preview_with_speed_samples = load_preview(true);
     if (!preview_with_speed_samples && !load_preview(false)) {
         BOOST_LOG_TRIVIAL(warning) << __FUNCTION__ << ": G-code preview could not be loaded; moves="
-            << gcode_result.moves.size() << ", vertex_limit=" << max_vertices;
+            << source_move_count << ", vertex_limit=" << max_vertices;
         result_lock.unlock();
-        plater->get_notification_manager()->push_notification(NotificationType::CustomNotification,
-            NotificationManager::NotificationLevel::WarningNotificationLevel,
-            _u8L("Unable to load the G-code preview. The sliced G-code is still available."));
+        notify_preview_unavailable();
         return;
     }
     // ORCA Tilt the marker to the layer normal of the designed belt view
@@ -1667,39 +1720,9 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
 //    }
 //#endif // ENABLE_DATA_EXPORT
 
-    // The viewer owns the preview now. Collect the move statistics before
-    // releasing the source moves. BBL post-processing may still reload them.
-    std::vector<double> belt_layer_zs_from_moves;
-    if (is_belt) {
-        unsigned int src_layer_id = std::numeric_limits<unsigned int>::max();
-        for (size_t i = 1; i < gcode_result.moves.size(); ++ i) {
-            const GCodeProcessorResult::MoveVertex &mv = gcode_result.moves[i];
-            if (mv.layer_id != src_layer_id) {
-                src_layer_id = mv.layer_id;
-                belt_layer_zs_from_moves.emplace_back(double(mv.print_z));
-            }
-        }
-    }
-    m_move_type_counts.fill(0);
-    for (auto& move_type_times : m_move_type_times)
-        move_type_times.fill(0.0f);
-    m_move_type_distances.fill(0.0f);
-    for (const GCodeProcessorResult::MoveVertex& move : gcode_result.moves) {
-        if (move.internal_only)
-            continue;
-        const size_t move_type = static_cast<size_t>(move.type);
-        if (move_type < m_move_type_counts.size()) {
-            ++m_move_type_counts[move_type];
-            for (size_t mode = 0; mode < move.time.size(); ++mode)
-                m_move_type_times[move_type][mode] += move.time[mode];
-            if (move.type == EMoveType::Retract || move.type == EMoveType::Unretract)
-                m_move_type_distances[move_type] += std::fabs(move.delta_extruder);
-            else
-                m_move_type_distances[move_type] += move.travel_dist;
-        }
-    }
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": loaded G-code preview; layers=" << m_viewer.get_layers_count()
-        << ", vertices=" << m_viewer.get_vertices_count() << ", speed_samples=" << preview_with_speed_samples;
+        << ", vertices=" << m_viewer.get_vertices_count() << ", speed_samples=" << preview_with_speed_samples
+        << ", moves=" << source_move_count << ", simultaneous_vertex_budget=" << max_vertices;
 
     // Belt printers: libvgcode labels a layer with the height of its toolpaths, which
     // on a tilted layer is wherever its last extrusion happened to end, and the layer
@@ -1753,7 +1776,7 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
             BoundingBoxf3 bed = wxGetApp().plater()->build_volume().bounding_volume();
             bed.offset(1.);
             m_contained_in_bed = !m_paths_bounding_box.defined || (bed.contains(m_paths_bounding_box.min) && bed.contains(m_paths_bounding_box.max));
-        } else
+        } else if (!gcode_result.moves.empty())
             m_contained_in_bed = wxGetApp().plater()->build_volume().all_paths_inside(gcode_result, m_paths_bounding_box);
     }
     if (release_source_moves)
@@ -3323,10 +3346,10 @@ void GCodeViewer::render_shells(int canvas_width, int canvas_height)
 
 //BBS
 void GCodeViewer::render_all_plates_stats(const std::vector<const GCodeProcessorResult*>& gcode_result_list, bool show /*= true*/) const {
-    if (!show)
+    if (!show || gcode_result_list.empty())
         return;
     for (auto gcode_result : gcode_result_list) {
-        if (gcode_result->moves.size() == 0)
+        if (!gcode_result || (gcode_result->moves.empty() && gcode_result->lines_ends.empty()))
             return;
     }
     ImGuiWrapper& imgui = *wxGetApp().imgui();

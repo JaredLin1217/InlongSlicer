@@ -23,6 +23,8 @@
 #include "libslic3r/I18N.hpp"
 #include "libslic3r_version.h"
 #include "GCodeProcessor.hpp"
+#include "../Support/SupportCacheBudget.hpp"
+#include <new>
 
 #include <algorithm>
 #include <array>
@@ -2677,8 +2679,7 @@ void GCodeProcessor::UsedFilaments::process_caches(GCodeProcessor* processor)
 }
 
 void GCodeProcessorResult::reset() {
-    //BBS: add mutex for protection of gcode result
-    lock();
+    std::unique_lock<std::mutex> result_lock(result_mutex);
 
     // moves and lines_ends grow with the print: free them, as no reset result reuses the capacity.
     clear_and_shrink(moves);
@@ -2739,8 +2740,7 @@ void GCodeProcessorResult::reset() {
     // SKIPPABLE per-type accumulated time.
     skippable_part_time.clear();
 
-    //BBS: add mutex for protection of gcode result
-    unlock();
+    result_lock.unlock();
     //BBS: add logs
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(" %1%: this=%2% reset finished")%__LINE__%this;
 }
@@ -7389,7 +7389,7 @@ void GCodeProcessor::process_filament_change(int id, int nozzle_id)
     if (prev_extruder_id != -1)
         process_filaments(CustomGCode::ToolChange);
 
-    m_result.lock();
+    std::unique_lock<std::mutex> result_lock(m_result.result_mutex);
     if (extruder_change && old_extruder_id != -1) {
         const float t = get_extruder_change_time(new_extruder_id);
         extra_time += t;
@@ -7411,7 +7411,7 @@ void GCodeProcessor::process_filament_change(int id, int nozzle_id)
     }
     if (prev_filament_id != -1)
         m_result.print_statistics.total_filament_changes += 1;
-    m_result.unlock();
+    result_lock.unlock();
 
     if (new_extruder_id != -1)
         m_filament_id[new_extruder_id] = static_cast<unsigned char>(new_filament_id);
@@ -7524,13 +7524,12 @@ void GCodeProcessor::process_filament_change(int id)
     }
 
     if (filament_changes_delta > 0 || extruder_changes_delta > 0 || filament_load_time_delta > 0.0f || filament_unload_time_delta > 0.0f || tool_change_time_delta > 0.0f) {
-        m_result.lock();
+        std::lock_guard<std::mutex> result_lock(m_result.result_mutex);
         m_result.print_statistics.total_filament_changes += filament_changes_delta;
         m_result.print_statistics.total_extruder_changes += extruder_changes_delta;
         m_result.print_statistics.total_filament_load_time += filament_load_time_delta;
         m_result.print_statistics.total_filament_unload_time += filament_unload_time_delta;
         m_result.print_statistics.total_tool_change_time += tool_change_time_delta;
-        m_result.unlock();
     }
 
     m_cp_color.current = m_extruder_colors[next_filament_id];
@@ -8199,11 +8198,29 @@ void GCodeProcessor::calculate_time(GCodeProcessorResult& result, size_t keep_la
     }
     actual_speed_moves.erase(actual_speed_moves.begin() + kept, actual_speed_moves.end());
 
-    // Walks the blocks back to front, so each shifted move is moved once, into its final slot.
-    size_t read  = moves.size(); // one past the last move not yet placed
-    moves.resize(moves.size() + inserted_actual_speed_moves_count);
-    size_t write = moves.size(); // one past the last free slot
+    // Timing and the feedrates of all real moves are already final. Only the
+    // preview needs intermediate acceleration samples. Allocate both arrays
+    // before moving any entries so failure cannot leave partially shifted ids.
     m_actual_speed_id_map.clear();
+    if (inserted_actual_speed_moves_count == 0 || inserted_actual_speed_moves_count > moves.max_size() - moves.size())
+        return;
+    const size_t new_size = moves.size() + inserted_actual_speed_moves_count;
+    if (new_size > moves.capacity()) {
+        const SupportMemorySnapshot memory = support_memory_snapshot();
+        if (memory.physical && new_size > memory.available / sizeof(GCodeProcessorResult::MoveVertex))
+            return;
+    }
+    const size_t block_count = kept - inserted_actual_speed_moves_count;
+    size_t read = moves.size();
+    try {
+        m_actual_speed_id_map.reserve(block_count);
+        moves.resize(new_size);
+    } catch (const std::bad_alloc &) {
+        return;
+    }
+
+    // Walks the blocks back to front, so each shifted move is moved once, into its final slot.
+    size_t write = moves.size(); // one past the last free slot
     size_t entry = actual_speed_moves.size();
     while (entry > 0) {
         const unsigned int block_id = actual_speed_moves[--entry].move_id;

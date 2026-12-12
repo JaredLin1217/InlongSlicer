@@ -1,0 +1,49 @@
+{
+  "schema_version": "agents-knowledge/v5",
+  "id": "gcode-header-abi-stale-objects-20261212",
+  "key": "gcode-header-abi-stale-objects",
+  "type": "lesson",
+  "conclusion": "After a GCode class layout change, recompile every affected translation unit. Print::export_gcode allocates both GCode and BeltGCode. A stale Print.cpp.obj can allocate the wrong object size. For an export crash, inspect the header dependencies of Print.cpp.obj and the linked Release library before tracing support generation.",
+  "scope": "windows-ninja-gcode-incremental-build",
+  "modules": [
+    "GCode",
+    "Print"
+  ],
+  "tags": [
+    "build",
+    "abi",
+    "ninja",
+    "incremental-build",
+    "crash-diagnosis"
+  ],
+  "files": [
+    "src/libslic3r/GCode.hpp",
+    "src/libslic3r/Print.cpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "sha256": "f3be8fbb2e90588afe616b27de1fcc50dd5b22e09d10ae6fed9ee527c3e86630",
+      "locator": "Print::export_gcode allocates BeltGCode and GCode at lines 4086 and 4088.",
+      "commit": "Working tree on 8a44113bdf951d92612d0395022e221f029ff3e7, Print.cpp blob 28b8ff29867de1e8767bc4a83bee16fcfbb4bc69",
+      "path": "src/libslic3r/Print.cpp"
+    }
+  ],
+  "verified_utc": "2026-12-12T01:04:16.2470526+00:00",
+  "verification": {
+    "method": "Reviewed Print::export_gcode and the current Print.cpp changes. Queried the Ninja Release dependency record for Print.cpp.obj after rebuilding the core.",
+    "summary": "The exporter still constructs BeltGCode and GCode at lines 4086 and 4088. The changed method is Print::reload_gcode_moves. The valid Release dependency record includes GCode.hpp and BeltGCode.hpp.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": null
+  },
+  "status": "active",
+  "supersedes": [
+    "gcode-header-abi-stale-objects-orca-253"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

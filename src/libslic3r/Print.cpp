@@ -5862,11 +5862,16 @@ void Print::reload_gcode_moves(GCodeProcessorResult* result) const
         processor.initialize_from_context(result->nozzle_group_result);
     try {
         processor.process_file(result->filename);
+    } catch (const std::bad_alloc &) {
+        // Leave the completed plate's file and offsets intact for a later
+        // preview load. The caller decides how to report memory exhaustion.
+        throw;
     } catch (const std::exception& ex) {
         // The edited file is what gets printed, so failing to preview it must not fail the slice.
         BOOST_LOG_TRIVIAL(error) << __FUNCTION__ << ": cannot re-read the G-code file " << result->filename << ": " << ex.what();
         std::lock_guard<std::mutex> lock(result->result_mutex);
-        result->lines_ends.clear();
+        if (!result->moves.empty())
+            result->lines_ends.clear();
         return;
     }
 

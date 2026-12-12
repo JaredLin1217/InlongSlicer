@@ -1291,6 +1291,10 @@ void ViewerImpl::load(GCodeInputData&& gcode_data)
 #endif // ENABLE_OPENGL_ES
     }
 
+    // The GPU has consumed both arrays. Do not retain two CPU copies while
+    // constructing the color and visibility buffers for the same vertices.
+    std::vector<Vec4>().swap(positions);
+    std::vector<Vec4>().swap(heights_widths_angles);
     update_view_full_range();
     m_view_range.set_visible(m_view_range.get_enabled());
     update_colors();

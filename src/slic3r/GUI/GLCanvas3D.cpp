@@ -10487,8 +10487,9 @@ void GLCanvas3D::_render_imgui_select_plate_toolbar()
         // Changing parameters does not invalid all plates, need extra logic to validate
         bool gcode_result_valid = true;
         for (auto gcode_result : plate_list.get_nonempty_plates_slice_results()) {
-            if (gcode_result->moves.size() == 0) {
+            if (!gcode_result || (gcode_result->moves.empty() && gcode_result->lines_ends.empty())) {
                 gcode_result_valid = false;
+                break;
             }
         }
         if (all_plates_stats_item->selected && all_plates_stats_item->slice_state == IMToolbarItem::SliceState::SLICED && gcode_result_valid) {

@@ -17,6 +17,17 @@
 
 #include "libslic3r/libslic3r.h"
 #include "LibVGCodeWrapper.hpp"
+#include "PreviewTransfer.hpp"
+#include <cstdio>
+#include <memory>
+#include <type_traits>
+#ifdef _WIN32
+#include <boost/filesystem.hpp>
+#include <fcntl.h>
+#include <io.h>
+#include <share.h>
+#include <sys/stat.h>
+#endif
 #include "slic3r/GUI/3DScene.hpp"
 
 #include <limits>
@@ -236,9 +247,41 @@ static bool starts_path(const Slic3r::GCodeProcessorResult::MoveVertex& prev,
         || prev.bed_temperature != curr.bed_temperature || prev.chamber_temperature != curr.chamber_temperature;
 }
 
-std::optional<GCodeInputData> convert(const Slic3r::GCodeProcessorResult& result, const std::vector<std::string>& str_tool_colors,
+namespace {
+
+using VertexFile = std::unique_ptr<std::FILE, decltype(&std::fclose)>;
+
+// A temporary stream allows the two largest allocations (processor moves
+// and viewer vertices) to take turns. Never put it next to the user's file.
+VertexFile open_vertex_stream()
+{
+#ifdef _WIN32
+    // The CRT tmpfile() may try to write to the root of the system drive.
+    // Create an exclusive, auto-deleting file in the user's temp directory.
+    namespace fs = boost::filesystem;
+    boost::system::error_code ec;
+    const auto dir = fs::temp_directory_path(ec);
+    if (ec)
+        return {nullptr, &std::fclose};
+    const auto leaf = fs::unique_path("inlong-preview-%%%%-%%%%-%%%%-%%%%.tmp", ec);
+    int fd = -1;
+    if (ec || _wsopen_s(&fd, (dir / leaf).c_str(), _O_CREAT | _O_EXCL | _O_RDWR | _O_BINARY |
+            _O_TEMPORARY | _O_SEQUENTIAL, _SH_DENYRW, _S_IREAD | _S_IWRITE) != 0)
+        return {nullptr, &std::fclose};
+    std::FILE *stream = _fdopen(fd, "w+b");
+    if (!stream)
+        _close(fd);
+    return {stream, &std::fclose};
+#else
+    return {std::tmpfile(), &std::fclose};
+#endif
+}
+
+using PreviewMoves = std::vector<Slic3r::GCodeProcessorResult::MoveVertex>;
+
+std::optional<GCodeInputData> convert_moves(const Slic3r::GCodeProcessorResult& result, const std::vector<std::string>& str_tool_colors,
     const std::vector<std::string>& str_color_print_colors, size_t max_vertices, bool include_speed_samples,
-    const Slic3r::Transform3d* belt_xform)
+    const Slic3r::Transform3d* belt_xform, PreviewMoves *releasable_moves)
 {
     const std::vector<Slic3r::GCodeProcessorResult::MoveVertex>& moves = result.moves;
     const auto visit_moves = [&](auto&& visit) {
@@ -258,7 +301,8 @@ std::optional<GCodeInputData> convert(const Slic3r::GCodeProcessorResult& result
     visit_moves([&](const auto& prev, const auto& curr, bool first) {
         vertices_count += starts_path(prev, curr, first) ? 2 : 1;
     });
-    if (vertices_count > max_vertices)
+    if (vertices_count == 0 || vertices_count > std::numeric_limits<uint32_t>::max() ||
+        (vertices_count > max_vertices && !releasable_moves))
         return std::nullopt;
 
     GCodeInputData ret;
@@ -277,7 +321,32 @@ std::optional<GCodeInputData> convert(const Slic3r::GCodeProcessorResult& result
     ret.tools_colors = convert_filament_colors(str_tool_colors);
     ret.color_print_colors = convert_filament_colors(str_color_print_colors.empty() ? str_tool_colors : str_color_print_colors);
 
-    ret.vertices.reserve(vertices_count);
+    static_assert(std::is_trivially_copyable_v<PathVertex>);
+    constexpr size_t block_size = 65536;
+    VertexFile spool(nullptr, &std::fclose);
+    if (vertices_count > max_vertices)
+        spool = open_vertex_stream();
+    if (!spool) {
+        try {
+            ret.vertices.reserve(vertices_count);
+        } catch (const std::bad_alloc &) {
+            if (!releasable_moves || !(spool = open_vertex_stream()))
+                throw;
+        }
+    }
+    if (spool)
+        ret.vertices.reserve(block_size);
+    bool write_failed = false;
+    auto flush = [&] {
+        if (!ret.vertices.empty() && std::fwrite(ret.vertices.data(), sizeof(PathVertex), ret.vertices.size(), spool.get()) != ret.vertices.size())
+            write_failed = true;
+        ret.vertices.clear();
+    };
+    auto append_vertex = [&](const PathVertex &vertex) {
+        ret.vertices.emplace_back(vertex);
+        if (spool && ret.vertices.size() == block_size)
+            flush();
+    };
     // libvgcode numbers its layers from the vertices it is given and expects them to
     // arrive one layer after the other with consecutive ids: a layer without any move
     // (a belt file can carry layer changes that print nothing) would leave a gap, and
@@ -286,6 +355,8 @@ std::optional<GCodeInputData> convert(const Slic3r::GCodeProcessorResult& result
     uint32_t src_layer_id = std::numeric_limits<uint32_t>::max();
     uint32_t layer_id     = 0;
     visit_moves([&](const auto& prev, const auto& curr, bool first) {
+        if (write_failed)
+            return;
         const EMoveType curr_type = convert(curr.type);
         if (curr.layer_id != src_layer_id) {
             if (src_layer_id != std::numeric_limits<uint32_t>::max())
@@ -315,7 +386,7 @@ std::optional<GCodeInputData> convert(const Slic3r::GCodeProcessorResult& result
 #endif // VGCODE_ENABLE_COG_AND_TOOL_MARKERS
             vertex.bed_temperature = curr.bed_temperature;
             vertex.chamber_temperature = curr.chamber_temperature;
-            ret.vertices.emplace_back(vertex);
+            append_vertex(vertex);
         }
 
 #if VGCODE_ENABLE_COG_AND_TOOL_MARKERS
@@ -338,8 +409,25 @@ std::optional<GCodeInputData> convert(const Slic3r::GCodeProcessorResult& result
 #endif // VGCODE_ENABLE_COG_AND_TOOL_MARKERS
         vertex.bed_temperature = curr.bed_temperature;
         vertex.chamber_temperature = curr.chamber_temperature;
-        ret.vertices.emplace_back(vertex);
+        append_vertex(vertex);
     });
+    if (spool) {
+        flush();
+        if (write_failed || std::fflush(spool.get()) != 0 || std::fseek(spool.get(), 0, SEEK_SET) != 0)
+            return std::nullopt;
+    }
+    // From this point on a failed load can be retried from the original
+    // G-code. No path is dropped just to satisfy the simultaneous budget.
+    if (releasable_moves)
+        PreviewMoves().swap(*releasable_moves);
+    if (spool) {
+        ret.vertices.resize(vertices_count);
+        for (size_t i = 0; i < vertices_count; i += block_size) {
+            const size_t n = std::min(block_size, vertices_count - i);
+            if (std::fread(ret.vertices.data() + i, sizeof(PathVertex), n, spool.get()) != n)
+                return std::nullopt;
+        }
+    }
     assert(ret.vertices.size() == vertices_count);
 
     // Note: the belt designed-view anchoring (recovering the per-object placement/
@@ -350,6 +438,22 @@ std::optional<GCodeInputData> convert(const Slic3r::GCodeProcessorResult& result
     ret.spiral_vase_mode = result.spiral_vase_mode;
 
     return ret;
+}
+
+} // namespace
+
+std::optional<GCodeInputData> convert(const Slic3r::GCodeProcessorResult& result, const std::vector<std::string>& str_tool_colors,
+    const std::vector<std::string>& str_color_print_colors, size_t max_vertices, bool include_speed_samples,
+    const Slic3r::Transform3d* belt_xform)
+{
+    return convert_moves(result, str_tool_colors, str_color_print_colors, max_vertices, include_speed_samples, belt_xform, nullptr);
+}
+
+std::optional<GCodeInputData> transfer_compact_preview(Slic3r::GCodeProcessorResult &result,
+    const std::vector<std::string> &tool_colors, const std::vector<std::string> &print_colors,
+    size_t simultaneous_vertices, const Slic3r::Transform3d *belt_xform)
+{
+    return convert_moves(result, tool_colors, print_colors, simultaneous_vertices, false, belt_xform, &result.moves);
 }
 
 static void convert_lines_to_vertices(const Slic3r::Lines& lines, const std::vector<float>& widths, const std::vector<float>& heights,
