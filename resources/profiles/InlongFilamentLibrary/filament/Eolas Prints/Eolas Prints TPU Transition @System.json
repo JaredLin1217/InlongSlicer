@@ -1,11 +1,11 @@
 {
 	"type": "filament",
-	"filament_id": "OFTOPcx0",
-	"setting_id": "lcw2U60ZVuUQDIie",
 	"name": "Eolas Prints TPU Transition @System",
-	"from": "system",
-	"instantiation": "true",
 	"inherits": "fdm_filament_tpu",
+	"from": "system",
+	"setting_id": "lcw2U60ZVuUQDIie",
+	"filament_id": "OFTOPcx0",
+	"instantiation": "true",
 	"filament_color": [
 		"#4d9398"
 	],

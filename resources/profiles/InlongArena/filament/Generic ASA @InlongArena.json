@@ -1,8 +1,8 @@
 {
 	"type": "filament",
 	"name": "Generic ASA @InlongArena",
-	"inherits": "Generic ASA @InlongArena base",
 	"renamed_from": "InlongArena Generic ASA;Generic ASA @OrcaArena;OrcaArena Generic ASA",
+	"inherits": "Generic ASA @InlongArena base",
 	"from": "system",
 	"setting_id": "Vw6vcUF3WwpLVB40",
 	"instantiation": "true",

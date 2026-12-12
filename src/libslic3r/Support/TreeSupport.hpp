@@ -97,11 +97,8 @@ struct SupportNode
                 dist_mm_to_top = parent->dist_mm_to_top + parent->height;
             if (radius == 0 && parent->radius>0)
                 radius = parent->radius + (dist_mm_to_top - parent->dist_mm_to_top) * diameter_angle_scale_factor;
-            parent->child = this;
-            for (auto& neighbor : parent->merged_neighbours) {
-                neighbor->child = this;
-                parents.push_back(neighbor);
-            }
+            // create_node publishes back-links only after the node is owned.
+            parents.insert(parents.end(), parent->merged_neighbours.begin(), parent->merged_neighbours.end());
             is_sharp_tail = parent->is_sharp_tail;
             skin_direction = parent->skin_direction;
             from_support_enforcer = parent->from_support_enforcer;

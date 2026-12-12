@@ -1,134 +1,157 @@
 #requires -Version 7.4
-[CmdletBinding()]
-param(
-    [Parameter(Position=0)][ValidateSet('help','init','plan','validate','memory','task','runtime','deploy','doctor','package')][string]$Command='help',
-    [Parameter(Position=1)][string]$Subcommand='',
-    [string]$Root,
-    [ValidateSet('Provider','Consumer')][string]$Scope='Provider',
-    [ValidateSet('Changed','Checkpoint')][string]$Profile='Changed',
-    [string[]]$Path=@(),
-    [string]$Id,
-    [string]$InputPath,
-    [int]$ExpectedRevision=-1,
-    [string]$ExpectedDigest,
-    [string]$Reason,
-    [string]$Layout='auto',
-    [string]$TargetPath,
-    [string]$Provider,
-    [string]$OutputPath,
-    [switch]$Json,
-    [switch]$ReadOnly,
-    [switch]$DryRun,
-    [switch]$Apply,
-    [switch]$RequireReleaseReady,
-    [switch]$Expand,
-    [switch]$VerifyOfficial,
-    [Parameter(ValueFromRemainingArguments=$true)][string[]]$Remaining
-)
+# Parse the documented command grammar here so binding failures also return JSON.
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-. "$PSScriptRoot/agent-core.ps1"
-
-function Write-AgentCliResult($Value,[int]$ExitCode=0) {
-    if($Json -or $Value -is [Collections.IDictionary] -or $Value -is [pscustomobject]) {
-        $Value|ConvertTo-Json -Depth 80 -Compress
-    } else { [string]$Value }
-    if($ExitCode -ne 0) { exit $ExitCode }
-}
-function Get-CliRoot {
-    if($Root) { return [IO.Path]::GetFullPath($Root) }
-    $scriptContainer=[IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
-    $candidates=@($scriptContainer,[IO.Path]::GetFullPath((Split-Path -Parent $scriptContainer)))|Select-Object -Unique
-    foreach($candidate in $candidates) {
-        if((Test-Path -LiteralPath (Join-Path $candidate 'agents.json')) -or
-           (Test-Path -LiteralPath (Join-Path $candidate '.agents/managed.json')) -or
-           (Test-Path -LiteralPath (Join-Path $candidate 'plugin.json'))) {
-            return $candidate
-        }
-    }
-    try { return Get-AgentRoot $PSScriptRoot } catch { return Get-AgentRoot }
-}
-function Get-CliRemainingQuery {
-    return @($Remaining|Where-Object { $_ -and $_ -notmatch '^--?(json|readonly|expand|verify-official|dry-run|apply)$' })
-}
-function Resolve-CliScriptPath([string]$Script) {
-    $root=Get-CliRoot
-    $candidates=@($Script)
-    if($Script -match '^scripts/') { $candidates+=@(".agents/$Script") }
-    foreach($candidate in $candidates) {
-        $full=Resolve-SafePath $root $candidate
-        if(Test-Path -LiteralPath $full -PathType Leaf) { return $full }
-    }
-    throw "CLI script is not deployed for this layout: $Script"
-}
-function Get-AgentPlan([string]$ProjectRoot) {
-    $files=@(Get-AgentFiles $ProjectRoot)
-    $status=@(Invoke-AgentGit $ProjectRoot @('status','--short'))
-    $changed=@($status|ForEach-Object { if($_.Length -gt 3){$_.Substring(3).Trim()} }|Where-Object { $_ })
-    $selected=if($Path.Count){@($files|Where-Object { $_ -in $Path })}else{$files}
-    $plan=[ordered]@{
-        schema_version='agents-plan/v5';root=[IO.Path]::GetFullPath($ProjectRoot);command_version='5.0.0'
-        source_digest=(Get-SourceDigest $ProjectRoot $selected);changed_paths=$changed;selected_paths=$selected
-        acceptance=@('Actual source and Git state are rechecked before mutation','Only authorized managed paths may change','A persisted receipt identifies every executed check')
-        checks=@(@{id='syntax';mode='changed'},@{id='json-schema';mode='changed'},@{id='ownership';mode='delivery'},@{id='knowledge';mode='affected'},@{id='runtime';mode='delivery'})
-        side_effects=@('Plan is read-only','Validation may write registered runtime receipts','Deployment and cleanup require separate explicit commands')
-        telemetry='disabled';native_memory='supplementary only';status='planned'
-    }
-    $plan.digest=Get-TextHash (ConvertTo-AgentCanonicalJson $plan)
-    return $plan
-}
-function Invoke-CliScript([string]$Script,[string[]]$Arguments) {
-    $full=Resolve-CliScriptPath $Script
-    $out=@(& pwsh -NoProfile -File $full @Arguments 2>&1)
-    $code=$LASTEXITCODE
-    if($Json) {
-        $text=($out -join "`n"); try { $text|ConvertFrom-Json -AsHashtable -Depth 80|ConvertTo-Json -Depth 80 -Compress } catch { $text }
-    } else { $out }
-    if($code -ne 0){exit $code}
-}
+$command='help';$verb='';$exitCode=0
+$escape=if([Console]::OutputEncoding.CodePage -eq 65001){'Default'}else{'EscapeNonAscii'}
 try {
-    $projectRoot=Get-CliRoot
-    $effectivePaths=@($Path|ForEach-Object { $_ -split ',' }|Where-Object { $_ })
-    if($effectivePaths.Count){$Path=$effectivePaths}
-    switch($Command) {
+    . "$PSScriptRoot/agent-deployment.ps1"
+    . "$PSScriptRoot/agent-sources.ps1"
+    . "$PSScriptRoot/agent-checks.ps1"
+    $grammar=[ordered]@{
+        help=@{''=''}
+        doctor=@{''=''}
+        plan=@{''='Path Objective Acceptance'}
+        validate=@{changed='Path Scope';checkpoint='Scope RequireReleaseReady'}
+        sources=@{check='';compare=''}
+        memory=@{recall='Query Module Tag File Scope Expand VerifyOfficial';recheck='VerifyOfficial';promote='InputPath Automatic VerifyOfficial';retract='InputPath VerifyOfficial';index='';export='Query Module Tag File Scope'}
+        task=@{list='';resume='Id';save='InputPath ExpectedRevision';complete='InputPath ExpectedRevision';reconcile='Id InputPath ExpectedRevision ExpectedDigest Reason';index=''}
+        runtime=@{create='Purpose TaskId';register='RunId Path Category Purpose Dependencies RetainReasons';complete='RunId Status';list='Expand';'plan-cleanup'='Id';cleanup='InputPath ExpectedDigest';retire='Id Reason';reconcile='Id ExpectedDigest Reason'}
+        deploy=@{install='TargetPath Apply DryRun ExpectedDigest';upgrade='TargetPath Apply DryRun ExpectedDigest';migrate='TargetPath Apply DryRun ExpectedDigest';uninstall='TargetPath Apply DryRun ExpectedDigest';rollback='TargetPath Apply DryRun ExpectedDigest Id'}
+        package=@{''='';sync='';check=''}
+        release=@{capture='InputPath';verify='RequireReleaseReady'}
+    }
+    $tokens=@($args)
+    if($tokens.Count){$command=([string]$tokens[0]).ToLowerInvariant()}
+    if($command -in '--help','-h','-help'){$command='help'}
+    $i=1
+    if($tokens.Count -gt 1 -and $tokens[1] -notlike '-*'){$verb=([string]$tokens[1]).ToLowerInvariant();$i++}
+    if(-not $grammar.Contains($command) -or -not $grammar[$command].Contains($verb)){throw "Unsupported command: $command $verb"}
+    $allowed=@('Root','Json','ReadOnly')+@($grammar[$command][$verb] -split ' ')
+    $options=@{}
+    while($i -lt $tokens.Count){
+        $key=[string]$tokens[$i];$i++
+        if($key -notmatch '^--?[A-Za-z][A-Za-z-]*$'){throw "Expected option, got $key."}
+        $key=$key.Replace('-','')
+        if($key -notin $allowed -or $options.Contains($key)){throw "Unknown or duplicate option: $key"}
+        if($key -in 'Json','ReadOnly','Apply','DryRun','Expand','VerifyOfficial','Automatic','RequireReleaseReady'){
+            $options[$key]=$true
+        }else{
+            if($i -ge $tokens.Count -or [string]::IsNullOrWhiteSpace($tokens[$i]) -or $tokens[$i] -like '-*'){throw "Missing value: $key"}
+            $options[$key]=[string]$tokens[$i];$i++
+        }
+    }
+    foreach($opt in 'Root','ReadOnly','Apply','DryRun','Expand','VerifyOfficial','Automatic','RequireReleaseReady','TargetPath','ExpectedDigest','Id','Path','InputPath','Scope','Objective','Acceptance','ExpectedRevision','Reason'){
+        if(-not $options.Contains($opt)){$options[$opt]=$null}
+    }
+    $toolRoot=Split-Path -Parent $PSScriptRoot
+    if((Split-Path -Leaf $toolRoot) -eq '.agents'){$toolRoot=Split-Path -Parent $toolRoot}
+    $root=if($options.Root){[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($options.Root))}else{$toolRoot}
+    $role=Get-AgentRole $root
+    $readOnly=$options.ReadOnly -or $env:AGENTS_READ_ONLY -eq '1'
+    $inspect=$command -in 'help','doctor','plan','sources' -or
+        ($command -eq 'deploy' -and -not $options.Apply) -or
+        ($command -eq 'memory' -and $verb -in 'recall','export','recheck') -or
+        ($command -eq 'task' -and $verb -in 'list','resume') -or
+        ($command -eq 'runtime' -and ($verb -in 'list','plan-cleanup' -or ($verb -eq 'reconcile' -and -not $options.Id))) -or
+        ($command -eq 'package' -and $verb -eq 'check') -or ($command -eq 'release' -and $verb -eq 'verify')
+    if($readOnly -and -not $inspect){throw 'Read-only execution prohibits this action.'}
+    if($role -eq 'Plugin' -and $command -notin 'help','doctor','deploy','plan','sources'){throw 'Use -Root with a managed project for this operation.'}
+    if($command -eq 'deploy' -and $verb -eq 'rollback' -and -not $options.Id){throw 'Rollback requires an explicit transaction Id.'}
+    if($role -ne 'Provider' -and $command -in 'release','package'){throw 'Distribution commands require the Provider.'}
+    if($role -eq 'Consumer' -and $command -eq 'deploy'){throw 'Use the installed plugin or Provider to change a deployment.'}
+    $version=Get-AgentVersion $root
+    $paths=@($options.Path -split ','|Where-Object {$_})
+    $inputPath=$options.InputPath
+    $result=switch($command){
         help {
-            Write-AgentCliResult ([ordered]@{name='Agents';version='5.0.0';usage='agents.ps1 <command> <subcommand>';commands=@('init','plan','validate changed|checkpoint','memory recall|promote|retract','task save|resume|complete|reconcile','runtime list|plan-cleanup|cleanup|reconcile','deploy dry-run|apply|rollback','doctor','package');telemetry='disabled'})
-        }
-        plan { Write-AgentCliResult (Get-AgentPlan $projectRoot) }
-        validate {
-            $p=if($Subcommand -eq 'checkpoint'){'Checkpoint'}else{'Changed'}
-            $args=@('-Scope',$Scope,'-Profile',$p,'-Root',$projectRoot);if($Path.Count){$args+=@('-Path',($Path -join ','))};if($Json){$args+=@('-Json')};if($RequireReleaseReady){$args+=@('-RequireReleaseReady')}
-            Invoke-CliScript 'scripts/validate.ps1' $args
-        }
-        memory {
-            $action=switch($Subcommand){'recall'{'Recall'}'promote'{'Promote'}'retract'{'Retract'}'index'{'Index'}default{'Recall'}}
-            $args=@('-Action',$action);if($InputPath){$args+=@('-InputPath',$InputPath)};if($Json){$args+=@('-Expand')};if($Expand){$args+=@('-Expand')};if($VerifyOfficial){$args+=@('-VerifyOfficial')};if($ReadOnly){$args+=@('-ReadOnly')};if($Remaining){$args+=@('-Query')+$Remaining};Invoke-CliScript 'scripts/project-memory.ps1' $args
-        }
-        task {
-            $action=switch($Subcommand){'save'{'Save'}'resume'{'Resume'}'complete'{'Complete'}'reconcile'{'Reconcile'}default{'List'}}
-            $args=@('-Action',$action);foreach($pair in @(@('-Id',$Id),@('-InputPath',$InputPath),@('-ExpectedDigest',$ExpectedDigest),@('-Reason',$Reason))){if($pair[1]){$args+=$pair}};if($ExpectedRevision -ge 0){$args+=@('-ExpectedRevision',$ExpectedRevision)};if($ReadOnly){$args+=@('-ReadOnly')};Invoke-CliScript 'scripts/task-state.ps1' $args
-        }
-        runtime {
-            $action=switch($Subcommand){'list'{'List'}'plan-cleanup'{'PlanCleanup'}'cleanup'{'Cleanup'}'reconcile'{'Reconcile'}'retire'{'Retire'}default{'List'}}
-            $args=@('-Action',$action);foreach($pair in @(@('-Id',$Id),@('-InputPath',$InputPath),@('-ExpectedDigest',$ExpectedDigest),@('-Reason',$Reason))){if($pair[1]){$args+=$pair}};if($ReadOnly){$args+=@('-ReadOnly')};if($Expand){$args+=@('-Expand')};Invoke-CliScript 'scripts/runtime-artifacts.ps1' $args
-        }
-        deploy {
-            if(-not $TargetPath){throw 'TargetPath is required for deploy.'}
-            $args=@('-TargetPath',$TargetPath,'-LayoutProfile',$Layout,'-Provider',$projectRoot);if($DryRun -or $Subcommand -eq 'dry-run'){$args+=@('-DryRun')};if($ExpectedDigest){$args+=@('-ExpectedPlanDigest',$ExpectedDigest)};Invoke-CliScript 'scripts/deploy-agents-workflow.ps1' $args
-        }
-        init {
-            if(-not $TargetPath){$TargetPath=$projectRoot};$args=@('-TargetPath',$TargetPath,'-LayoutProfile',$Layout,'-Provider',$projectRoot);if(-not $Apply){$args+=@('-DryRun')}elseif(-not $ExpectedDigest){throw 'init -Apply requires ExpectedDigest from the dry-run plan'}else{$args+=@('-ExpectedPlanDigest',$ExpectedDigest)};Invoke-CliScript 'scripts/deploy-agents-workflow.ps1' $args
+            [ordered]@{name='Agents';version=$version;role=$role;commands=$grammar;options='-Root -Json -ReadOnly';exit_codes=@{'0'='success';'1'='check failed';'2'='invalid or blocked';'3'='review needed'}
+                stores=@{rules='AGENTS.md';knowledge='.agents/memory/entries';state='.agents/runtime'}}
         }
         doctor {
-            $settings=Get-ProjectSettings $projectRoot
-            $versionPath=Join-Path $projectRoot 'agents.json'
-            if(-not (Test-Path -LiteralPath $versionPath -PathType Leaf)) { $versionPath=Join-Path $projectRoot '.agents/managed.json' }
-            Write-AgentCliResult ([ordered]@{schema_version='agents-doctor/v5';root=$projectRoot;version=(Read-AgentJson $versionPath).version;powershell=$PSVersionTable.PSVersion.ToString();git=[string](& git --version);git_root=([string](Invoke-AgentGit $projectRoot @('rev-parse','--show-toplevel')));telemetry='disabled';runtime=(Test-Path (Join-Path $projectRoot '.agents/runtime'));managed=(Test-Path (Join-Path $projectRoot '.agents/managed.json'));status='ready'})
+            $writable=$null;$repo=$null
+            if($role -ne 'Plugin'){
+                $repo=Get-AgentIdentity $root
+                $writable=Test-AgentAccess $root
+                if($role -eq 'Consumer'){$null=Assert-Consumer $root}
+            }
+            if($role -ne 'Consumer'){$null=@(Get-DeploymentEntries $root)}
+            if($role -eq 'Plugin'){
+                $m=Read-AgentJson (Join-Path $root 'plugin.json') (Get-AgentAsset $root 'schemas/plugin.schema.json')
+                if($m.version -ne $version){throw 'Inconsistent plugin version.'}
+            }
+            $git=[string](& git --version)
+            if($LASTEXITCODE){throw 'Git unavailable.'}
+            if($writable -eq $false){$exitCode=3}
+            $health=[ordered]@{schema_version='agents-doctor/v6';status=$(if($exitCode){'needs_review'}else{'ready'});root=$root;role=$role;version=$version;git=$git;repository=$repo;powershell=$PSVersionTable.PSVersion.ToString();writable=$writable;telemetry='disabled'}
+            if($role -eq 'Consumer'){
+                $health.project_checks=(Get-ProjectSettings $root).consumer_checks.Count
+                if(-not $health.project_checks){$health.coverage='Governance only. Register reviewed project checks in .agents/config.json.'}
+            }
+            $health
         }
-        package { $args=@('-Root',$projectRoot);if($OutputPath){$args+=@('-OutputPath',$OutputPath)};Invoke-CliScript 'scripts/package-plugin.ps1' $args }
+        plan {Get-WorkPlan $root $role $paths $options.Objective $options.Acceptance}
+        sources {Get-SourceReview $root -Online:($verb -eq 'compare')}
+        validate {
+            if($options.Scope -and $options.Scope -ne $role){throw 'Scope does not match project.'}
+            if($options.RequireReleaseReady){
+                if($role -ne 'Provider'){throw 'Provider evidence required.'}
+                . "$PSScriptRoot/agent-release.ps1"
+                Test-ReleaseGate $root
+            }else{Invoke-AgentChecks $root $role ([Globalization.CultureInfo]::InvariantCulture.TextInfo.ToTitleCase($verb)) $paths}
+        }
+        deploy {
+            if(-not $options.TargetPath -or ($options.Apply -and $options.DryRun) -or ($options.ExpectedDigest -and -not $options.Apply)){throw 'Supply TargetPath and either DryRun or Apply with ExpectedDigest.'}
+            Invoke-Deployment $root $options.TargetPath $verb $options.Id $options.ExpectedDigest -Apply:([bool]$options.Apply)
+        }
+        memory {
+            if($verb -in 'promote','retract'){
+                if(-not $inputPath){throw 'InputPath required.'}
+                Publish-ProjectKnowledge -Root $root -InputPath $inputPath -Action $verb -Automatic:([bool]$options.Automatic) -VerifyOfficial:([bool]($options.VerifyOfficial -or $options.Automatic))
+                Update-KnowledgeIndex $root
+            }elseif($verb -eq 'index'){Update-KnowledgeIndex $root}
+            else{
+                $filter=@{}
+                foreach($term in 'Query','Module','Tag','File'){if($options[$term]){$filter[$term]=@($options[$term] -split ',')}}
+                $recall=Get-ProjectKnowledge -Root $root @filter -Scope $options.Scope -Expand:([bool]($options.Expand -or $verb -eq 'export')) -VerifyOfficial:([bool]$options.VerifyOfficial)
+                if($verb -eq 'recheck' -and $recall.gaps.Count){$exitCode=3}
+                $recall
+            }
+        }
+        task {
+            if($verb -in 'save','complete','reconcile'){
+                if(-not $inputPath -or $options.ExpectedRevision -notmatch '^\d+$'){throw 'ExpectedRevision and InputPath required.'}
+                if($verb -eq 'reconcile'){Repair-AgentTaskPointer $root $options.Id $inputPath $options.ExpectedRevision $options.ExpectedDigest $options.Reason}
+                else{Save-AgentTask $root (Read-AgentJson (Resolve-SafePath $root $inputPath)) $options.ExpectedRevision -Complete:($verb -eq 'complete')}
+            }elseif($verb -eq 'index'){Update-TaskIndex $root}
+            elseif($verb -eq 'resume'){Resume-AgentTask $root $options.Id}
+            else{@{candidates=@(Get-TaskCandidates $root)}}
+        }
+        runtime {
+            $params=@{Root=$root;Action=$verb.Replace('-','');ReadOnly=$readOnly}
+            foreach($key in $options.Keys|Where-Object {$null -ne $options[$_] -and $_ -notin @('Root','Json','ReadOnly')}){
+                $params[$key]=if($key -in 'Dependencies','RetainReasons'){@($options[$key] -split ',')}else{$options[$key]}
+            }
+            ConvertFrom-AgentJson ((& "$PSScriptRoot/runtime-artifacts.ps1" @params) -join [char]10)
+        }
+        package {
+            . "$PSScriptRoot/package-plugin.ps1"
+            if($verb){Sync-AgentPlugin $root -Check:($verb -eq 'check')}else{New-AgentPackage $root}
+        }
+        release {
+            . "$PSScriptRoot/agent-release.ps1"
+            if($verb -eq 'capture'){Save-ReleaseEvidence $root $inputPath}else{Test-ReleaseGate $root}
+        }
     }
-} catch {
-    $cliError=[ordered]@{ok=$false;schema_version='agents-error/v5';error_code='AGENTS_CLI_ERROR';message=$_.Exception.Message;command=$Command;subcommand=$Subcommand}
-    $cliError|ConvertTo-Json -Depth 20 -Compress
+    if($result -is [Collections.IDictionary]){
+        if($result.Contains('conflicts') -and $result.conflicts.Count){$exitCode=3}
+        elseif($result['status'] -eq 'needs_review' -or $result['result'] -eq 'needs_review'){ $exitCode=3 }
+        elseif($result.Contains('passed') -and -not $result.passed){$exitCode=1}
+        elseif($command -eq 'runtime' -and ($result['issues'] -or $result['unknown'] -or $result['blocked'])){$exitCode=3}
+    }
+    ConvertTo-Json -InputObject $result -Depth 85 -Compress -EscapeHandling $escape
+}catch{
+    [ordered]@{schema_version='agents-error/v6';ok=$false;error_code='AGENTS_COMMAND_REJECTED';command=$command;subcommand=$verb;message=$_.Exception.Message;location=$_.InvocationInfo.ScriptLineNumber}|ConvertTo-Json -Compress -EscapeHandling $escape
     exit 2
 }
+exit $exitCode

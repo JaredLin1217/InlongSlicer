@@ -1,20 +1,20 @@
 # Project memory
 
-Use the deployed project-memory skill and resolve tools through
-`.agents/managed.json`. Run `.agents/scripts/project-memory.ps1 -Action Recall
--Query <terms>` before relying on a previous finding. Add `-Expand` when source
-and verification details are needed; an index is never an authority.
+Use the deployed project-memory skill. Run
+`.agents/bin/agents.cmd memory recall -Query <terms> -ReadOnly` before relying
+on a previous finding. Use `.agents/bin/agents` on Unix. Add `-Expand` to
+inspect sources and lineage. Use `memory recheck` to identify evidence gaps.
 
-Reviewed reusable findings use immutable v4 JSON records under
-`docs/memory/entries/`, with source locators, hashes, verification and freshness.
-Older Markdown entries in that directory are historical references only. They
-are not automatically promoted or treated as verified current knowledge.
-Reinspect their original sources before preparing a reviewed replacement.
+Current records live in `.agents/memory/entries/`. Keep the historical records
+in `docs/memory/entries/` unchanged. Recheck their original sources before use.
+Prepare new findings from `.agents/templates/knowledge-entry.json` in a
+registered run and use `memory promote` to publish verified project knowledge.
 
 Keep assumptions and unfinished work in registered `.agents/runtime/runs/`
-payloads. Save task revisions through `.agents/scripts/task-state.ps1` with
-acceptance criteria and an expected revision. Resume rechecks actual Git and
-files; it never authorizes replaying an external action.
+payloads. Use `task list` and select an explicit ID for `task resume -Id <id>`.
+Use `task save -InputPath <path> -ExpectedRevision <revision>` for new
+revisions. Resolve any drift against the current checkout. Never replay
+external actions from a prior record.
 
 Follow `.agents/docs/runbooks/agents-operator-guide.md` for migration and the
 versioned `.agents/docs/agents/runtime-policy.json` for normal retention.

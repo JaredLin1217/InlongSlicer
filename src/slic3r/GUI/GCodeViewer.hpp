@@ -149,8 +149,10 @@ public:
             size_t m_last_lines_size{ 0 };
             std::string m_filename;
             boost::iostreams::mapped_file_source m_file;
-            // map for accessing data in file by line number
-            std::vector<size_t> m_lines_ends;
+            // Own a sparse index: the processor may replace its results during re-slicing.
+            static constexpr size_t lines_per_block = 128;
+            std::vector<size_t> m_block_offsets;
+            size_t m_line_count = 0;
             // current visible lines
             std::vector<Line> m_lines;
 
@@ -161,8 +163,8 @@ public:
             void load_gcode(const std::string& filename, const std::vector<size_t> &lines_ends);
             void reset() {
                 stop_mapping_file();
-                m_lines_ends.clear();
-                m_lines_ends.shrink_to_fit();
+                m_line_count = 0;
+                std::vector<size_t>().swap(m_block_offsets);
                 m_lines.clear();
                 m_lines.shrink_to_fit();
                 m_filename.clear();

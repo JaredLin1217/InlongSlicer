@@ -1,8 +1,8 @@
 {
 	"type": "filament",
 	"name": "Generic TPU @InlongArena",
-	"inherits": "fdm_filament_tpu",
 	"renamed_from": "InlongArena Generic TPU;Generic TPU @OrcaArena;OrcaArena Generic TPU",
+	"inherits": "fdm_filament_tpu",
 	"from": "system",
 	"setting_id": "nOANI8hcSpVzBYeN",
 	"filament_id": "OFgbpcy9",

@@ -1,187 +1,232 @@
-. "$PSScriptRoot/agent-runtime.ps1"
-function Test-AgentSyntax([string]$Root,[string[]]$Files) {
-    foreach($p in $Files | Where-Object { $_ -like '*.ps1' }) {
-        $tokens=$null; $errors=$null
-        $null=[Management.Automation.Language.Parser]::ParseFile((Resolve-SafePath $Root $p),[ref]$tokens,[ref]$errors)
-        if($errors.Count) { throw "AST failed for $p : $($errors.Message -join '; ')" }
+. "$PSScriptRoot/agent-sources.ps1"
+
+function Get-CheckIds([string]$Role,[string]$Profile,[string[]]$Paths){
+    $full=$Profile -eq 'Checkpoint'
+    $names=$Paths -join '|'
+    'syntax';'json-schema'
+    if($full -or $names -match 'scripts/|bin/|\.agents/|docs/agents/|schemas/|AGENTS.md'){ 'ownership' }
+    if($full -or $names -match 'memory|knowledge|AGENTS\.md|agents/decisions|runtime-policy|reviews/'){ 'knowledge' }
+    if($full -or $names -match 'sources\.|agent-sources|reviews/'){ 'sources' }
+    if($full){'runtime'}
+    if($Role -eq 'Provider'){
+        if($full -or $names -match 'plugins/|schemas/|\.agents/skills/|scripts/|docs/(agents|runbooks|templates)/|agents\.json|AGENTS\.md|bin/'){ 'distribution' }
+        if($full){'core';'maintenance';'deployment';'migration';'hooks';'marketplace';'package'}
     }
+    'diff'
 }
-function Test-AgentSchemas([string]$Root,[string[]]$Files) {
-    $schemas=@{'agents-knowledge/v5'='knowledge';'agents-task/v5'='task-state';'agents-managed/v5'='managed';
-        'agents-sources/v5'='sources';'agents-runtime-evidence/v5'='release-evidence';'agents-project/v5'='project';'agents-deployment/v5'='deployment';
-        'agents-runtime-policy/v5'='runtime-policy';'agents-artifact/v5'='runtime-artifact';'agents-validation/v5'='validation-report';'agents-source-review/v5'='source-review';'agents-project-decision/v5'='project-decision'}
-    foreach($p in $Files | Where-Object { $_ -like '*.json' -and $_ -notmatch '^(docs/history|migrations)/' }) {
-        $data=Read-AgentJson (Resolve-SafePath $Root $p)
-        if($p -eq 'plugins/agents-governance/plugin.json') {
-            $null=Read-AgentJson (Resolve-SafePath $Root $p) (Resolve-SafePath $Root 'schemas/plugin.schema.json')
-            continue
-        }
-        if($data -is [Collections.IDictionary] -and $data.Contains('schema_version') -and $schemas.ContainsKey($data.schema_version)) {
-            $schema=Get-AgentAsset $Root "schemas/$($schemas[$data.schema_version]).schema.json"
-            $null=Read-AgentJson (Resolve-SafePath $Root $p) $schema
-        }
-    }
-}
-function Test-AgentOwnership([string]$Root,[string]$Scope) {
-    if($Scope -eq 'Provider') {
-        . "$PSScriptRoot/agent-deployment.ps1"
-        foreach($layout in @('root-layout','dot-agents-layout')) { $null=@(Get-DeploymentEntries $Root $layout) }
-        return
-    }
-    $manifest=Read-AgentJson (Resolve-SafePath $Root '.agents/managed.json') (Get-AgentAsset $Root 'schemas/managed.schema.json')
+function Get-ProductChecks([string]$Root,[string]$Profile,[string[]]$Selected){
+    $wrappers=(Get-ProjectSettings $Root).consumer_checks
     $seen=@{}
-    foreach($file in $manifest.files) {
-        if($seen.ContainsKey($file.path)) { throw "Duplicate owned path: $($file.path)" }
-        $seen[$file.path]=$true
-        if((Get-AgentHash (Resolve-SafePath $Root $file.path)) -ne $file.sha256) { throw "Managed content changed: $($file.path)" }
+    foreach($check in $wrappers){
+        $path=$check.path
+        $seen[$path]=1+[int]$seen[$path]
+        $id="product:$path"
+        if($seen[$path] -gt 1){$id+=":$($seen[$path])"}
+        $take=$Profile -eq 'Checkpoint' -or '.agents/config.json' -in $Selected -or $path -in $Selected -or
+            ($Selected.Count -and (-not $check.Contains('paths') -or -not $check.paths.Count))
+        if(-not $take -and $check.Contains('paths')){
+            foreach($glob in $check.paths){
+                $pattern=$glob.Replace('\','/')
+                if(@($Selected|Where-Object {$_ -like $pattern}).Count){$take=$true;break}
+            }
+        }
+        if($take){@{id=$id;path=$path;arguments=@($check.arguments)}}
     }
 }
-function Test-AgentKnowledge([string]$Root) {
-    $script=Get-AgentAsset $Root 'scripts/project-memory.ps1'
-    $report=(& $script -Action Recall -Root $Root)|ConvertFrom-Json -AsHashtable
-    if($report.gaps.Count) { throw ($report.gaps -join '; ') }
+function Get-DirtyPaths([string]$Root){
+    Invoke-AgentGit $Root @('diff','--no-renames','--name-only')
+    Invoke-AgentGit $Root @('diff','--cached','--no-renames','--name-only')
+    Invoke-AgentGit $Root @('ls-files','--others','--exclude-standard')
 }
-function Test-AgentSources([string]$Root) {
-    $data=Read-AgentJson (Get-AgentAsset $Root 'docs/agents/sources.json') (Get-AgentAsset $Root 'schemas/sources.schema.json')
-    $seen=@{};$review=@()
-    foreach($entry in $data.sources) {
-        if($seen.ContainsKey($entry.id)) { throw "Duplicate source: $($entry.id)" }; $seen[$entry.id]=$true
-        $checked=[DateTime]::ParseExact($entry.checked,'yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture)
-        $due=[DateTime]::ParseExact($entry.next_review_due,'yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture)
-        if($due -ne $checked.AddDays($entry.refresh_interval_days) -or $checked -gt [DateTime]::UtcNow.Date) { throw "Invalid freshness dates: $($entry.id)" }
-        if($due -le [DateTime]::UtcNow.Date) { $review+=@("Source requires review: $($entry.id)") }
+function Get-WorkPlan([string]$Root,[string]$Role,[string[]]$Paths,[string]$Objective,[string]$Acceptance,[string]$Profile='Changed'){
+    $identity=$null;$products=@()
+    if($Role -eq 'Plugin'){
+        $all=@(Get-DeploymentEntries $Root | ForEach-Object source)
+        $selected=$all
+        $checks=@('payload','target-preview')
+    }else{
+        $identity=Get-AgentIdentity $Root
+        $all=if($Role -eq 'Provider'){
+            $except=(Read-AgentJson (Join-Path $Root 'agents.json')).release_evidence
+            @(Get-AgentFiles $Root|Where-Object {$_ -ne $except})
+        }else{
+            $owned=Read-AgentJson (Resolve-SafePath $Root '.agents/managed.json') (Get-AgentAsset $Root 'schemas/managed.schema.json')
+            $memory='.agents/memory/entries'
+            $options=@('ls-files','--cached')
+            if([IO.Directory]::Exists((Resolve-SafePath $Root $memory))){$options+=@('--others','--exclude-standard')}
+            @($owned.files.path)+@('.agents/managed.json','.agents/config.json')+@(Invoke-AgentGit $Root ($options+@('--',$memory)))
+        }
+        $selected=@(if($Profile -eq 'Checkpoint'){$all}
+            elseif($Paths.Count){
+                foreach($path in $Paths){
+                    $absolute=Resolve-SafePath $Root ($path.Replace('\','/'))
+                    [IO.Path]::GetRelativePath($Root,$absolute).Replace('\','/')
+                }
+            }else{Get-DirtyPaths $Root})
+        $selected=@($selected|Sort-Object -Unique -CaseSensitive)
+        foreach($p in $selected){$null=Resolve-SafePath $Root $p}
+        $checks=@(Get-CheckIds $Role $Profile $selected)
+        if($selected.Count -and 'knowledge' -notin $checks){
+            try{
+                $sources=@(Get-KnowledgeInputs $Root)
+                if(@($selected|Where-Object {$_ -in $sources}).Count){$checks+='knowledge'}
+            }catch{$checks+='knowledge'}
+        }
+        if($Role -eq 'Consumer'){
+            $products=@(Get-ProductChecks $Root $Profile $selected)
+            $checks+=@($products|ForEach-Object id)
+        }
     }
-    return @{status=$(if($review.Count){'needs_review'}else{'passed'});details=$review}
+    $boundary=@($selected)
+    if($Profile -eq 'Changed' -and 'knowledge' -in $checks){
+        $boundary+=@($all|Where-Object {$_ -like '.agents/memory/entries/*.json'})
+    }
+    if($products.Count){
+        # The Git identity covers clean tracked files. Hash only outstanding edits
+        # and new files as well, so a wrapper cannot silently change the inputs.
+        $boundary+=@($products|ForEach-Object path)
+        if($Profile -eq 'Checkpoint' -or $Paths.Count){$boundary+=@(Get-DirtyPaths $Root)}
+    }
+    if($Role -eq 'Plugin'){$boundary=@($selected|ForEach-Object {$_ -replace '^\.agents/skills/','skills/'})}
+    if($Profile -eq 'Changed' -and $Role -ne 'Plugin'){
+        $boundary+=@($all|Where-Object {$_ -match '^(?:\.agents/)?(scripts|schemas|docs/agents)/|^agents\.json$|^\.agents/(config|managed)\.json$'})
+    }
+    $inputs=@($boundary|Sort-Object -Unique -CaseSensitive)
+    $plan=[ordered]@{schema_version='agents-plan/v6';role=$Role;command_version=(Get-AgentVersion $Root);root=$Root;profile=$Profile
+        objective=$Objective;acceptance=@('Only approved files change','Required checks have a persisted receipt')+@($Acceptance|Where-Object {$_})
+        selected_paths=@($selected);inputs=$inputs;checks=$checks
+        source_digest=(Get-SourceDigest $Root $inputs);identity=$identity
+        side_effects=@('Read-only preview','Validation creates registered receipts and disposable test fixtures','Deploy, cleanup and publication require distinct actions')
+        receipt_directory='.agents/runtime/runs';status='planned'}
+    $plan.digest=Get-TextHash (ConvertTo-AgentCanonicalJson $plan)
+    return $plan
 }
-function Test-AgentSizes([string]$Root) {
-    $production=@(Get-AgentFiles $Root | Where-Object { $_ -like 'scripts/*.ps1' -and $_ -notlike 'scripts/test-*' })
-    $bytes=($production|ForEach-Object { (Get-Item -LiteralPath (Resolve-SafePath $Root $_)).Length }|Measure-Object -Sum).Sum
-    $catalog=Read-AgentJson (Join-Path $Root 'docs/agents/deployment.json')
-    $deployBytes=($catalog.files.source|Sort-Object -Unique|ForEach-Object {(Get-Item -LiteralPath (Resolve-SafePath $Root $_)).Length}|Measure-Object -Sum).Sum
-    "production_bytes=$bytes; deployable_bytes=$deployBytes"
+function Get-HostContract {
+    return [ordered]@{powershell=$PSVersionTable.PSVersion.ToString();git=[string](& git --version);os=[Runtime.InteropServices.RuntimeInformation]::OSDescription}
 }
-function Test-AgentEvidence([string]$Root,[switch]$Capture) {
-    if($Capture) { return @{status='not_applicable';details=@('Capture validates committed source; new evidence is checked after generation.')} }
-    $path=(Read-AgentJson (Join-Path $Root 'agents.json')).release_evidence
-    $full=Resolve-SafePath $Root $path
-    if(-not(Test-Path -LiteralPath $full)) { return @{status='needs_review';details=@('Release evidence absent; source checkpoint only.')} }
-    $entry=Read-AgentJson $full (Join-Path $Root 'schemas/release-evidence.schema.json')
-    if($entry.excluded_paths.Count -ne 1 -or $entry.excluded_paths[0] -ne $path) { throw 'Unexpected evidence exclusions.' }
-    $files=@(Get-AgentFiles $Root|Where-Object { $_ -ne $path })
-    if($entry.schema_version -ne 'agents-runtime-evidence/v5' -or $entry.workflow_version -ne (Read-AgentJson (Join-Path $Root 'agents.json')).version) { return @{status='needs_review';details=@('Release evidence belongs to an older contract.')} }
-    if([DateTimeOffset]::UtcNow -ge [DateTimeOffset]::Parse($entry.review_after_utc)) { return @{status='needs_review';details=@('Release evidence requires review.')} }
-    if($entry.validated_content_digest -ne (Get-SourceDigest $Root $files)) { return @{status='needs_review';details=@('Release evidence does not match current source.')} }
-    $status=@(Invoke-AgentGit $Root @('status','--porcelain=v1','--untracked-files=all')|ForEach-Object {
-        if($_.Length -ge 4) { $_.Substring(3) } else { $_ }
+function Get-CommandContract([string]$Root){
+    return Get-SourceDigest $Root @('scripts/agents.ps1','scripts/agent-checks.ps1','schemas/validation-report.schema.json'|ForEach-Object {
+        [IO.Path]::GetRelativePath($Root,(Get-AgentAsset $Root $_)).Replace('\','/')
     })
-    if(@($status|Where-Object { $_ -ne $path }).Count) { return @{status='needs_review';details=@('Source has uncommitted changes.')} }
-    $null=Invoke-AgentGit $Root @('merge-base','--is-ancestor',$entry.source_commit,'HEAD')
-    $changes=@(Invoke-AgentGit $Root @('diff','--name-only',"$($entry.source_commit)..HEAD"))
-    if(@($changes|Where-Object { $_ -ne $path }).Count) { throw 'Evidence commit range contains undeclared source changes.' }
-    if($entry.result -ne 'passed' -or @($entry.commands|Where-Object { $_.result -ne 'passed' -and -not($_.id -eq 'evidence' -and $_.result -eq 'not_applicable') }).Count) { throw 'Release evidence contains incomplete or failed checks.' }
-    if(@($entry.commands|Group-Object id|Where-Object Count -GT 1).Count) { throw 'Duplicate evidence commands.' }
-    foreach($id in @('syntax','json-schema','ownership','knowledge','sources','size','regression','regression-v5','regression-deployment','evidence','package','plugin-package','diff')) {
-        if($id -notin $entry.commands.id) { throw "Required evidence check missing: $id" }
-    }
-    return @{status='passed';details=@('Evidence matches committed source content and current contract.')}
 }
-function Invoke-AgentChecks {
-    param([string]$Root,[ValidateSet('Provider','Consumer')][string]$Scope,[ValidateSet('Changed','Checkpoint')][string]$Profile,
-        [string[]]$Path=@(),[switch]$RequireReleaseReady,[switch]$EvidenceCapture)
-    $started=[DateTimeOffset]::UtcNow;$run=New-AgentRun $Root "Validation: $Scope/$Profile" 'validate'
-    $artifact=Register-AgentArtifact $Root $run.id "$($run.path)/validation" 'validation' 'Validation receipt and diagnostics'
-    $receiptPath="$($artifact.path)/report.json";$receipts=[Collections.Generic.List[object]]::new()
-    $selected=@();$inputDigest=Get-TextHash '';$hostInfo=@{powershell=$PSVersionTable.PSVersion.ToString();git=[string](& git --version)}
-    $failed=$false;$releaseReady=$false
-    try {
-        if($RequireReleaseReady -and ($Scope -ne 'Provider' -or $Profile -ne 'Checkpoint')) { throw 'RequireReleaseReady requires a Provider Checkpoint.' }
-        $all=if($Scope -eq 'Provider'){@(Get-AgentFiles $Root)}else{@((Read-AgentJson (Resolve-SafePath $Root '.agents/managed.json')).files.path)+@('.agents/managed.json')}
-        if($Profile -eq 'Checkpoint') { $selected=$all }
-        else {
-            if(-not $Path.Count) { $Path=@(Invoke-AgentGit $Root @('diff','--name-only'))+@(Invoke-AgentGit $Root @('diff','--cached','--name-only'))+@(Invoke-AgentGit $Root @('ls-files','--others','--exclude-standard')) }
-            $selected=@($all|Where-Object { $_ -in $Path })
+function Test-ContractFiles([string]$Root,[string[]]$Paths){
+    $names=@{'knowledge'='knowledge';'task'='task-state';'managed'='managed';'sources'='sources';'project'='project';'deployment'='deployment';'validation'='validation-report';'artifact'='runtime-artifact';'runtime-policy'='runtime-policy';'runtime-evidence'='release-evidence';'project-decision'='project-decision';'config'='config'}
+    foreach($p in $Paths|Where-Object {$_ -like '*.json'}){
+        $file=Resolve-SafePath $Root $p
+        $obj=Read-AgentJson $file
+        # Earlier archives reused contract names. Parse them without treating them as live evidence.
+        if($p.StartsWith('docs/history/')){continue}
+        if($obj -is [Collections.IDictionary] -and $obj.Contains('schema_version') -and $obj.schema_version -match '^agents-([\w-]+)/v6$'){
+            $key=$names[$Matches[1]]
+            if(-not $key){throw "Unknown contract: $p"}
+            $null=Read-AgentJson $file (Get-AgentAsset $Root "schemas/$key.schema.json")
         }
-        $impact=if($Profile -eq 'Checkpoint'){$all}else{$Path}
-        $receiptPaths=if($Profile -eq 'Checkpoint'){$all}else{@($selected)+@($all|Where-Object { $_ -match '^(?:\.agents/)?(scripts|schemas|docs/agents)/|^agents\.json$|^\.agents/managed\.json$' })}
-        $inputDigest=Get-SourceDigest $Root $receiptPaths
-        $checks=[Collections.Generic.List[object]]::new()
-        $checks.Add(@{id='syntax';command='Test-AgentSyntax';action={Test-AgentSyntax $Root $selected}})
-        $checks.Add(@{id='json-schema';command='Test-AgentSchemas';action={Test-AgentSchemas $Root $selected}})
-        if($Profile -eq 'Checkpoint' -or @($impact|Where-Object { $_ -match '^(\.agents/|scripts/|schemas/|docs/agents/)' }).Count) {
-            $checks.Add(@{id='ownership';command='Test-AgentOwnership';action={Test-AgentOwnership $Root $Scope}})
-        }
-        if($Profile -eq 'Checkpoint' -or @($selected|Where-Object { $_ -match 'memory|AGENTS\.md' }).Count) {
-            $checks.Add(@{id='knowledge';command='Test-AgentKnowledge';action={Test-AgentKnowledge $Root}})
-        }
-        if($Profile -eq 'Checkpoint' -or @($selected|Where-Object { $_ -match 'docs/agents/sources\.json$' }).Count) {
-            $checks.Add(@{id='sources';command='Test-AgentSources';action={Test-AgentSources $Root}})
-        }
-        $deepPaths=@($impact|Where-Object { $_ -match '^(tests/|schemas/|scripts/(agent-|runtime-artifacts|validate|agents|migrate-|package-plugin))' })
-        if($Scope -eq 'Provider' -and ($Profile -eq 'Checkpoint' -or $deepPaths.Count)) {
-            $checks.Add(@{id='size';command='Test-AgentSizes (measurement only)';action={Test-AgentSizes $Root}})
-            foreach($test in @(@{id='regression';path='tests/test-workflow.ps1'},@{id='regression-v5';path='tests/test-v5.ps1'},@{id='regression-deployment';path='tests/test-v5-deployment.ps1'})) {
-                $scriptCopy=Resolve-SafePath $Root $test.path
-                $action={ Invoke-AgentChild $Root $run.id {
-                    $out=@(& pwsh -NoProfile -File $scriptCopy 2>&1)
-                    if($LASTEXITCODE -ne 0) { throw ($out -join "`n") };$out
-                } }.GetNewClosure()
-                $checks.Add(@{id=$test.id;command="pwsh -NoProfile -File $($test.path)";action=$action})
-            }
-        }
-        if($Scope -eq 'Provider' -and $Profile -eq 'Checkpoint') {
-            $checks.Add(@{id='evidence';command='Test-AgentEvidence';action={Test-AgentEvidence $Root -Capture:$EvidenceCapture}})
-            $checks.Add(@{id='package';command='export-release-package.ps1';action={& (Join-Path $Root 'scripts/export-release-package.ps1')}})
-            $checks.Add(@{id='plugin-package';command='package-plugin.ps1';action={& (Join-Path $Root 'scripts/package-plugin.ps1')}})
-        }
-        if($Scope -eq 'Consumer') {
-            foreach($check in (Get-ProjectSettings $Root).consumer_checks) {
-                $scriptCopy=Resolve-SafePath $Root $check.path;$argsCopy=@($check.arguments)
-                if([IO.Path]::GetExtension($scriptCopy) -ne '.ps1') { throw 'Register a project-owned PowerShell test wrapper.' }
-                $action={ Invoke-AgentChild $Root $run.id {
-                    $out=@(& pwsh -NoProfile -File $scriptCopy @argsCopy 2>&1)
-                    if($LASTEXITCODE -ne 0) { throw ($out -join "`n") };$out
-                } }.GetNewClosure()
-                $checks.Add(@{id="product:$($check.path)";command="pwsh -NoProfile -File $($check.path) $($argsCopy -join ' ')";action=$action})
-            }
-        }
-        $checks.Add(@{id='diff';command='git diff --check (working tree and index)';action={
-            if($selected.Count) { $null=Invoke-AgentGit $Root (@('diff','--check','--')+$selected);$null=Invoke-AgentGit $Root (@('diff','--cached','--check','--')+$selected) }
-        }})
-        $seen=@{}
-        foreach($check in $checks) {
-            if($seen.ContainsKey($check.id)) { throw "Duplicate checkpoint action: $($check.id)" };$seen[$check.id]=$true
-            $timer=[Diagnostics.Stopwatch]::StartNew();$result='passed';$exit=0;$details=@()
-            try {
-                $output=@(& $check.action)
-                if($output.Count -eq 1 -and $output[0] -is [Collections.IDictionary] -and $output[0].Contains('status')) {
-                    $result=$output[0].status;$details=@($output[0].details)
-                } else { $details=@($output|ForEach-Object {[string]$_}) }
-            } catch { $result='failed';$exit=1;$details=@($_.Exception.Message) }
-            $timer.Stop()
-            $receipts.Add([ordered]@{id=$check.id;command=$check.command;result=$result;exit_code=$exit;duration_ms=$timer.ElapsedMilliseconds;retry_count=0;details=$details})
-        }
-        if($inputDigest -ne (Get-SourceDigest $Root $receiptPaths)) { throw 'Validation inputs changed during the run; receipts cannot be reused.' }
-        $failed=@($receipts|Where-Object result -EQ 'failed').Count -gt 0
-        $releaseReady=($Scope -eq 'Provider' -and $Profile -eq 'Checkpoint' -and -not $EvidenceCapture -and
-            @($receipts|Where-Object { $_.result -notin @('passed','not_applicable') }).Count -eq 0 -and
-            @($receipts|Where-Object { $_.id -eq 'evidence' -and $_.result -eq 'passed' }).Count -eq 1)
-        if($RequireReleaseReady -and -not $releaseReady) {
-            $receipts.Add(@{id='release-gate';command='RequireReleaseReady';result='failed';exit_code=1;duration_ms=0;retry_count=0;details=@('Release evidence or required source reviews are incomplete.')});$failed=$true
-        }
-    } catch {
-        $failed=$true
-        $receipts.Add(@{id='fatal';command='checkpoint setup/integrity';result='failed';exit_code=1;duration_ms=0;retry_count=0;details=@($_.Exception.Message)})
     }
-    $report=[ordered]@{schema_version='agents-validation/v5';run_id=$run.id;receipt_path=$receiptPath;started_utc=$started.ToString('o');finished_utc=[DateTimeOffset]::UtcNow.ToString('o');
-        scope=$Scope;profile=$Profile;input_digest=$inputDigest;paths=@($selected);host=$hostInfo;checks=@($receipts.ToArray());
-        result=$(if($failed){'failed'}elseif(@($receipts|Where-Object result -EQ 'needs_review').Count){'needs_review'}else{'passed'});
-        passed=(-not $failed);release_ready=$releaseReady;require_release_ready=[bool]$RequireReleaseReady}
+}
+function Get-CheckCommand([string]$Profile,[string]$Check){
+    if($Check -in 'core','maintenance','deployment','migration','hooks','marketplace'){return "pwsh -NoProfile -File tests/test-workflow.ps1 -Suite $Check"}
+    if($Check -eq 'distribution'){return 'agents package check'}
+    if($Check -eq 'package'){return 'agents package'}
+    if($Check.StartsWith('product:')){return "pwsh -NoProfile -File $($Check.Substring(8) -replace ':\d+$','')"}
+    return "agents validate $($Profile.ToLowerInvariant())"
+}
+function Invoke-AgentChecks([string]$Root,[string]$Role,[string]$Profile,[string[]]$Paths){
+    $start=[DateTimeOffset]::UtcNow
+    $run=New-AgentRun $Root "$Role $Profile" 'validate'
+    $asset=Register-AgentArtifact $Root $run.id "$($run.path)/validation" validation 'Check results and diagnostics'
+    $receipt="$($asset.path)/report.json"
+    $rows=[Collections.Generic.List[object]]::new()
+    $passed=$false;$stop=$false;$review=$false
+    $inputHash=Get-TextHash '';$clean=$false;$sha='';$selected=@();$contract=Get-CommandContract $Root
+    try{
+        $plan=Get-WorkPlan $Root $Role $Paths '' '' $Profile
+        $sha=$plan.identity.head
+        $clean=@(Invoke-AgentGit $Root @('status','--porcelain','--untracked-files=all')).Count -eq 0
+        $inputHash=$plan.source_digest;$selected=$plan.selected_paths
+        $existing=@($selected|Where-Object {[IO.File]::Exists((Resolve-SafePath $Root $_))})
+        if($Role -eq 'Consumer'){$consumerPaths=(Read-AgentJson (Join-Path $Root '.agents/managed.json')).files.path;$existing=@($existing|Where-Object {$_ -in $consumerPaths -or $_ -like '.agents/*'})}
+        $products=@{}
+        if($Role -eq 'Consumer'){foreach($item in Get-ProductChecks $Root $Profile $selected){$products[$item.id]=$item}}
+        foreach($check in $plan.checks){
+            $watch=[Diagnostics.Stopwatch]::StartNew();$details=@();$result='passed';$code=0
+            try{
+                switch($check){
+                    syntax {
+                        foreach($path in $existing|Where-Object {$_ -like '*.ps1'}){
+                            $err=$null;$tokens=$null
+                            $null=[Management.Automation.Language.Parser]::ParseFile((Resolve-SafePath $Root $path),[ref]$tokens,[ref]$err)
+                            if($err.Count){throw "Parse failed $path $($err.Message -join ', ')"}
+                        }
+                    }
+                    json-schema { Test-ContractFiles $Root $existing }
+                    ownership {if($Role -eq 'Provider'){$null=@(Get-DeploymentEntries $Root)}else{$null=Assert-Consumer $Root}}
+                    knowledge {
+                        $memory=Get-ProjectKnowledge $Root
+                        if($memory.gaps.Count){throw ($memory.gaps -join ', ')}
+                        $details=@("verified=$($memory.entries.Count)")
+                    }
+                    sources {$sources=Get-SourceReview $Root;$result=$sources.status;$details=$sources.details}
+                    runtime {
+                        $inventory=Get-RuntimeInventory $Root
+                        if($inventory.issues.Count -or $inventory.unknown.Count){throw "Unknown or interrupted runtime: $($inventory.unknown) $($inventory.issues)"}
+                        $details=@('Ownership inventory passed')
+                    }
+                    distribution {. "$PSScriptRoot/package-plugin.ps1";$null=Sync-AgentPlugin $Root -Check}
+                    package {
+                        . "$PSScriptRoot/package-plugin.ps1"
+                        $first=New-AgentPackage $Root
+                        $again=New-AgentPackage $Root
+                        if(($first.artifacts.sha256 -join ':') -ne ($again.artifacts.sha256 -join ':')){throw 'Nondeterministic package.'}
+                        $details=@($first.artifacts.sha256)
+                    }
+                    diff {
+                        $null=Invoke-AgentGit $Root @('diff','--check')
+                        $null=Invoke-AgentGit $Root @('diff','--cached','--check')
+                    }
+                    default {
+                        if($check.StartsWith('product:')){
+                            $wrapper=$products[$check]
+                            $scriptFile=Resolve-SafePath $Root $wrapper.path
+                            $testArgs=@($wrapper.arguments)
+                            $code=Invoke-AgentChild $Root $run.id {
+                                # Product stdout and stderr may contain customer data.
+                                & pwsh -NoProfile -NonInteractive -File $scriptFile @testArgs *> $null
+                                $LASTEXITCODE
+                            }
+                            if($code -ne 0){$result='failed';$stop=$true}
+                            $details=@("Project wrapper exited $code. Output omitted. Inspect the reviewed wrapper locally.")
+                        }else{
+                            $scriptFile=Resolve-SafePath $Root 'tests/test-workflow.ps1'
+                            $testArgs=@('-Suite',$check)
+                            $details=@(Invoke-AgentChild $Root $run.id {
+                                $out=@(& pwsh -NoProfile -File $scriptFile @testArgs 2>&1)
+                                if($LASTEXITCODE){throw ($out -join [char]10)}
+                                $out|ForEach-Object {[string]$_}
+                            })
+                        }
+                    }
+                }
+                if($result -eq 'needs_review'){$review=$true;$code=3}
+            }catch{$result='failed';$details=@($_.Exception.Message);$stop=$true;$code=1}
+            $rows.Add([ordered]@{id=$check;command=(Get-CheckCommand $Profile $check);result=$result;exit_code=$code;duration_ms=[int]$watch.ElapsedMilliseconds;retry_count=0;details=@($details)})
+        }
+        $after=Get-WorkPlan $Root $Role $Paths '' '' $Profile
+        if($after.digest -ne $plan.digest){$clean=$false;throw 'Source or Git identity changed during validation.'}
+        $passed=-not $stop
+    }catch{
+        $clean=$false
+        $rows.Add(@{id='integrity';command='check input consistency';result='failed';exit_code=1;duration_ms=0;retry_count=0;details=@($_.Exception.Message)})
+    }
+    $report=[ordered]@{schema_version='agents-validation/v6';run_id=$run.id;receipt_path=$receipt;started_utc=$start.ToString('o');finished_utc=[DateTimeOffset]::UtcNow.ToString('o')
+        scope=$Role;profile=$Profile;input_digest=$inputHash;paths=$selected;host=(Get-HostContract);contract=$contract;source_commit=$sha;clean=$clean;checks=@($rows.ToArray())
+        result=$(if(-not $passed){'failed'}elseif($review){'needs_review'}else{'passed'});passed=($passed -and -not $review);release_ready=$false;require_release_ready=$false}
     $schema=Get-AgentAsset $Root 'schemas/validation-report.schema.json'
-    if(-not(Test-Json -Json ($report|ConvertTo-Json -Depth 40) -SchemaFile $schema)) { throw 'Receipt schema invalid; cannot report validation success.' }
-    Write-AgentJson (Resolve-SafePath $Root $receiptPath) $report -Root $Root
-    $persisted=Read-AgentJson (Resolve-SafePath $Root $receiptPath) $schema
-    $expectedText=(($report|ConvertTo-Json -Depth 80).Replace("`r`n","`n")+"`n")
-    if((Get-AgentHash (Resolve-SafePath $Root $receiptPath)) -ne (Get-TextHash $expectedText)) { throw 'Saved receipt differs from report.' }
-    $null=Complete-AgentRun $Root $run.id $(if($failed){'failed'}else{'completed'})
-    return $report
+    $full=Resolve-SafePath $Root $receipt
+    try{
+        Write-AgentJson $full $report -Root $Root -NoClobber
+        $saved=Read-AgentJson $full $schema
+        if((ConvertTo-AgentCanonicalJson $saved) -cne (ConvertTo-AgentCanonicalJson $report)){throw 'Receipt persistence mismatch.'}
+    }catch{$passed=$false;throw}
+    finally{$null=Complete-AgentRun $Root $run.id $(if($passed){'completed'}else{'failed'})}
+    return $saved
 }

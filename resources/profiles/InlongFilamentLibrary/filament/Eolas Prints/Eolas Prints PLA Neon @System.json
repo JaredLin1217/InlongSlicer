@@ -1,11 +1,11 @@
 {
 	"type": "filament",
-	"filament_id": "OFrFBEfd",
-	"setting_id": "0gWaIQR5YfTICe2w",
 	"name": "Eolas Prints PLA Neon @System",
-	"from": "system",
-	"instantiation": "true",
 	"inherits": "fdm_filament_pla",
+	"from": "system",
+	"setting_id": "0gWaIQR5YfTICe2w",
+	"filament_id": "OFrFBEfd",
+	"instantiation": "true",
 	"filament_color": [
 		"#4d9398"
 	],

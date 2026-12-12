@@ -1,7 +1,6 @@
 # InlongSlicer Project Structure
 
-This repository is an InlongSlicer product checkout and an AI Agents v4
-consumer. It is not an Agents distribution provider.
+This repository is an InlongSlicer product checkout and an Agents 6 Consumer.
 
 ## Governance Layout
 
@@ -14,23 +13,25 @@ consumer. It is not an Agents distribution provider.
   exception and separate Provider evidence commit are not routine requirements.
   Provider distribution releases retain their own release-readiness gate.
 - `.agents/managed.json` records the deployed version and owned file hashes.
-- `.agents/scripts/validate.ps1 -Scope Consumer -Profile Checkpoint` checks
-  the installed rules without running Provider-only checks.
+- Use `.agents/bin/agents.cmd` on Windows or `.agents/bin/agents` on Unix.
+  Run `doctor` to check the installed role, version and registered checks.
+  Run `plan` before changes, `validate changed -Scope Consumer` during work
+  and `validate checkpoint -Scope Consumer` for delivery.
+- `.agents/config.json` registers the project guidance audit. Run the relevant
+  slicer checks separately for product changes.
 - `pwsh -NoProfile -File scripts/check-agents-guidance.ps1` checks project-owned
   guidance entry points, the Consumer publication boundary, resource references
   and retired operational instructions.
 - `.agents/skills/` contains project-local skills, including the Inlong
   branding migration guardrails.
 - `.agents/docs/runbooks/` contains operator procedures.
-- `docs/memory/entries/*.json` contains immutable, reviewed project knowledge.
-  Recall checks sources through the project-memory tool; generated indexes are
-  advisory. Older Markdown entries are historical references, not active rules
-  or proof of current verification.
-- `.agents/runtime/runs/` holds registered temporary payloads, `state/` holds
-  recovery pointers and locks, and `ledger/` retains provenance and deletion
-  records. Inspect and preview cleanup; never clear the runtime root.
-- `.agents/docs/templates/codex-hooks.json` is an optional template. Deployment
-  does not activate native hooks or change local/global Codex settings.
+- `.agents/memory/entries/` holds immutable project knowledge. Recall checks
+  source evidence. Preserve `docs/memory/entries/` as historical material.
+- Under `.agents/runtime/`, `runs/` holds registered payloads, `state/v6/`
+  holds current recovery pointers and locks, and `ledger/v6/` retains provenance.
+  Keep archived runs and rollback dependencies. Preview cleanup before acting.
+- Native hooks require separate trust review. Deployment leaves Codex settings
+  unchanged.
 - Deployment does not replace product files, local configuration, project
   knowledge, or project-owned skills.
 

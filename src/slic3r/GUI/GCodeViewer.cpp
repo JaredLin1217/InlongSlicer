@@ -924,8 +924,14 @@ void GCodeViewer::SequentialView::GCodeWindow::load_gcode(const std::string& fil
 
     try
     {
-        m_filename   = filename;
-        m_lines_ends = lines_ends;
+        if (filename.empty() || lines_ends.empty())
+            return;
+        m_filename = filename;
+        m_line_count = lines_ends.size();
+        m_block_offsets.resize(1 + (m_line_count - 1) / lines_per_block);
+        m_block_offsets.front() = 0;
+        for (size_t i = 1; i < m_block_offsets.size(); ++i)
+            m_block_offsets[i] = lines_ends[i * lines_per_block - 1];
         m_file.open(boost::filesystem::path(m_filename));
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": mapping file " << m_filename;
     }
@@ -956,15 +962,19 @@ void GCodeViewer::SequentialView::GCodeWindow::render(float top, float bottom, f
     auto update_lines = [this](uint64_t start_id, uint64_t end_id) {
         std::vector<Line> ret;
         ret.reserve(end_id - start_id + 1);
-        // Orca: m_lines_ends indexes into a memory mapping, so it must be clamped to the mapping. If the
-        // file was modified behind our back (an in-place post-processing script that shrank it), an
-        // unchecked read is an access violation, which the caller's try/catch cannot catch on Windows.
+        // Both the writer and reader index the byte following each LF. Seek to
+        // the closest block and decode only the visible lines, including CRLF.
         const size_t file_size = m_file.size();
-        for (uint64_t id = start_id; id <= end_id; ++id) {
-            // read line from file
-            // Keep one entry per id: render() indexes m_lines by (id - start_id).
-            const size_t start = id == 1 ? 0 : std::min(m_lines_ends[id - 2], file_size);
-            const size_t end   = std::min(m_lines_ends[id - 1], file_size);
+        const char *data = m_file.data();
+        const size_t block = (start_id - 1) / lines_per_block;
+        size_t cursor = std::min(m_block_offsets[block], file_size);
+        for (uint64_t id = block * lines_per_block + 1; id <= end_id; ++id) {
+            const size_t start = cursor;
+            const auto *lf = static_cast<const char *>(std::memchr(data + start, '\n', file_size - start));
+            cursor = lf ? size_t(lf - data) + 1 : file_size;
+            if (id < start_id)
+                continue;
+            const size_t end = cursor;
             const size_t original_len = end > start ? end - start : 0;
             // A character is four bytes at most, so 55 of them always fit in 220.
             const size_t len          = std::min(original_len, (size_t) 55 * 4);
@@ -1006,7 +1016,7 @@ void GCodeViewer::SequentialView::GCodeWindow::render(float top, float bottom, f
     static const ImVec4 PARAMETERS_COLOR     = { 1.0f, 1.0f, 1.0f, 1.0f };
     static const ImVec4 COMMENT_COLOR        = { 0.7f, 0.7f, 0.7f, 1.0f };
 
-    if (!wxGetApp().show_gcode_window() || m_filename.empty() || m_lines_ends.empty() || curr_line_id == 0)
+    if (!wxGetApp().show_gcode_window() || m_line_count == 0 || curr_line_id == 0 || !m_file.is_open() || m_file.size() == 0)
         return;
 
     // window height
@@ -1015,19 +1025,17 @@ void GCodeViewer::SequentialView::GCodeWindow::render(float top, float bottom, f
     // number of visible lines
     const float text_height = ImGui::CalcTextSize("0").y;
     const ImGuiStyle& style = ImGui::GetStyle();
-    const uint64_t lines_count = static_cast<uint64_t>((wnd_height - 2.0f * style.WindowPadding.y + style.ItemSpacing.y) / (text_height + style.ItemSpacing.y));
-
-    if (lines_count == 0)
+    const float available = wnd_height - 2.0f * style.WindowPadding.y + style.ItemSpacing.y;
+    const float stride = text_height + style.ItemSpacing.y;
+    if (stride <= 0.0f || available < stride)
         return;
 
-    // visible range
-    const uint64_t half_lines_count = lines_count / 2;
-    uint64_t start_id = (curr_line_id >= half_lines_count) ? curr_line_id - half_lines_count : 0;
-    uint64_t end_id = start_id + lines_count - 1;
-    if (end_id >= static_cast<uint64_t>(m_lines_ends.size())) {
-        end_id = static_cast<uint64_t>(m_lines_ends.size()) - 1;
-        start_id = end_id - lines_count + 1;
-    }
+    // File line IDs start at 1. A short file may fit in a single window.
+    const uint64_t lines_count = std::min<uint64_t>(m_line_count, static_cast<uint64_t>(available / stride));
+    const uint64_t half = lines_count / 2;
+    const uint64_t start_id = std::min<uint64_t>(curr_line_id > half ? curr_line_id - half : 1,
+                                                 m_line_count - lines_count + 1);
+    const uint64_t end_id = start_id + lines_count - 1;
 
     // updates list of lines to show, if needed
     if (m_selected_line_id != curr_line_id || m_last_lines_size != end_id - start_id + 1) {
@@ -1684,7 +1692,7 @@ void GCodeViewer::load_as_gcode(GCodeProcessorResult& gcode_result, const Print&
             auto data = transfer ?
                 libvgcode::transfer_compact_preview(gcode_result, str_tool_colors, str_color_print_colors, max_vertices, transform) :
                 libvgcode::convert(gcode_result, str_tool_colors, str_color_print_colors,
-                    include_speed_samples ? max_vertices : std::numeric_limits<size_t>::max(), include_speed_samples, transform);
+                    max_vertices, include_speed_samples, transform);
             if (!data || data->vertices.empty())
                 return false;
             m_viewer.load(std::move(*data));

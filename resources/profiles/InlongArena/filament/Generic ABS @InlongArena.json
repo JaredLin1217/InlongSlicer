@@ -1,8 +1,8 @@
 {
 	"type": "filament",
 	"name": "Generic ABS @InlongArena",
-	"inherits": "Generic ABS @InlongArena base",
 	"renamed_from": "InlongArena Generic ABS;Generic ABS @OrcaArena;OrcaArena Generic ABS",
+	"inherits": "Generic ABS @InlongArena base",
 	"from": "system",
 	"setting_id": "BjjL9uAzFfA96A2r",
 	"instantiation": "true",

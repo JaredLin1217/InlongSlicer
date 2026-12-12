@@ -597,6 +597,8 @@ static std::vector<Vec2d> get_path_of_change_filament(const Print& print)
         const int pwm = (percent * 255 + 50) / 100;
 
         switch (m_config.heatbreak_fan_control_mode.value) {
+        case HeatbreakFanControlMode::Firmware:
+            return {};
         case HeatbreakFanControlMode::PerToolM710:
             return "M710 T" + std::to_string(tool_id) + " S" + std::to_string(pwm) + " ; set material heatbreak fan\n";
         case HeatbreakFanControlMode::CustomGCode: {
@@ -8785,6 +8787,49 @@ static std::unique_ptr<EdgeGrid::Grid> calculate_layer_edge_grid(const Layer& la
     return out;
 }
 
+// At an infill endpoint there may be no following segment in this run.
+// A final sub-step can share the immediately preceding extrusion instead.
+// Only the last XY command in the current piece is eligible, never a travel,
+// retraction, custom command, or a move from a different piece.
+static void finish_infill_endpoint(GCodeWriter &writer, std::string &piece, size_t moves_begin, double &carry)
+{
+    if (piece.size() < 8 || piece.back() != '\n')
+        return;
+    const size_t start = piece.rfind('\n', piece.size() - 2) + 1;
+    if (start < moves_begin)
+        return;
+    const std::string_view line(piece.data() + start, piece.size() - start - 1);
+    if (line.size() < 8 || line[0] != 'G' || line[1] < '1' || line[1] > '3' || line.substr(2, 2) != " X")
+        return;
+    const auto cmd = line.substr(0, line.find(';'));
+    const size_t e = cmd.find(" E");
+    if (e == std::string_view::npos || cmd.find(" Y") >= e || cmd.find(" Z") != std::string_view::npos)
+        return;
+    const auto number = cmd.substr(e + 2, cmd.find(' ', e + 2) - (e + 2));
+    double previous = 0.;
+    if (!try_parse_double_decimal_point(number, previous) || previous <= 0.)
+        return;
+    writer.filament()->extrude(std::exchange(carry, 0.));
+    const double delta = writer.filament()->E_to_emit(writer.high_precision());
+    GCodeFormatter field(writer.high_precision());
+    field.emit_e(writer.config.use_relative_e_distances ? previous + delta : delta);
+    std::string value = field.string();
+    value.pop_back(); // The command already has its terminating newline.
+    piece.replace(start + e, number.size() + 2, value);
+}
+
+// A residual at the very end of an infill run must not cross a travel,
+// a role change, or a tool change. Keep its volume on the original run.
+static void flush_infill_carry(GCodeWriter &writer, std::string &out, double &carry)
+{
+    if (carry == 0.)
+        return;
+    writer.filament()->extrude(std::exchange(carry, 0.));
+    GCodeG1Formatter formatter(writer.high_precision());
+    formatter.emit_e(writer.filament()->E_to_emit(writer.high_precision()));
+    formatter.append_to(out);
+}
+
 std::string GCode::extrude_loop(const ExtrusionLoop&                       loop_ref,
                                 const std::string&                         description,
                                 double                                     speed,
@@ -8981,14 +9026,16 @@ std::string GCode::extrude_loop(const ExtrusionLoop&                       loop_
                                    paths.front().role() == erOverhangPerimeter && is_outer_wall(loop_ref);
 
     if (!enable_seam_slope) {
+        double infill_carry = 0.;
         for (const ExtrusionPath& path : paths) {
-            gcode += this->_extrude(path, description, speed_for_path(path));
+            gcode += this->_extrude(path, description, speed_for_path(path), &infill_carry);
             // Orca: Adaptive PA - dont adapt PA after the first multipath extrusion is completed
             // as we have already set the PA value to the average flow over the totality of the path
             // in the first extrude move
             // TODO: testing is needed with slope seams and adaptive PA.
             m_multi_flow_segment_path_pa_set = true;
         }
+        flush_infill_carry(m_writer, gcode, infill_carry);
         if (m_spiral_vase_layer && !m_config.spiral_mode && !paths.empty()) {
             m_range_spiral_vase_loop_end       = paths.front().first_point();
             m_range_spiral_vase_loop_end_valid = true;
@@ -9141,14 +9188,16 @@ std::string GCode::extrude_multi_path(const ExtrusionMultiPath& multipath, const
         m_multi_flow_segment_path_average_mm3_per_mm = weighted_sum_mm3_per_mm / total_multipath_length;
     // Inlong: end of multipath average mm3_per_mm value calculation
 
-    for (const ExtrusionPath &path : multipath.paths){
-        gcode += this->_extrude(path, description, speed);
+    double infill_carry = 0.;
+    for (const ExtrusionPath &path : multipath.paths) {
+        gcode += this->_extrude(path, description, speed, &infill_carry);
         // Inlong: Adaptive PA - dont adapt PA after the first pultipath extrusion is completed
         // as we have already set the PA value to the average flow over the totality of the path
         // in the first extrude move.
         m_multi_flow_segment_path_pa_set = true;
     }
 
+    flush_infill_carry(m_writer, gcode, infill_carry);
     // Orca: multipath wipes retrace the extrusion in reverse order.
     if (m_wipe.enable && FILAMENT_CONFIG(wipe))
         m_wipe.update_path(multipath.paths, true);
@@ -9160,20 +9209,29 @@ std::string GCode::extrude_entity(const ExtrusionEntity&                     ent
                                   const std::string&                         description,
                                   double                                     speed,
                                   const std::vector<const ExtrusionEntity*>& region_perimeters,
-                                  const WipeInwardSupport*                   wipe_support)
+                                  const WipeInwardSupport*                   wipe_support,
+                                  double*                                    infill_carry)
 {
-    if (const ExtrusionPath* path = dynamic_cast<const ExtrusionPath*>(&entity))
-        return this->extrude_path(*path, description, speed);
-    else if (const ExtrusionMultiPath* multipath = dynamic_cast<const ExtrusionMultiPath*>(&entity))
-        return this->extrude_multi_path(*multipath, description, speed);
-    else if (const ExtrusionLoop* loop = dynamic_cast<const ExtrusionLoop*>(&entity))
-        return this->extrude_loop(*loop, description, speed, region_perimeters, nullptr, wipe_support);
+    if (const auto *path = dynamic_cast<const ExtrusionPath *>(&entity))
+        return this->extrude_path(*path, description, speed, infill_carry);
+
+    // A loop or multipath owns its own run. Finish the open one first.
+    std::string prefix;
+    if (infill_carry)
+        flush_infill_carry(m_writer, prefix, *infill_carry);
+    std::string result;
+    if (const auto *multipath = dynamic_cast<const ExtrusionMultiPath *>(&entity))
+        result = this->extrude_multi_path(*multipath, description, speed);
+    else if (const auto *loop = dynamic_cast<const ExtrusionLoop *>(&entity))
+        result = this->extrude_loop(*loop, description, speed, region_perimeters, nullptr, wipe_support);
     else
         throw Slic3r::InvalidArgument("Invalid argument supplied to extrude()");
-    return "";
+    if (!prefix.empty())
+        result.insert(0, prefix);
+    return result;
 }
 
-std::string GCode::extrude_path(const ExtrusionPath& path, const std::string& description, double speed)
+std::string GCode::extrude_path(const ExtrusionPath& path, const std::string& description, double speed, double *infill_carry)
 {
     // Inlong: Reset average multipath flow as this is a single line, single extrude volumetric speed path
     m_multi_flow_segment_path_pa_set = false;
@@ -9211,7 +9269,7 @@ std::string GCode::extrude_path(const ExtrusionPath& path, const std::string& de
         } else
             gcode = this->_extrude(path, description, speed);
     } else
-        gcode = this->_extrude(path, description, speed);
+        gcode = this->_extrude(path, description, speed, infill_carry);
     if (m_wipe.enable && FILAMENT_CONFIG(wipe)) {
         m_wipe.reset_path();
         m_wipe.path = path.polyline.to_polyline();
@@ -9297,12 +9355,13 @@ std::string GCode::extrude_perimeters(const Print &print, const std::vector<Obje
                     if (!waits_for_infill(ee))
                         wipe_support->append(*ee);
 
+            double infill_carry = 0.;
             for (const ExtrusionEntity* ee : region.perimeters) {
                 if (defer_unsupported && waits_for_infill(ee) != unsupported_loops_only)
                     continue;
                 const size_t size_before = gcode.size();
                 gcode += this->extrude_entity(*ee, "perimeter", -1., region.perimeters,
-                                             wipe_support ? &*wipe_support : nullptr);
+                                             wipe_support ? &*wipe_support : nullptr, &infill_carry);
                 // Inlong: set once the whole wall is down, so a gap between its paths is not a travel off it.
                 // A loop shorter than the seam gap prints nothing and leaves the flag alone. m_config still
                 // holds the wall's own region and the calibration overrides.
@@ -9311,6 +9370,7 @@ std::string GCode::extrude_perimeters(const Print &print, const std::vector<Obje
                 if (wipe_support)
                     wipe_support->append(*ee);
             }
+            flush_infill_carry(m_writer, gcode, infill_carry);
         }
     return gcode;
 }
@@ -9335,6 +9395,9 @@ std::string GCode::extrude_infill(const Print &print, const std::vector<ObjectBy
                 chain_and_reorder_extrusion_entities(extrusions, m_last_pos.to_point(), reversed);
                 // The reversed copies are in chain order.
                 auto next_reversed = reversed.begin();
+                // Variable-width infill is exported as individual paths. Keep
+                // volume across adjacent widths only while the road continues.
+                double infill_carry = 0.;
                 for (const ExtrusionEntity *fill : extrusions) {
                     ExtrusionEntity *own_copy = next_reversed != reversed.end() && next_reversed->get() == fill ? (next_reversed++)->get() : nullptr;
                     auto *eec = dynamic_cast<const ExtrusionEntityCollection*>(fill);
@@ -9344,10 +9407,11 @@ std::string GCode::extrude_infill(const Print &print, const std::vector<ObjectBy
                         if (!chained.no_sort)
                             chain_and_reorder_extrusion_entities(chained.entities, m_last_pos.to_point());
                         for (ExtrusionEntity *ee : chained.entities)
-                            gcode += this->extrude_entity(*ee, extrusion_name);
+                            gcode += this->extrude_entity(*ee, extrusion_name, -1., {}, nullptr, &infill_carry);
                     } else
-                        gcode += this->extrude_entity(*fill, extrusion_name);
+                        gcode += this->extrude_entity(*fill, extrusion_name, -1., {}, nullptr, &infill_carry);
                 }
+                flush_infill_carry(m_writer, gcode, infill_carry);
             }
         }
     return gcode;
@@ -9765,12 +9829,12 @@ double GCode::volumetric_speed_limit(ExtrusionRole role) const
     return max_volumetric_speed > 0. ? std::min(max_volumetric_speed, max_external_volumetric_speed) : max_external_volumetric_speed;
 }
 
-std::string GCode::_extrude(const ExtrusionPath &path, const std::string &path_description, double speed)
+std::string GCode::_extrude(const ExtrusionPath &path, const std::string &path_description, double speed, double *infill_carry)
 {
     std::vector<std::vector<double>> uncut_line_lengths;
     const ExtrusionPaths pieces = this->belt_cut_at_band_edges(path, uncut_line_lengths);
     if (pieces.size() < 2)
-        return this->_extrude_piece(path, path_description, speed);
+        return this->_extrude_piece(path, path_description, speed, infill_carry);
     std::string gcode;
     for (size_t i = 0; i < pieces.size(); ++ i) {
         m_belt_uncut_line_lengths = &uncut_line_lengths[i];
@@ -9848,7 +9912,7 @@ ExtrusionPaths GCode::belt_cut_at_band_edges(const ExtrusionPath &path, std::vec
     return pieces;
 }
 
-std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &path_description, double speed)
+std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &path_description, double speed, double *infill_carry)
 {
     std::string gcode;
     if (!is_support(path.role()))
@@ -9917,8 +9981,19 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
     // path is 2D. But in slope lift case, lift z is done in travel_to function.
     // Add m_need_change_layer_lift_z when change_layer in case of no lift if m_last_pos is equal to path.first_point() by chance
     Point first_point = path.first_point();
-    if (!m_last_pos_defined || m_last_pos.to_point() != first_point || m_need_change_layer_lift_z ||
-        slope_need_z_travel) {
+    const bool travel = !m_last_pos_defined || m_last_pos.to_point() != first_point ||
+                        m_need_change_layer_lift_z || slope_need_z_travel;
+    const bool planar_infill = (path.role() == erSolidInfill || path.role() == erGapFill) &&
+        !sloped && !path.z_contoured && !path.is_force_no_extrusion() && !m_config.belt_printer.value &&
+        !m_writer.has_axis_remap() && !m_farthest_point_timelapse.enabled;
+    if (infill_carry && (travel || !planar_infill || m_last_extrusion_role != path.role()))
+        flush_infill_carry(m_writer, gcode, *infill_carry);
+    double local_carry = 0.;
+    if (!planar_infill)
+        infill_carry = nullptr;
+    else if (!infill_carry)
+        infill_carry = &local_carry;
+    if (travel) {
         const bool _last_pos_undefined = !m_last_pos_defined;
 
         double z = DBL_MAX;
@@ -10598,6 +10673,7 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
         }
     };
 
+    const size_t moves_begin = gcode.size();
     if (!requires_segmented_extrusion) {
         // F is mm per minute.
         if( (std::abs(writer().get_current_speed() - F) > EPSILON) || (std::abs(_mm3_per_mm - m_last_mm3_mm) > EPSILON) ){
@@ -10672,7 +10748,7 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
                     GCodeWriter::full_gcode_comment ? segment_description : "", path.is_force_no_extrusion());
             else
                 m_writer.extrude_to_xy(gcode, sub_dest, dE,
-                    GCodeWriter::full_gcode_comment ? segment_description : "", path.is_force_no_extrusion());
+                    GCodeWriter::full_gcode_comment ? segment_description : "", path.is_force_no_extrusion(), infill_carry);
         };
         {
             if (m_enable_cooling_markers) {
@@ -10801,7 +10877,7 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
                         else
                             m_writer.extrude_to_xy(gcode,
                                 this->point_to_gcode(line.b.to_point()), dE,
-                                flow_description.empty() ? description : flow_description, path.is_force_no_extrusion());
+                                flow_description.empty() ? description : flow_description, path.is_force_no_extrusion(), infill_carry);
                     } else {
                         // Sloped extrusion
                         const auto [z_ratio, e_ratio] = sloped->interpolate(path_length / total_length);
@@ -10907,7 +10983,7 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
                             else
                                 m_writer.extrude_to_xy(gcode,
                                     this->point_to_gcode(line.b), dE,
-                                    flow_description.empty() ? description : flow_description, path.is_force_no_extrusion());
+                                    flow_description.empty() ? description : flow_description, path.is_force_no_extrusion(), infill_carry);
                             check_and_insert_timelapse(line.b); // Inline farthest-point snapshot
                         }
                         break;
@@ -10948,7 +11024,7 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
                             m_writer.extrude_arc_to_xy(gcode,
                                 this->point_to_gcode(arc.end_point), center_offset, dE,
                                 arc.direction == ArcDirection::Arc_Dir_CCW,
-                                flow_description.empty() ? description : flow_description, path.is_force_no_extrusion());
+                                flow_description.empty() ? description : flow_description, path.is_force_no_extrusion(), infill_carry);
                         check_and_insert_timelapse(arc.end_point); // Inline farthest-point snapshot
                         break;
                     }
@@ -11104,7 +11180,7 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
                 if (is_support(path.role()))
                     emit_support_to_xy(gcode, p.head<2>(), dE, flow_description.empty() ? description : flow_description, path.is_force_no_extrusion());
                 else
-                    m_writer.extrude_to_xy(gcode, p.head<2>(), dE, flow_description.empty() ? description : flow_description);
+                    m_writer.extrude_to_xy(gcode, p.head<2>(), dE, flow_description.empty() ? description : flow_description, false, infill_carry);
             } else {
                 // Sloped extrusion
                 const auto [z_ratio, e_ratio] = sloped->interpolate(path_length / total_length);
@@ -11120,10 +11196,13 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
 
         }
     }
+    if (infill_carry && *infill_carry > 0.)
+        finish_infill_endpoint(m_writer, gcode, moves_begin, *infill_carry);
     if (m_enable_cooling_markers) {
             gcode += ";_EXTRUDE_END\n";
     }
 
+    flush_infill_carry(m_writer, gcode, local_carry);
     if (path.role() != ExtrusionRole::erGapFill) {
       m_last_notgapfill_extrusion_role = path.role();
     }

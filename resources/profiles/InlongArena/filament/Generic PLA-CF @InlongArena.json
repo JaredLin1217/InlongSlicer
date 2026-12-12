@@ -1,8 +1,8 @@
 {
 	"type": "filament",
 	"name": "Generic PLA-CF @InlongArena",
-	"inherits": "Generic PLA-CF @InlongArena base",
 	"renamed_from": "InlongArena Generic PLA-CF;Generic PLA-CF @OrcaArena;OrcaArena Generic PLA-CF",
+	"inherits": "Generic PLA-CF @InlongArena base",
 	"from": "system",
 	"setting_id": "SNaXqKS2Qx1N6wz4",
 	"instantiation": "true",

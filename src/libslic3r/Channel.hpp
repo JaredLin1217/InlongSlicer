@@ -27,7 +27,7 @@ public:
         Unlocker(const Unlocker &other) noexcept : m_lock(std::move(other.m_lock)) {}     // XXX: done beacuse of MSVC 2013 not supporting init of deleter by move
         Unlocker(Unlocker &&other) noexcept : m_lock(std::move(other.m_lock)) {}
         Unlocker& operator=(const Unlocker &other) = delete;
-        Unlocker& operator=(Unlocker &&other) { m_lock = std::move(other.m_lock); }
+        Unlocker& operator=(Unlocker &&other) noexcept = default;
 
         void operator()(Ptr*) { m_lock.unlock(); }
     private:

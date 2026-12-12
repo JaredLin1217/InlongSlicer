@@ -1,11 +1,11 @@
 {
 	"type": "filament",
 	"name": "Elegoo ABS @System",
+	"renamed_from": "Elegoo ABS",
 	"inherits": "Elegoo ABS @base",
 	"from": "system",
 	"setting_id": "hI9dCOloDK7ioCLn",
 	"instantiation": "true",
-	"renamed_from": "Elegoo ABS",
 	"fan_max_speed": [
 		"40"
 	],

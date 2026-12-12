@@ -5837,6 +5837,9 @@ void TabFilament::toggle_options()
     auto printer_cfg = m_preset_bundle->printers.get_edited_preset().config;
 
     if (m_active_page->title() == L("Cooling")) {
+        const auto *fan_mode = printer_cfg.option<ConfigOptionEnum<HeatbreakFanControlMode>>("heatbreak_fan_control_mode");
+        toggle_option("filament_heatbreak_fan_speed", !fan_mode || fan_mode->value != HeatbreakFanControlMode::Firmware, -1,
+                      _L("The printer firmware controls the heatbreak fan. The slicer does not send a fan speed command."));
         bool has_enable_overhang_bridge_fan = m_config->opt_bool("enable_overhang_bridge_fan", 0);
         for (auto el : {"overhang_fan_speed", "overhang_fan_threshold", "internal_bridge_fan_speed"}) // Inlong: Add support for separate internal bridge fan speed control
             toggle_option(el, has_enable_overhang_bridge_fan, -1, _L("Enable cooling for overhangs and bridges to edit this setting."));

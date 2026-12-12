@@ -586,7 +586,8 @@ protected:
                                const std::string&                         description       = "",
                                double                                     speed             = -1.,
                                const std::vector<const ExtrusionEntity*>& region_perimeters = {},
-                               const WipeInwardSupport*                   wipe_support      = nullptr);
+                               const WipeInwardSupport*                   wipe_support      = nullptr,
+                               double*                                    infill_carry      = nullptr);
     // Inlong: pass the complete collection of region perimeters to the extrude loop to check whether the wipe before external loop
     // should be executed
     std::string extrude_loop(const ExtrusionLoop&                       loop,
@@ -596,7 +597,7 @@ protected:
                              const Point*                               start_point       = nullptr,
                              const WipeInwardSupport*                   wipe_support      = nullptr);
     std::string extrude_multi_path(const ExtrusionMultiPath& multipath, const std::string& description = "", double speed = -1.);
-    std::string extrude_path(const ExtrusionPath& path, const std::string& description = "", double speed = -1.);
+    std::string extrude_path(const ExtrusionPath& path, const std::string& description = "", double speed = -1., double *infill_carry = nullptr);
 
     // Inlong: Adaptive PA variables
     // Used for adaptive PA when extruding paths with multiple, varying flow segments.
@@ -1015,10 +1016,10 @@ protected:
 
     double      calc_max_volumetric_speed(const double layer_height, const double line_width, const std::string co_str);
     WarpPreventionGCodeAdapter& warp_prevention_adapter();
-    std::string _extrude(const ExtrusionPath &path, const std::string &path_description = "", double speed = -1);
+    std::string _extrude(const ExtrusionPath &path, const std::string &path_description = "", double speed = -1, double *infill_carry = nullptr);
     ExtrusionPaths belt_cut_at_band_edges(const ExtrusionPath &path, std::vector<std::vector<double>> &uncut_line_lengths) const;
     // _extrude() of a path that stays in one band above the belt (see belt_cut_at_band_edges()).
-    std::string _extrude_piece(const ExtrusionPath &path, const std::string &path_description, double speed);
+    std::string _extrude_piece(const ExtrusionPath &path, const std::string &path_description, double speed, double *infill_carry = nullptr);
     // First point of the path in the slicing frame, for the per-point first-layer test.
     Vec3d path_slicing_point(const ExtrusionPath &path) const;
     // Flow in mm³ per mm the path is extruded with, after the flow ratios (the first layer's when `on_first_layer`).

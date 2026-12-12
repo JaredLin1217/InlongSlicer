@@ -6,8 +6,9 @@ $ErrorActionPreference = 'Stop'
 $Root = [IO.Path]::GetFullPath($Root)
 $manifest = Get-Content -LiteralPath (Join-Path $Root '.agents/managed.json') -Raw |
     ConvertFrom-Json -AsHashtable
-if ($manifest.version -ne '5.0.0' -or $manifest.layout -ne 'dot-agents-layout') {
-    throw 'This check expects the reviewed Agents 5.0 dot-agents deployment.'
+if ($manifest.schema_version -cne 'agents-managed/v6' -or $manifest.version -cnotmatch '^6\.\d+\.\d+$' -or
+    $manifest.layout -cne 'dot-agents-layout') {
+    throw 'This check expects the Agents 6 dot-agents deployment.'
 }
 if (Test-Path -LiteralPath (Join-Path $Root 'agents.json')) {
     throw 'This product checkout must remain a Consumer, not a distribution Provider.'
@@ -22,19 +23,32 @@ foreach ($path in $guidance) {
         throw "Missing rule entry point: $path"
     }
 }
+$testTarget = if (Test-Path -LiteralPath (Join-Path $Root 'tests/AGENTS.md') -PathType Leaf) {
+    '@AGENTS.md'
+} else {
+    '@../AGENTS.override.md'
+}
 foreach ($entry in @(@{path='CLAUDE.md';target='@AGENTS.override.md'},
-    @{path='tests/CLAUDE.md';target='@AGENTS.md'})) {
+    @{path='tests/CLAUDE.md';target=$testTarget})) {
     if ((Get-Content -LiteralPath (Join-Path $Root $entry.path) -Raw).Trim() -ne $entry.target) {
         $path = $entry.path
         throw "Claude must share the applicable Agents entry point: $path"
     }
 }
-if (@($manifest.files | Where-Object path -EQ 'AGENTS.override.md').Count) {
-    throw 'The project override must remain outside the deployed managed ownership map.'
+foreach ($path in @('AGENTS.override.md', '.agents/config.json', 'scripts/check-agents-guidance.ps1',
+    'docs/agents/consumer-publication-policy.json')) {
+    if ($path -in $manifest.files.path) {
+        throw "Project policy must stay outside the managed ownership map: $path"
+    }
+}
+$settings = Get-Content -LiteralPath (Join-Path $Root '.agents/config.json') -Raw | ConvertFrom-Json -AsHashtable
+$audits = @($settings.consumer_checks | Where-Object { $_.path -ceq 'scripts/check-agents-guidance.ps1' })
+if ($settings.schema_version -cne 'agents-config/v6' -or $audits.Count -ne 1 -or $audits[0].arguments.Count -ne 0) {
+    throw 'Register the guidance audit once without arguments in .agents/config.json.'
 }
 $override = Get-Content -LiteralPath (Join-Path $Root 'AGENTS.override.md') -Raw
 foreach ($reference in @('AGENTS.md', 'docs/agents/consumer-publication-policy.json',
-    '-Scope Consumer -Profile Checkpoint')) {
+    'validate changed -Scope Consumer', 'validate checkpoint -Scope Consumer')) {
     if (-not $override.Contains($reference)) {
         throw "The project override omits required guidance: $reference"
     }
@@ -66,6 +80,8 @@ Assert-PublicationPolicy $policy @{
     provider_release=@{applies_to='AI Agents distribution releases from a Provider checkout';scope='Provider';require_release_ready=$true}
 }
 foreach ($path in @(
+    '.agents/bin/agents', '.agents/bin/agents.cmd', '.agents/scripts/agents.ps1',
+    '.agents/templates/knowledge-entry.json', '.agents/templates/task-input.json',
     '.agents/skills/project-memory/SKILL.md',
     '.agents/skills/project-checkpoint/SKILL.md',
     '.agents/skills/project-runtime/SKILL.md',
@@ -85,7 +101,8 @@ $projectGuidance = @('AGENTS.override.md', '.agents/docs/project-structure.md', 
     '.claude/commands/commit-push-pr.md')
 foreach ($path in $projectGuidance) {
     $text = Get-Content -LiteralPath (Join-Path $Root $path) -Raw
-    if ($text -match 'AI Agents v3|ai-runtime\.yaml|knowledge-footprint\.yaml|workflows\.yaml|\.agents/docs/memory/index\.md|MUST do all of the above in a single message') {
+    if ($text -match 'AI Agents v[345]\b|ai-runtime\.yaml|knowledge-footprint\.yaml|workflows\.yaml|\.agents/docs/memory/index\.md|MUST do all of the above in a single message' -or
+        $text -match '\.agents/(docs/templates/|scripts/(validate|project-memory|task-state|resolve-agent-context)\.ps1)') {
         throw "Obsolete operational guidance remains: $path"
     }
 }

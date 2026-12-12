@@ -487,6 +487,12 @@ static PrinterTechnology get_printer_technology(const DynamicConfig &config)
     return (opt == nullptr) ? ptUnknown : opt->value;
 }
 
+static std::string technology_mismatch(PrinterTechnology expected, PrinterTechnology actual, const std::string &file)
+{
+    return "invalid printer_technology " + ConfigOptionEnum<PrinterTechnology>(actual).serialize() +
+           " in " + file + ", expected " + ConfigOptionEnum<PrinterTechnology>(expected).serialize();
+}
+
 // One volume type per nozzle: the config's own types when it has any, else the printer's defaults, as the GUI
 // seeds a project. A nozzle the list leaves out takes its first entry, as a short list is read elsewhere, and
 // extra entries are dropped.
@@ -2048,7 +2054,7 @@ int CLI::run(int argc, char **argv)
                     printer_technology = other_printer_technology;
                 }
                 if ((printer_technology != other_printer_technology) && (other_printer_technology != ptUnknown)) {
-                    boost::nowide::cerr << "invalid printer_technology " <<printer_technology<<", from source file "<< file <<std::endl;
+                    boost::nowide::cerr << technology_mismatch(printer_technology, other_printer_technology, file) <<std::endl;
                     record_exit_reson(outfile_dir, CLI_INVALID_PRINTER_TECH, 0, cli_errors[CLI_INVALID_PRINTER_TECH], sliced_info);
                     flush_and_exit(CLI_INVALID_PRINTER_TECH);
                 }
@@ -2349,6 +2355,7 @@ int CLI::run(int argc, char **argv)
             flush_and_exit(ret);
         }
 
+        const PrinterTechnology loaded_technology = get_printer_technology(config);
         if (config_type == "machine") {
             if (!new_printer_name.empty()) {
                 boost::nowide::cerr << "duplicate machine config file: " << file << std::endl;
@@ -2410,19 +2417,17 @@ int CLI::run(int argc, char **argv)
 
             if (!is_bbl_3mf && config.option<ConfigOptionStrings>("different_settings_to_system")) {
                 std::vector<std::string> diff_settings = config.option<ConfigOptionStrings>("different_settings_to_system")->values;
-                different_process_setting = diff_settings[0];
+                if (!diff_settings.empty())
+                    different_process_setting = diff_settings.front();
             }
             load_process_config = std::move(config);
             BOOST_LOG_TRIVIAL(info) << boost::format("loaded process config %1%, type %2%, name %3%, inherits %4%")%file %config_name %config_from % new_process_system_name;
         }
 
-        PrinterTechnology other_printer_technology = get_printer_technology(config);
-        if (printer_technology == ptUnknown) {
-            printer_technology = other_printer_technology;
-        }
-
-        if ((printer_technology != other_printer_technology)&&(other_printer_technology != ptUnknown)){
-            boost::nowide::cerr << "invalid printer_technology " <<printer_technology<<", from config "<< file <<std::endl;
+        if (printer_technology == ptUnknown)
+            printer_technology = loaded_technology;
+        if (loaded_technology != ptUnknown && printer_technology != loaded_technology) {
+            boost::nowide::cerr << technology_mismatch(printer_technology, loaded_technology, file) << std::endl;
             record_exit_reson(outfile_dir, CLI_INVALID_PRINTER_TECH, 0, cli_errors[CLI_INVALID_PRINTER_TECH], sliced_info);
             flush_and_exit(CLI_INVALID_PRINTER_TECH);
         }
@@ -2501,7 +2506,7 @@ int CLI::run(int argc, char **argv)
                 printer_technology = other_printer_technology;
             }
             if ((printer_technology != other_printer_technology) && (other_printer_technology != ptUnknown)) {
-                BOOST_LOG_TRIVIAL(error) << "invalid printer_technology " <<printer_technology<<", from filament file "<< file;
+                BOOST_LOG_TRIVIAL(error) << technology_mismatch(printer_technology, other_printer_technology, file);
                 record_exit_reson(outfile_dir, CLI_INVALID_PRINTER_TECH, 0, cli_errors[CLI_INVALID_PRINTER_TECH], sliced_info);
                 flush_and_exit(CLI_INVALID_PRINTER_TECH);
             }

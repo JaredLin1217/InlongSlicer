@@ -3395,14 +3395,15 @@ void TreeSupport::drop_nodes()
                             // only allow bigger node to merge smaller nodes. See STUDIO-6326
                             if(node.dist_mm_to_top < neighbour_node->dist_mm_to_top) continue;
 
-                            m_ts_data->m_mutex.lock();
-                            if (p_node->valid)
-                            {  // since we are processing all nodes in parallel, p_node may have been deleted by another thread. In this case, we should not delete neighbour_node.
-                                node.merged_neighbours.push_front(neighbour_node);
-                                node.merged_neighbours.insert(node.merged_neighbours.end(), neighbour_node->merged_neighbours.begin(), neighbour_node->merged_neighbours.end());
+                            std::scoped_lock lock(m_ts_data->m_mutex);
+                            if (p_node->valid && neighbour_node->valid) {
+                                // Finish all allocations before changing either node. Keep the original traversal order.
+                                std::list<SupportNode*> merged(neighbour_node->merged_neighbours);
+                                merged.push_front(neighbour_node);
+                                node.merged_neighbours.splice(node.merged_neighbours.begin(), merged, merged.begin());
+                                node.merged_neighbours.splice(node.merged_neighbours.end(), merged);
                                 neighbour_node->valid = false;
                             }
-                            m_ts_data->m_mutex.unlock();
                         }
                     }
                 }
@@ -4267,15 +4268,16 @@ Polygons TreeSupportData::get_contours_with_holes(size_t layer_nr) const
 
 SupportNode* TreeSupportData::create_node(const Point position, const int distance_to_top, const int obj_layer_nr, const int support_roof_layers_below, const bool to_buildplate, SupportNode* parent, coordf_t print_z_, coordf_t height_, coordf_t dist_mm_to_top_, coordf_t radius_)
 {
-    // this function may be called from multiple threads, need to lock
-    m_mutex.lock();
-    std::unique_ptr<SupportNode> node = std::make_unique<SupportNode>(position, distance_to_top, obj_layer_nr, support_roof_layers_below, to_buildplate, parent, print_z_, height_, dist_mm_to_top_, radius_);
-    SupportNode* raw_ptr = node.get();
-    contact_nodes.emplace_back(std::move(node));
-    m_mutex.unlock();
+    std::scoped_lock lock(m_mutex);
+    auto node = std::make_unique<SupportNode>(position, distance_to_top, obj_layer_nr, support_roof_layers_below,
+                                              to_buildplate, parent, print_z_, height_, dist_mm_to_top_, radius_);
     if (parent)
-        raw_ptr->movement = position - parent->position;
-    return raw_ptr;
+        node->movement = position - parent->position;
+    contact_nodes.emplace_back(std::move(node));
+    SupportNode *child = contact_nodes.back().get();
+    for (SupportNode *ancestor : child->parents)
+        ancestor->child = child;
+    return child;
 }
 
 void TreeSupportData::clear_nodes()

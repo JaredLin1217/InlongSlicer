@@ -1,44 +1,14 @@
 {
-  "schema_version": "agents-sources/v5",
-  "reviewed_utc": "2026-12-05T06:27:32Z",
+  "schema_version": "agents-sources/v6",
+  "reviewed_utc": "2026-12-12T01:10:56.6953803+00:00",
   "sources": [
-    {
-      "id": "model",
-      "url": "https://developers.openai.com/api/docs/models/gpt-6.1-sol",
-      "retrieved_url": "https://developers.openai.com/api/docs/models/gpt-6.1-sol.md",
-      "checked": "2026-12-05",
-      "refresh_interval_days": 30,
-      "next_review_due": "2027-01-04",
-      "content_sha256": "02dff9ef937bbc97fb24ba7c936269a549563cfb8a49b91a6ba1c1575d2b77c0",
-      "boundary": "GPT-6.1 Sol supports low, medium, high, xhigh and max reasoning. Tool calling requires Responses; API capability does not configure the Codex host.",
-      "drift_risk": "Model guidance, pricing and hosted controls can change.",
-      "topics": [
-        "model",
-        "configuration"
-      ]
-    },
-    {
-      "id": "prompting",
-      "url": "https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.1-sol",
-      "retrieved_url": "https://developers.openai.com/api/docs/guides/latest-model.md",
-      "checked": "2026-12-05",
-      "refresh_interval_days": 30,
-      "next_review_due": "2027-01-04",
-      "content_sha256": "d51a271ccee79b94428bc1d1a1591f9f98c424f2d9d084a37ccc4358dada40c0",
-      "boundary": "The latest family guide currently describes GPT-6.2. Evaluate the selected model and workload, consult its specific parameter contract, and preserve Responses tool-calling requirements. API guidance does not configure the Codex host.",
-      "drift_risk": "Family and model-specific prompting guidance can change.",
-      "topics": [
-        "prompting",
-        "model"
-      ]
-    },
     {
       "id": "agents-md",
       "url": "https://learn.chatgpt.com/docs/agent-configuration/agents-md",
       "retrieved_url": "https://learn.chatgpt.com/docs/agent-configuration/agents-md.md",
-      "checked": "2026-11-04",
+      "checked": "2026-12-12",
       "refresh_interval_days": 90,
-      "next_review_due": "2027-02-02",
+      "next_review_due": "2027-03-12",
       "content_sha256": "9d1f87a2d1cb55b4782b95abe710692b35b9659789c2db31a22c7074a3383e8e",
       "boundary": "Instruction files merge from global and project roots downward; overrides and fallback names are host behavior, not project permission.",
       "drift_risk": "Native loading order and size defaults depend on host version.",
@@ -48,44 +18,43 @@
       ]
     },
     {
-      "id": "skills",
-      "url": "https://learn.chatgpt.com/docs/build-skills",
-      "retrieved_url": "https://learn.chatgpt.com/docs/build-skills.md",
-      "checked": "2026-11-04",
-      "refresh_interval_days": 90,
-      "next_review_due": "2027-02-02",
-      "content_sha256": "95b5ef4d0581d9eeeee342ef4718e77ed7574fe9c61ae28e1c2bffa4c6bdb411",
-      "boundary": "Skills use progressive disclosure; concise descriptions improve discovery. Plugins are the installable distribution unit.",
-      "drift_risk": "Skill metadata, plugin packaging and discovery may change.",
+      "id": "cli",
+      "url": "https://learn.chatgpt.com/docs/developer-commands",
+      "retrieved_url": "https://learn.chatgpt.com/docs/developer-commands.md",
+      "checked": "2026-12-12",
+      "next_review_due": "2027-01-11",
+      "content_sha256": "e9af7c7d98fadd72c90f659020d5fdbe71ce71090a0977ed674b67cba29d1128",
+      "boundary": "Install using marketplace add and plugin add. Resolve the actual installedPath from JSON.",
+      "refresh_interval_days": 30,
+      "drift_risk": "CLI and workflow guidance may evolve.",
       "topics": [
-        "skills",
-        "plugins"
+        "cli"
       ]
     },
     {
-      "id": "plugins",
-      "url": "https://developers.openai.com/plugins/build/plugins",
-      "retrieved_url": "https://developers.openai.com/plugins/build/plugins",
-      "checked": "2026-11-04",
+      "id": "configuration",
+      "url": "https://learn.chatgpt.com/docs/config-file/config-reference",
+      "retrieved_url": "https://learn.chatgpt.com/docs/config-file/config-reference.md",
+      "checked": "2026-12-12",
       "refresh_interval_days": 90,
-      "next_review_due": "2027-02-02",
-      "content_sha256": "5d21c324eb432a6d6fcfe9bb7781177f1e43106232f6e178c91dcd1bfc578302",
-      "boundary": "Use a portable root plugin.json; a Codex .codex-plugin manifest is a compatibility fallback. Keep hooks separate from public plugin distribution.",
-      "drift_risk": "Plugin schemas, public eligibility and marketplace rules may change.",
+      "next_review_due": "2027-03-12",
+      "content_sha256": "fdc619ddd6d628123180435ea2efb8093a251a58857b7b664384e91b5ddc8874",
+      "boundary": "Respect trusted project configuration and managed policy. Never write host settings during deployment.",
+      "drift_risk": "CLI, desktop and managed configuration keys can differ.",
       "topics": [
-        "plugins",
-        "distribution"
+        "configuration",
+        "privacy"
       ]
     },
     {
       "id": "hooks",
       "url": "https://learn.chatgpt.com/docs/hooks",
       "retrieved_url": "https://learn.chatgpt.com/docs/hooks.md",
-      "checked": "2026-12-05",
+      "checked": "2026-12-12",
       "refresh_interval_days": 30,
-      "next_review_due": "2027-01-04",
+      "next_review_due": "2027-01-11",
       "content_sha256": "37cdbfc3b9d19925f88af3e680399fd61bd3d15979961302160f97698cc5a841",
-      "boundary": "Hooks receive JSON events and require trust review. Use stable fields and do not parse transcript internals.",
+      "boundary": "Respect trust, SessionStart source, PreCompact and PostCompact trigger, and a single bounded Stop continuation.",
       "drift_risk": "Event schemas, trust behavior and lifecycle support can change.",
       "topics": [
         "hooks",
@@ -96,9 +65,9 @@
       "id": "memory",
       "url": "https://learn.chatgpt.com/docs/customization/memories",
       "retrieved_url": "https://learn.chatgpt.com/docs/customization/memories.md",
-      "checked": "2026-11-04",
+      "checked": "2026-12-12",
       "refresh_interval_days": 90,
-      "next_review_due": "2027-02-02",
+      "next_review_due": "2027-03-12",
       "content_sha256": "1776e4e65a523214e7a3c428e57f002348c096f2eec6bf2fe5583d968cdc43a3",
       "boundary": "Native Codex memories are local generated recall state; required rules and project knowledge remain checked-in files.",
       "drift_risk": "Memory stores, controls and extraction behavior may change.",
@@ -108,29 +77,88 @@
       ]
     },
     {
-      "id": "configuration",
-      "url": "https://learn.chatgpt.com/docs/config-file/config-reference",
-      "retrieved_url": "https://learn.chatgpt.com/docs/config-file/config-reference.md",
-      "checked": "2026-11-04",
-      "refresh_interval_days": 90,
-      "next_review_due": "2027-02-02",
-      "content_sha256": "54cbd27aa84fddd4a35dd801dfd2850d988611e47d8f16c007d6e3210a50cd76",
-      "boundary": "Project settings remain user-controlled; Agents does not edit global Codex configuration or force a model.",
-      "drift_risk": "CLI, desktop and managed configuration keys can differ.",
+      "id": "model",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6.1-sol",
+      "retrieved_url": "https://developers.openai.com/api/docs/models/gpt-6.1-sol.md",
+      "checked": "2026-12-12",
+      "refresh_interval_days": 30,
+      "next_review_due": "2027-01-11",
+      "content_sha256": "02dff9ef937bbc97fb24ba7c936269a549563cfb8a49b91a6ba1c1575d2b77c0",
+      "boundary": "API model references are specific to the selected model. This historical reference never configures the host.",
+      "drift_risk": "Model guidance, pricing and hosted controls can change.",
       "topics": [
-        "configuration",
-        "privacy"
+        "model",
+        "configuration"
+      ]
+    },
+    {
+      "id": "plugins",
+      "url": "https://developers.openai.com/plugins/build/plugins",
+      "retrieved_url": "https://developers.openai.com/plugins/build/plugins.md",
+      "checked": "2026-12-12",
+      "refresh_interval_days": 90,
+      "next_review_due": "2027-03-12",
+      "content_sha256": "4522dae400b98e2e2774794772fe7a0be3c0271b3451adbfbdcd34ba380618cd",
+      "boundary": "Portable root manifest, directory-based skills, explicit marketplace policy, separate trusted hook bundle.",
+      "drift_risk": "Plugin schemas, public eligibility and marketplace rules may change.",
+      "topics": [
+        "plugins",
+        "distribution"
+      ]
+    },
+    {
+      "id": "practice",
+      "url": "https://learn.chatgpt.com/guides/best-practices",
+      "retrieved_url": "https://learn.chatgpt.com/guides/best-practices.md",
+      "checked": "2026-12-12",
+      "next_review_due": "2027-01-11",
+      "content_sha256": "3d5aa5d03aee7987f7afffae5430c8223cbf57732100b5a0e7d684a783bb1fbd",
+      "boundary": "Plan complex work first and define acceptance before editing.",
+      "refresh_interval_days": 30,
+      "drift_risk": "CLI and workflow guidance may evolve.",
+      "topics": [
+        "practice"
+      ]
+    },
+    {
+      "id": "prompting",
+      "url": "https://developers.openai.com/api/docs/guides/latest-model",
+      "retrieved_url": "https://developers.openai.com/api/docs/guides/latest-model.md",
+      "checked": "2026-12-12",
+      "refresh_interval_days": 30,
+      "next_review_due": "2027-01-11",
+      "content_sha256": "a48c75fc37493033c36fad902bbbaf249e618638607bf10e95785b25bd9df709",
+      "boundary": "The family guide can change. Check the selected model contract separately, without imposing host settings.",
+      "drift_risk": "Family and model-specific prompting guidance can change.",
+      "topics": [
+        "prompting",
+        "model"
+      ]
+    },
+    {
+      "id": "skills",
+      "url": "https://learn.chatgpt.com/docs/build-skills",
+      "retrieved_url": "https://learn.chatgpt.com/docs/build-skills.md",
+      "checked": "2026-12-12",
+      "refresh_interval_days": 90,
+      "next_review_due": "2027-03-12",
+      "content_sha256": "95b5ef4d0581d9eeeee342ef4718e77ed7574fe9c61ae28e1c2bffa4c6bdb411",
+      "boundary": "Skills use progressive disclosure; concise descriptions improve discovery. Plugins are the installable distribution unit.",
+      "drift_risk": "Skill metadata, plugin packaging and discovery may change.",
+      "topics": [
+        "skills",
+        "plugins"
       ]
     },
     {
       "id": "subagents",
       "url": "https://learn.chatgpt.com/docs/agent-configuration/subagents",
       "retrieved_url": "https://learn.chatgpt.com/docs/agent-configuration/subagents.md",
-      "checked": "2026-11-04",
+      "checked": "2026-12-12",
       "refresh_interval_days": 90,
-      "next_review_due": "2027-02-02",
-      "content_sha256": "e7469d41c5a18a4ee66ee40ca4a9a2617a697e42554a0198ac4481e1e597357f",
-      "boundary": "Delegation is an authorized task choice; available host capacity and project ownership still govern use.",
+      "next_review_due": "2027-03-12",
+      "content_sha256": "15f7578c740fa3d46c395db53983a8ec05c08f09b55fac5433ce01e2b92ba58a",
+      "boundary": "Local delegation follows applicable instructions and requires useful independent work. No fixed worker count.",
       "drift_risk": "Available tools, profiles and concurrency differ by host.",
       "topics": [
         "subagents",

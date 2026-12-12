@@ -2564,23 +2564,8 @@ static void increase_areas_one_layer(
                     Polygons base_error_area = union_(parent.influence_area, lines_offset);
                     result = increase_single_area(volumes, config, settings, layer_idx, parent,
                         base_error_area, to_bp_data, to_model_data, inc_wo_collision, (config.maximum_move_distance + extra_speed) * 1.5, mergelayer);
-#ifdef TREE_SUPPORT_SHOW_ERRORS
-                    BOOST_LOG_TRIVIAL(error)
-#else // TREE_SUPPORT_SHOW_ERRORS
-                    BOOST_LOG_TRIVIAL(warning)
-#endif // TREE_SUPPORT_SHOW_ERRORS
-                          << "Influence area could not be increased! Data about the Influence area: "
-                             "Radius: " << radius << " at layer: " << layer_idx - 1 << " NextTarget: " << elem.layer_idx << " Distance to top: " << elem.distance_to_top <<
-                             " Elephant foot increases " << elem.elephant_foot_increases << " use_min_xy_dist " << elem.use_min_xy_dist << " to buildplate " << elem.to_buildplate <<
-                             " gracious " << elem.to_model_gracious << " safe " << elem.can_use_safe_radius << " until move " << elem.dont_move_until << " \n "
-                             "Parent " << &parent << ": Radius: " << support_element_collision_radius(config, parent.state) << " at layer: " << layer_idx << " NextTarget: " << parent.state.layer_idx <<
-                             " Distance to top: " << parent.state.distance_to_top << " Elephant foot increases " << parent.state.elephant_foot_increases << "  use_min_xy_dist " << parent.state.use_min_xy_dist <<
-                             " to buildplate " << parent.state.to_buildplate << " gracious " << parent.state.to_model_gracious << " safe " << parent.state.can_use_safe_radius << " until move " << parent.state.dont_move_until;
-                    tree_supports_show_error("Potentially lost branch!"sv, true);
-#ifdef TREE_SUPPORTS_TRACK_LOST
-                    if (result)
-                        result->lost = true;
-#endif // TREE_SUPPORTS_TRACK_LOST
+                    BOOST_LOG_TRIVIAL(debug) << "Retrying organic branch growth at layer " << layer_idx - 1
+                                             << " with an expanded search radius " << radius;
                 } else
                     result = increase_single_area(volumes, config, settings, layer_idx, parent,
                         settings.increase_speed == slow_speed ? offset_slow : offset_fast, to_bp_data, to_model_data, inc_wo_collision, 0, mergelayer);
@@ -2602,15 +2587,12 @@ static void increase_areas_one_layer(
                     if (!settings.use_min_distance)
                         elem.use_min_xy_dist = false;
                     if (!settings.no_error)
-#ifdef TREE_SUPPORT_SHOW_ERRORS
-                        BOOST_LOG_TRIVIAL(error)
-#else // TREE_SUPPORT_SHOW_ERRORS
-                        BOOST_LOG_TRIVIAL(info)
-#endif // TREE_SUPPORT_SHOW_ERRORS
-                            << "Trying to keep area by moving faster than intended: Success";
+                        BOOST_LOG_TRIVIAL(info) << "Organic branch recovered at layer " << layer_idx - 1;
                     break;
-                } else if (!settings.no_error)
-                    BOOST_LOG_TRIVIAL(warning) << "Trying to keep area by moving faster than intended: FAILURE! WRONG BRANCHES LIKLY!";
+                } else if (!settings.no_error) {
+                    BOOST_LOG_TRIVIAL(warning) << "Organic branch recovery failed at layer " << layer_idx - 1;
+                    tree_supports_show_error("Potentially lost branch!"sv, true);
+                }
             }
 
             if (add) {
@@ -4409,7 +4391,8 @@ static void place_organic_support_slabs(
         const float bearing_reach = params.support_material_flow.scaled_width();
         tbb::parallel_for(size_t(1), output.size(), [&](size_t upper) {
             SupportGeneratorLayer *lower = body[upper - 1];
-            if (!lower)
+            SupportGeneratorLayer *carrier = interfaces[upper - 1];
+            if (!lower && !carrier)
                 return;
             // These layer polygons are immutable during the landing pass.
             // Borrow a single roof and materialize only a combined or clipped one.
@@ -4431,7 +4414,14 @@ static void place_organic_support_slabs(
                     }
                 }
             }
-            if (roof) {
+            if (roof && carrier && !carrier->polygons.empty()) {
+                // A roof can land on another interface instead of a trunk. Only
+                // strengthen existing, collision-trimmed regions of that slab.
+                Polygons shared = intersection_clipped(*roof, carrier->polygons);
+                if (!shared.empty())
+                    carrier->organic_bearing = std::make_unique<Polygons>(std::move(shared));
+            }
+            if (roof && lower) {
                 // Only the roof within offset distance of this branch can
                 // create a landing. Dissolve the shared cap and stack edges
                 // before offsetting them as a single material region.

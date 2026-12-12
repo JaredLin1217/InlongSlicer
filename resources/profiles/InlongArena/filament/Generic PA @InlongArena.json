@@ -1,8 +1,8 @@
 {
 	"type": "filament",
 	"name": "Generic PA @InlongArena",
-	"inherits": "fdm_filament_pa",
 	"renamed_from": "InlongArena Generic PA;Generic PA @OrcaArena;OrcaArena Generic PA",
+	"inherits": "fdm_filament_pa",
 	"from": "system",
 	"setting_id": "Ov3kliEeEa6IHU23",
 	"filament_id": "OFg8ndtj",

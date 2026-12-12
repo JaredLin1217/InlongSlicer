@@ -1,11 +1,11 @@
 {
 	"type": "filament",
-	"filament_id": "OFvVy7yo",
-	"setting_id": "3ru1VV8MqVGdttjw",
 	"name": "Eolas Prints TPU D60 UV Resistant @System",
-	"from": "system",
-	"instantiation": "true",
 	"inherits": "fdm_filament_tpu",
+	"from": "system",
+	"setting_id": "3ru1VV8MqVGdttjw",
+	"filament_id": "OFvVy7yo",
+	"instantiation": "true",
 	"filament_color": [
 		"#4d9398"
 	],

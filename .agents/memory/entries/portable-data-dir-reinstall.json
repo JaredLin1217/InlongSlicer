@@ -1,0 +1,50 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "portable-data-dir-reinstall",
+  "key": "portable-data-dir-reinstall",
+  "type": "fact",
+  "conclusion": "Ordinary Windows Release builds create the portable data_dir in place. The Inlong-only installer stages and checks packaged files before replacing the runtime, transferring the existing portable directory on reinstall. Keep portable data out of a fresh distribution.",
+  "scope": "windows-release-package",
+  "modules": [
+    "CMake"
+  ],
+  "tags": [
+    "install",
+    "portable"
+  ],
+  "files": [
+    "cmake/InlongBuildDataDirs.cmake",
+    "cmake/InstallOnlyInlong.cmake"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "cmake/InlongBuildDataDirs.cmake",
+      "sha256": "b57075863f7765cf37b3066469c85fd423269a44c057831e3631ff22e567cac0",
+      "commit": "Local product changes based on e11f12517ed3ea5f44d7c8ca1f6a9f069635af37",
+      "locator": "prepare_portable_data_dir and install(DIRECTORY)"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "cmake/InstallOnlyInlong.cmake",
+      "sha256": "e39b8f4443dc114fc9ca6e1685d08da73185ee8506e47a513807ebd08f56d1a6",
+      "commit": "Local product changes based on e11f12517ed3ea5f44d7c8ca1f6a9f069635af37",
+      "locator": "staged installation, settings transfer and rollback"
+    }
+  ],
+  "verified_utc": "2026-12-12T12:33:25.224860+00:00",
+  "verification": {
+    "method": "Rebuilt twice with markers, tried fresh installation, missing runtime, missing profiles, upgrade and reinstall, and compared SHA-256 digests in the actual Release directory.",
+    "summary": "Markers survived both builds. Both incomplete packages were rejected without replacing the existing installation. The real portable settings were byte-identical after rebuilding.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-12T12:33:25.224860+00:00"
+  },
+  "status": "active",
+  "supersedes": [],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

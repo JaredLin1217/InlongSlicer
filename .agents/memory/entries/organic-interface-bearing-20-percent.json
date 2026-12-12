@@ -1,0 +1,60 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "organic-interface-bearing-20-percent",
+  "key": "organic-interface-bearing-20-percent",
+  "type": "fact",
+  "conclusion": "For a printed organic interface, use its own Z minus its own extrusion height to select the bearing plane. Require the sum of upper and lower nominal half widths minus their centerline distance to reach at least 20 percent of the upper width. Account separately for first-layer brim replacement and intentional model-contact gaps.",
+  "scope": "native-organic-support",
+  "modules": [
+    "Support",
+    "GCode"
+  ],
+  "tags": [
+    "organic",
+    "interface",
+    "bearing"
+  ],
+  "files": [
+    "src/libslic3r/Support/SupportCommon.cpp",
+    "src/libslic3r/Support/TreeSupport3D.cpp",
+    "src/libslic3r/Brim.cpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/SupportCommon.cpp",
+      "sha256": "7a5232d9d4e9b3080ffa84a52676e53c4fe4e15822cd0b871e317cab932fffd0",
+      "commit": "Local product changes based on e11f12517ed3ea5f44d7c8ca1f6a9f069635af37",
+      "locator": "organic_bearing_fraction, fill_support_interface_with_walls and publish_organic_support_layers"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport3D.cpp",
+      "sha256": "6930a7f142958f2c093ad3f3871734de4d93cee27ad34810d02972bb6b00c9cd",
+      "commit": "Local product changes based on e11f12517ed3ea5f44d7c8ca1f6a9f069635af37",
+      "locator": "place_organic_support_slabs assigns the covered region to the lower interface"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Brim.cpp",
+      "sha256": "5792201351170ecb1b7b9e6158dc669562b16493b06122323cf99ac86a9ba443",
+      "commit": "Local product changes based on e11f12517ed3ea5f44d7c8ca1f6a9f069635af37",
+      "locator": "make_brim_support_overrides replaces covered first-layer support paths"
+    }
+  ],
+  "verified_utc": "2026-12-12T12:33:25.184406+00:00",
+  "verification": {
+    "method": "Inspected roof projection, lower carrier selection and brim replacement. Compared exported XY intervals across all layers and independently sampled four windows.",
+    "summary": "On a Release project with independent support heights the 0.612 mm roads required 0.1224 mm nominal overlap. All 1718 interface planes passed geometric checks with the brim included. These checks concern G-code geometry only.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-12T12:33:25.184406+00:00"
+  },
+  "status": "active",
+  "supersedes": [],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

@@ -1,11 +1,11 @@
 {
 	"type": "filament",
-	"filament_id": "OFvzvwCu",
-	"setting_id": "IVGHhiQ0dNsYuNvX",
 	"name": "Eolas Prints PLA High Speed @System",
-	"from": "system",
-	"instantiation": "true",
 	"inherits": "fdm_filament_pla",
+	"from": "system",
+	"setting_id": "IVGHhiQ0dNsYuNvX",
+	"filament_id": "OFvzvwCu",
+	"instantiation": "true",
 	"filament_color": [
 		"#4d9398"
 	],

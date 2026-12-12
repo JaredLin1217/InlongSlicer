@@ -1,11 +1,11 @@
 {
 	"type": "filament",
 	"name": "Elegoo PETG-CF @System",
+	"renamed_from": "Elegoo PETG-CF",
 	"inherits": "Elegoo PETG-CF @base",
 	"from": "system",
 	"setting_id": "0mSMlwRsTHXR9Il9",
 	"instantiation": "true",
-	"renamed_from": "Elegoo PETG-CF",
 	"pressure_advance": [
 		"0.052"
 	],

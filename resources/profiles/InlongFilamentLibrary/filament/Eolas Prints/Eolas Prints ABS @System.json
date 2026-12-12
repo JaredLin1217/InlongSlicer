@@ -1,11 +1,11 @@
 {
 	"type": "filament",
-	"filament_id": "OFXCBZTA",
-	"setting_id": "TMs7fhVGRmayEd9C",
 	"name": "Eolas Prints ABS @System",
-	"from": "system",
-	"instantiation": "true",
 	"inherits": "fdm_filament_abs",
+	"from": "system",
+	"setting_id": "TMs7fhVGRmayEd9C",
+	"filament_id": "OFXCBZTA",
+	"instantiation": "true",
 	"filament_color": [
 		"#4d9398"
 	],

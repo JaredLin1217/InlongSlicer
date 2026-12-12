@@ -1,11 +1,11 @@
 {
 	"type": "filament",
-	"filament_id": "OFlSNkhc",
-	"setting_id": "L99u4vOLgMtPxlJt",
 	"name": "Eolas Prints ASA @System",
-	"from": "system",
-	"instantiation": "true",
 	"inherits": "fdm_filament_asa",
+	"from": "system",
+	"setting_id": "L99u4vOLgMtPxlJt",
+	"filament_id": "OFlSNkhc",
+	"instantiation": "true",
 	"filament_color": [
 		"#4d9398"
 	],

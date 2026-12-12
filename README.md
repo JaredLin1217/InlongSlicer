@@ -32,7 +32,7 @@ For repository-specific development workflow, start with:
 - [AGENTS.md](AGENTS.md)
 - [CLAUDE.md](CLAUDE.md)
 
-Current Agents workflow version: `2.8.0` (`precision-efficiency`).
+See [.agents/managed.json](.agents/managed.json) for the installed Agents workflow version.
 
 When separating Inlong-specific changes from upstream behavior, use the clean
 upstream comparison branch documented in the project workflow.

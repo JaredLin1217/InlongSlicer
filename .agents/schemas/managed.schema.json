@@ -9,17 +9,14 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "agents-managed/v5"
+      "const": "agents-managed/v6"
     },
     "version": {
       "type": "string",
-      "minLength": 1
+      "pattern": "^6\\.\\d+\\.\\d+$"
     },
     "layout": {
-      "enum": [
-        "root-layout",
-        "dot-agents-layout"
-      ]
+      "const": "dot-agents-layout"
     },
     "files": {
       "type": "array",
@@ -39,7 +36,8 @@
           },
           "path": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^(AGENTS\\.md|\\.agents/(scripts|schemas|skills|bin|docs|templates)/.+|\\.agents/\\.gitignore)$"
           },
           "sha256": {
             "type": "string",

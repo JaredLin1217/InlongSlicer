@@ -1307,8 +1307,24 @@ std::string GCodeWriter::extrude_to_xy(const Vec2d &point, double dE, const std:
     return gcode;
 }
 
-void GCodeWriter::extrude_to_xy(std::string &out, const Vec2d &point, double dE, const std::string &comment, bool force_no_extrusion)
+void GCodeWriter::extrude_to_xy(std::string &out, const Vec2d &point, double dE, const std::string &comment, bool force_no_extrusion, double *infill_carry)
 {
+    // Relative or absolute E is accounted for exactly once, on the next
+    // printable segment of this connected, planar infill run.
+    if (infill_carry && !force_no_extrusion && dE > 0.) {
+        const bool precise = high_precision();
+        const double step = GCodeFormatter::pow_10_inv[GCodeFormatter::xyz_digits(precise)];
+        const auto same = [precise](double a, double b, double offset) {
+            return GCodeFormatter::quantize_xyz(a - offset, precise) == GCodeFormatter::quantize_xyz(b - offset, precise);
+        };
+        if ((point - m_pos.head<2>()).cwiseAbs().maxCoeff() <= step &&
+            same(point.x(), m_pos.x(), m_x_offset) && same(point.y(), m_pos.y(), m_y_offset)) {
+            *infill_carry += dE;
+            m_pos.head<2>() = point;
+            return;
+        }
+        dE += std::exchange(*infill_carry, 0.);
+    }
     m_pos(0) = point(0);
     m_pos(1) = point(1);
     if(std::abs(dE) <= std::numeric_limits<double>::epsilon())
@@ -1381,7 +1397,7 @@ std::string GCodeWriter::extrude_arc_to_xy(const Vec2d& point, const Vec2d& cent
     return gcode;
 }
 
-void GCodeWriter::extrude_arc_to_xy(std::string &out, const Vec2d& point, const Vec2d& center_offset, double dE, const bool is_ccw, const std::string& comment, bool force_no_extrusion)
+void GCodeWriter::extrude_arc_to_xy(std::string &out, const Vec2d& point, const Vec2d& center_offset, double dE, const bool is_ccw, const std::string& comment, bool force_no_extrusion, double *infill_carry)
 {
     // Arcs emit only X/Y/I/J, so a mapping that moves logical X or Y cannot be
     // expressed as a G2/G3. GCode::should_disable_arc_fitting() normally stops
@@ -1420,12 +1436,14 @@ void GCodeWriter::extrude_arc_to_xy(std::string &out, const Vec2d& point, const 
             };
             const Vec2d output_delta = quantize_xy(point_on_plate) - quantize_xy(m_pos.head<2>() - plate_offset);
             if (directed_turn(output_delta, quantize_xy(center_offset)) <= 0.) {
-                this->extrude_to_xy(out, point, dE, comment, force_no_extrusion);
+                this->extrude_to_xy(out, point, dE, comment, force_no_extrusion, infill_carry);
                 return;
             }
         }
     }
 
+    if (infill_carry && !force_no_extrusion && dE > 0.)
+        dE += std::exchange(*infill_carry, 0.);
     m_pos(0) = point(0);
     m_pos(1) = point(1);
     if (!force_no_extrusion)

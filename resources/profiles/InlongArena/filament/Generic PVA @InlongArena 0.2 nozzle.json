@@ -1,8 +1,8 @@
 {
 	"type": "filament",
 	"name": "Generic PVA @InlongArena 0.2 nozzle",
-	"inherits": "Generic PVA @InlongArena base",
 	"renamed_from": "InlongArena Generic PVA @0.2 nozzle;InlongArena Generic PVA 0.2 nozzle;Generic PVA @OrcaArena 0.2 nozzle;OrcaArena Generic PVA @0.2 nozzle;OrcaArena Generic PVA 0.2 nozzle",
+	"inherits": "Generic PVA @InlongArena base",
 	"from": "system",
 	"setting_id": "kWkGwjp0Us8HZAFL",
 	"instantiation": "true",

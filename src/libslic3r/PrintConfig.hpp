@@ -277,6 +277,7 @@ enum class HeatbreakFanControlMode {
     GlobalM710,
     PerToolM710,
     CustomGCode,
+    Firmware,
 };
 
 

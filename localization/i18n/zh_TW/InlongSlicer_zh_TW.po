@@ -42586,6 +42586,12 @@ msgstr "喉管風扇控制模式"
 msgid "Select how material heatbreak fan speed is emitted before waiting for nozzle temperature."
 msgstr "選擇在等待噴嘴溫度前如何輸出材料喉管風扇速度。"
 
+msgid "Firmware controlled (no G-code)"
+msgstr "由韌體控制（不輸出 G-code）"
+
+msgid "The printer firmware controls the heatbreak fan. The slicer does not send a fan speed command."
+msgstr "熱端散熱風扇由印表機韌體控制。切片器不會傳送此風扇的轉速指令。"
+
 msgid "Global M710"
 msgstr "全域 M710"
 

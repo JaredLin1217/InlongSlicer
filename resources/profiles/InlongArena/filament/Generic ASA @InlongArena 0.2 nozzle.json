@@ -1,8 +1,8 @@
 {
 	"type": "filament",
 	"name": "Generic ASA @InlongArena 0.2 nozzle",
-	"inherits": "Generic ASA @InlongArena base",
 	"renamed_from": "InlongArena Generic ASA @0.2 nozzle;InlongArena Generic ASA 0.2 nozzle;Generic ASA @OrcaArena 0.2 nozzle;OrcaArena Generic ASA @0.2 nozzle;OrcaArena Generic ASA 0.2 nozzle",
+	"inherits": "Generic ASA @InlongArena base",
 	"from": "system",
 	"setting_id": "ot5UCVzN9zO9Jspn",
 	"instantiation": "true",

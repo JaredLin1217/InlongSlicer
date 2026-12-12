@@ -170,7 +170,8 @@ void fill_support_interface_with_walls(
     bool                  preserve_narrow_regions = false,
     const ExPolygons     *wall_regions = nullptr,
     double                wall_overlap = 0.,
-    bool                  crop_wall_keepout = false);
+    bool                  crop_wall_keepout = false,
+    const Polygons       *bearing_roof = nullptr);
 
 void fill_expolygons_with_sheath_generate_paths(
     ExtrusionEntitiesPtr &dst,

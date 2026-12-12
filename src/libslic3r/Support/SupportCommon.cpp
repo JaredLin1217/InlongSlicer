@@ -1229,6 +1229,10 @@ static Polygons support_interface_wall_keepout(
     return offset_union(strokes, expansion);
 }
 
+// The required overlap is measured across the upper extrusion, not the lower one.
+static constexpr double organic_bearing_fraction = 0.20;
+static constexpr double organic_bearing_guard_mm = 0.008;
+
 void fill_support_interface_with_walls(
     ExtrusionEntitiesPtr &dst,
     const ExPolygons     &regions,
@@ -1240,7 +1244,8 @@ void fill_support_interface_with_walls(
     bool                  preserve_narrow_regions,
     const ExPolygons     *wall_regions,
     double                wall_overlap,
-    bool                  crop_wall_keepout)
+    bool                  crop_wall_keepout,
+    const Polygons       *bearing_roof)
 {
     if (regions.empty())
         return;
@@ -1318,6 +1323,26 @@ void fill_support_interface_with_walls(
             -2.f * SCALED_EPSILON);
         if (crop_wall_keepout || !wall_keepout.empty())
             effective_params.boundary_is_center_domain = true;
+    }
+    if (bearing_roof && !bearing_roof->empty() && !fill_regions.empty() && effective_params.density > 0.) {
+        // Bound the clear gap under a roof by the usable half of the upper bead.
+        // Keep each connected island intact so no artificial borders split a row.
+        const double max_pitch = flow.width() * (1.5 - organic_bearing_fraction) - organic_bearing_guard_mm;
+        const double density = max_pitch > 0. ? std::min(1., filler->spacing / max_pitch) : 1.;
+        if (density > effective_params.density) {
+            const TreeSupport3D::OrganicSupportPolygonGeometry roof(*bearing_roof);
+            ExPolygons carriers;
+            auto first_carrier = std::stable_partition(fill_regions.begin(), fill_regions.end(), [&](const ExPolygon &region) {
+                const BoundingBox bounds = get_extents(region.contour);
+                return !roof.overlaps_window(bounds) ||
+                    intersection(to_polygons(region), TreeSupport3D::organic_support_clipped_candidates(bounds, roof)).empty();
+            });
+            carriers.assign(std::make_move_iterator(first_carrier), std::make_move_iterator(fill_regions.end()));
+            fill_regions.erase(first_carrier, fill_regions.end());
+            FillParams carrier_params = effective_params;
+            carrier_params.density = float(density);
+            fill_expolygons_generate_paths(dst, std::move(carriers), filler, carrier_params, float(density), role, flow);
+        }
     }
     fill_expolygons_generate_paths(dst, std::move(fill_regions), filler, effective_params,
         float(effective_params.density), role, flow);
@@ -3781,7 +3806,7 @@ static double organic_interface_bearing_reach(const ExtrusionPath &path)
 {
     // Leave a contact margin after arc approximation and machine-coordinate
     // rounding. A tangent bead is insufficient to bear an interface road.
-    return scale_(0.5 * path.width - std::min(0.025, 0.125 * path.width));
+    return scale_((0.5 - organic_bearing_fraction) * path.width);
 }
 
 static void publish_organic_support_layers(SupportLayerPtrs &layers,
@@ -3922,7 +3947,7 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
                 floor->any_overlapping(road, [&](const Road &other) {
                     if (other.rooted) {
                         const double radius = 0.5 * scale_(other.path->width) + reach;
-                        const double guard = std::min(0.25 * radius, scale_(0.004));
+                        const double guard = std::min(0.25 * radius, scale_(organic_bearing_guard_mm));
                         lower_roads.push_back({other.line().points, other.edge_index(), other.bounds, radius - guard});
                     }
                     return false;
@@ -5617,7 +5642,9 @@ size_t generate_support_toolpaths(
                         // from the choice of row-connection algorithm.
                         preserve_organic_narrow_regions &&
                             (legacy_fill_pattern == ipConcentric || legacy_fill_pattern == ipRectilinear),
-                        wall_regions.empty() ? nullptr : &wall_regions, wall_overlap, native_organic);
+                        wall_regions.empty() ? nullptr : &wall_regions, wall_overlap, native_organic,
+                        native_organic && interface_layer_type == InterfaceLayerType::Interface &&
+                            fill_pattern == ipRectilinear && !forced_first_layer ? layer_ex.layer->organic_bearing.get() : nullptr);
                     if (first_bed_interface && layer_ex.extrusions.size() == before_interface_fill)
                         for (const ExPolygon &region : fill_regions)
                             extrusion_entities_append_paths(layer_ex.extrusions.entities, draw_perimeters(region, 0.),

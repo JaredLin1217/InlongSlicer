@@ -27,7 +27,7 @@
       ],
       "properties": {
         "schema_version": {
-          "const": "agents-task/v5"
+          "const": "agents-task/v6"
         },
         "id": {
           "type": "string",
@@ -287,10 +287,6 @@
                 "sha256": {
                   "type": "string",
                   "pattern": "^[a-f0-9]{64}$"
-                },
-                "archived_path": {
-                  "type": "string",
-                  "pattern": "^\\.agents/runtime/runs/run-[a-f0-9]{32}/task/migration-v4\\.json$"
                 }
               }
             }

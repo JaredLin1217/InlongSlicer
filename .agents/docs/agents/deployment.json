@@ -1,0 +1,135 @@
+{
+  "schema_version": "agents-deployment/v6",
+  "files": [
+    {
+      "source": "AGENTS.md",
+      "path": "AGENTS.md"
+    },
+    {
+      "source": ".agents/deploy-ignore",
+      "path": ".agents/.gitignore"
+    },
+    {
+      "source": ".agents/skills/project-checkpoint/SKILL.md",
+      "path": ".agents/skills/project-checkpoint/SKILL.md"
+    },
+    {
+      "source": ".agents/skills/project-runtime/SKILL.md",
+      "path": ".agents/skills/project-runtime/SKILL.md"
+    },
+    {
+      "source": ".agents/skills/project-memory/SKILL.md",
+      "path": ".agents/skills/project-memory/SKILL.md"
+    },
+    {
+      "source": "bin/agents",
+      "path": ".agents/bin/agents"
+    },
+    {
+      "source": "bin/agents.cmd",
+      "path": ".agents/bin/agents.cmd"
+    },
+    {
+      "source": "scripts/agents.ps1",
+      "path": ".agents/scripts/agents.ps1"
+    },
+    {
+      "source": "scripts/agent-core.ps1",
+      "path": ".agents/scripts/agent-core.ps1"
+    },
+    {
+      "source": "scripts/agent-runtime.ps1",
+      "path": ".agents/scripts/agent-runtime.ps1"
+    },
+    {
+      "source": "scripts/runtime-artifacts.ps1",
+      "path": ".agents/scripts/runtime-artifacts.ps1"
+    },
+    {
+      "source": "scripts/agent-tasks.ps1",
+      "path": ".agents/scripts/agent-tasks.ps1"
+    },
+    {
+      "source": "scripts/agent-memory.ps1",
+      "path": ".agents/scripts/agent-memory.ps1"
+    },
+    {
+      "source": "scripts/agent-checks.ps1",
+      "path": ".agents/scripts/agent-checks.ps1"
+    },
+    {
+      "source": "scripts/agent-deployment.ps1",
+      "path": ".agents/scripts/agent-deployment.ps1"
+    },
+    {
+      "source": "scripts/project-hooks.ps1",
+      "path": ".agents/scripts/project-hooks.ps1"
+    },
+    {
+      "source": "scripts/agent-sources.ps1",
+      "path": ".agents/scripts/agent-sources.ps1"
+    },
+    {
+      "source": "schemas/knowledge.schema.json",
+      "path": ".agents/schemas/knowledge.schema.json"
+    },
+    {
+      "source": "schemas/managed.schema.json",
+      "path": ".agents/schemas/managed.schema.json"
+    },
+    {
+      "source": "schemas/runtime-artifact.schema.json",
+      "path": ".agents/schemas/runtime-artifact.schema.json"
+    },
+    {
+      "source": "schemas/runtime-policy.schema.json",
+      "path": ".agents/schemas/runtime-policy.schema.json"
+    },
+    {
+      "source": "schemas/sources.schema.json",
+      "path": ".agents/schemas/sources.schema.json"
+    },
+    {
+      "source": "schemas/task-state.schema.json",
+      "path": ".agents/schemas/task-state.schema.json"
+    },
+    {
+      "source": "schemas/validation-report.schema.json",
+      "path": ".agents/schemas/validation-report.schema.json"
+    },
+    {
+      "source": "schemas/config.schema.json",
+      "path": ".agents/schemas/config.schema.json"
+    },
+    {
+      "source": "schemas/deployment.schema.json",
+      "path": ".agents/schemas/deployment.schema.json",
+      "since": "6.0.2"
+    },
+    {
+      "source": "docs/agents/deployment.json",
+      "path": ".agents/docs/agents/deployment.json",
+      "since": "6.0.2"
+    },
+    {
+      "source": "docs/agents/runtime-policy.json",
+      "path": ".agents/docs/agents/runtime-policy.json"
+    },
+    {
+      "source": "docs/agents/sources.json",
+      "path": ".agents/docs/agents/sources.json"
+    },
+    {
+      "source": "docs/runbooks/agents-operator-guide.md",
+      "path": ".agents/docs/runbooks/agents-operator-guide.md"
+    },
+    {
+      "source": "docs/templates/knowledge-entry.json",
+      "path": ".agents/templates/knowledge-entry.json"
+    },
+    {
+      "source": "docs/templates/task-input.json",
+      "path": ".agents/templates/task-input.json"
+    }
+  ]
+}

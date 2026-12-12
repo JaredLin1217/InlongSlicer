@@ -1,0 +1,9 @@
+{
+  "schema_version": "agents-config/v6",
+  "consumer_checks": [
+    {
+      "path": "scripts/check-agents-guidance.ps1",
+      "arguments": []
+    }
+  ]
+}

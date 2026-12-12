@@ -1,8 +1,8 @@
 {
 	"type": "filament",
 	"name": "Generic PLA @InlongArena 0.2 nozzle",
-	"inherits": "Generic PLA @InlongArena base",
 	"renamed_from": "InlongArena Generic PLA @0.2 nozzle;InlongArena Generic PLA 0.2 nozzle;Generic PLA @OrcaArena 0.2 nozzle;OrcaArena Generic PLA @0.2 nozzle;OrcaArena Generic PLA 0.2 nozzle",
+	"inherits": "Generic PLA @InlongArena base",
 	"from": "system",
 	"setting_id": "ilBo3VtZOwWONYDN",
 	"instantiation": "true",

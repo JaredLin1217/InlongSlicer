@@ -1,11 +1,11 @@
 {
 	"type": "filament",
 	"name": "Elegoo ASA-CF @System",
+	"renamed_from": "Elegoo ASA-CF",
 	"inherits": "Elegoo ASA-CF @base",
 	"from": "system",
 	"setting_id": "HekSU26tkrwp1UI3",
 	"instantiation": "true",
-	"renamed_from": "Elegoo ASA-CF",
 	"pressure_advance": [
 		"0.04"
 	],

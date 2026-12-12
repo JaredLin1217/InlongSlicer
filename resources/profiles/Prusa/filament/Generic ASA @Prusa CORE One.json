@@ -29,19 +29,9 @@
 		"20"
 	],
 	"fan_max_speed": [
-		"25",
-		"25",
-		"25",
-		"25",
-		"25",
 		"25"
 	],
 	"fan_min_speed": [
-		"20",
-		"20",
-		"20",
-		"20",
-		"20",
 		"20"
 	],
 	"filament_cost": [
@@ -54,27 +44,12 @@
 		"; Filament-specific end gcode"
 	],
 	"filament_flow_ratio": [
-		"1",
-		"1",
-		"1",
-		"1",
-		"1",
 		"1"
 	],
 	"filament_max_volumetric_speed": [
-		"15",
-		"15",
-		"15",
-		"15",
-		"15",
 		"15"
 	],
 	"filament_minimal_purge_on_wipe_tower": [
-		"35",
-		"35",
-		"35",
-		"35",
-		"35",
 		"35"
 	],
 	"filament_start_gcode": [
@@ -108,19 +83,9 @@
 		"45"
 	],
 	"filament_multitool_ramming_flow": [
-		"10",
-		"10",
-		"10",
-		"10",
-		"10",
 		"10"
 	],
 	"filament_retraction_distances_when_cut": [
-		"18",
-		"18",
-		"18",
-		"18",
-		"18",
 		"18"
 	],
 	"textured_plate_temp_initial_layer": [
@@ -130,11 +95,6 @@
 		"105"
 	],
 	"filament_long_retractions_when_cut": [
-		"0",
-		"0",
-		"0",
-		"0",
-		"0",
 		"0"
 	],
 	"required_nozzle_HRC": [
@@ -144,46 +104,21 @@
 		"105"
 	],
 	"nozzle_temperature_range_high": [
-		"270",
-		"270",
-		"270",
-		"270",
-		"270",
 		"270"
 	],
 	"during_print_exhaust_fan_speed": [
-		"60",
-		"60",
-		"60",
-		"60",
-		"60",
 		"60"
 	],
 	"supertack_plate_temp_initial_layer": [
 		"35"
 	],
 	"filament_z_hop_types": [
-		"nil",
-		"nil",
-		"nil",
-		"nil",
-		"nil",
 		"nil"
 	],
 	"filament_multitool_ramming": [
-		"0",
-		"0",
-		"0",
-		"0",
-		"0",
 		"0"
 	],
 	"complete_print_exhaust_fan_speed": [
-		"80",
-		"80",
-		"80",
-		"80",
-		"80",
 		"80"
 	]
 }

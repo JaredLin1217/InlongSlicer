@@ -1,8 +1,8 @@
 {
 	"type": "filament",
 	"name": "Generic PETG-CF @Arena X1C",
-	"inherits": "Generic PETG-CF @InlongArena base",
 	"renamed_from": "InlongArena Generic PETG-CF @Arena X1C;InlongArena Generic PETG-CF Arena X1C;OrcaArena Generic PETG-CF @Arena X1C;OrcaArena Generic PETG-CF Arena X1C",
+	"inherits": "Generic PETG-CF @InlongArena base",
 	"from": "system",
 	"setting_id": "S6S8w44fq9zdUEyD",
 	"instantiation": "true",

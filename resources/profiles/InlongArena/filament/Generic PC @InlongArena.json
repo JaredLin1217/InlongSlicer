@@ -1,8 +1,8 @@
 {
 	"type": "filament",
 	"name": "Generic PC @InlongArena",
-	"inherits": "Generic PC @InlongArena base",
 	"renamed_from": "InlongArena Generic PC;Generic PC @OrcaArena;OrcaArena Generic PC",
+	"inherits": "Generic PC @InlongArena base",
 	"from": "system",
 	"setting_id": "JUWYk2EFXhZUSVwK",
 	"instantiation": "true",

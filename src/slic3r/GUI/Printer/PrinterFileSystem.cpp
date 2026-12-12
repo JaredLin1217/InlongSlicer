@@ -1144,10 +1144,10 @@ std::pair<PrinterFileSystem::FileList &, size_t> PrinterFileSystem::FindFile(std
                                m_file_list :
                                m_file_list_cache[type];
     if (index >= file_list.size() || (by_path ? file_list[index].path : file_list[index].name) != name) {
-        auto iter = std::find_if(m_file_list.begin(), file_list.end(),
+        auto iter = std::find_if(file_list.begin(), file_list.end(),
                 [name, by_path](File &f) { return (by_path ? f.path : f.name) == name; });
-        if (iter == m_file_list.end()) return {file_list, -1};
-        index = std::distance(m_file_list.begin(), iter);
+        if (iter == file_list.end()) return {file_list, size_t(-1)};
+        index = std::distance(file_list.begin(), iter);
     }
     return {file_list, index};
 }

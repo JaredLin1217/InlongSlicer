@@ -8,7 +8,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "agents-sources/v5"
+      "const": "agents-sources/v6"
     },
     "sources": {
       "type": "array",

@@ -1,8 +1,8 @@
 {
 	"type": "filament",
 	"name": "Generic PETG @InlongArena 0.2 nozzle",
-	"inherits": "Generic PETG @InlongArena base",
 	"renamed_from": "InlongArena Generic PETG @0.2 nozzle;InlongArena Generic PETG 0.2 nozzle;Generic PETG @OrcaArena 0.2 nozzle;OrcaArena Generic PETG @0.2 nozzle;OrcaArena Generic PETG 0.2 nozzle",
+	"inherits": "Generic PETG @InlongArena base",
 	"from": "system",
 	"setting_id": "MtAzSFhRTeyGQgXd",
 	"instantiation": "true",

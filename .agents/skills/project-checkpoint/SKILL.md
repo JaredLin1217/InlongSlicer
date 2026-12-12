@@ -1,23 +1,20 @@
 ---
 name: project-checkpoint
-description: Plan and validate Agents v5 changes, persist evidence, or safely deploy and roll back owned project files.
+description: Plan affected checks, verify a handoff, or review a project deployment and rollback.
 ---
 
-# Project checkpoint
+# Delivery
 
-Use `scripts/agents.ps1 plan` before material work. It is read-only and records
-the affected boundary, acceptance conditions and intended checks. Use
-`validate changed` while editing and one `validate checkpoint` at handoff. A
-receipt is saved before output and reports individual states: passed, failed,
-needs_review or not_applicable.
+Use the project's bin/agents launcher (inside .agents on installed projects).
+Before material work, record boundaries, acceptance and expected effects. Run
+plan with the intended paths. Run validate changed for affected work and validate
+checkpoint once at delivery. Report actual receipt paths and gaps. Freshness and
+commit identity matter. Provider publication requires committed evidence and
+release verify -RequireReleaseReady. No success claim from missing evidence.
+Review project_checks in Consumer doctor and product entries in plan.checks.
+Report governance-only coverage when no product checks were registered.
 
-Publication additionally requires clean committed source, matching formal
-evidence and `-RequireReleaseReady`. Missing or stale evidence is review-needed;
-never replace evidence with a score or a model-behavior claim. Pure receipts may
-be reused only when their source digest, command contract and host match.
-
-Deploy an authorized existing Consumer with a dry-run plan. Review ownership,
-conflicts and operations, then apply the exact plan digest. Both layouts are
-supported. Modified managed files and unowned existing files stop writes.
-Rollback validates every original byte and current target hash before restoring.
-Read project-runtime for runtime cleanup or interrupted transactions.
+For installation, migration, upgrade, rollback or uninstall, use the distribution
+or the installed plugin with deploy and an explicit TargetPath. Review operations,
+conflicts and the digest. Reuse that exact digest only for the authorized target
+and operation. Stop for drift. Keep backups until explicitly retired.

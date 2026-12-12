@@ -46,7 +46,7 @@
 	"part_cooling_fan_min_pwm": "0",
 	"printer_structure": "i3",
 	"gcode_flavor": "marlin2",
-	"heatbreak_fan_control_mode": "custom_gcode",
+	"heatbreak_fan_control_mode": "firmware",
 	"heatbreak_fan_gcode_template": "",
 	"head_wrap_detect_zone": [],
 	"high_current_on_filament_swap": "0",

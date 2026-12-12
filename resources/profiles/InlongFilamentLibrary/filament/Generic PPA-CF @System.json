@@ -7,11 +7,6 @@
 	"filament_id": "OF8tPByX",
 	"instantiation": "true",
 	"fan_max_speed": [
-		"35",
-		"35",
-		"35",
-		"35",
-		"35",
 		"35"
 	],
 	"filament_max_volumetric_speed": [

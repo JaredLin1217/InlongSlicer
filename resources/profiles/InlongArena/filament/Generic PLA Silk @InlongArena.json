@@ -1,8 +1,8 @@
 {
 	"type": "filament",
 	"name": "Generic PLA Silk @InlongArena",
-	"inherits": "Generic PLA Silk @InlongArena base",
 	"renamed_from": "InlongArena Generic PLA Silk;Generic PLA Silk @OrcaArena;OrcaArena Generic PLA Silk",
+	"inherits": "Generic PLA Silk @InlongArena base",
 	"from": "system",
 	"setting_id": "ordqVuAOHLrDzbML",
 	"instantiation": "true",

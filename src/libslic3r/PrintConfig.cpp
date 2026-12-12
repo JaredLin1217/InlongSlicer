@@ -271,7 +271,8 @@ CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(PowerLossRecoveryMode)
 static t_config_enum_values s_keys_map_HeatbreakFanControlMode {
     { "global_m710",  int(HeatbreakFanControlMode::GlobalM710) },
     { "per_tool_m710", int(HeatbreakFanControlMode::PerToolM710) },
-    { "custom_gcode", int(HeatbreakFanControlMode::CustomGCode) }
+    { "custom_gcode", int(HeatbreakFanControlMode::CustomGCode) },
+    { "firmware", int(HeatbreakFanControlMode::Firmware) }
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(HeatbreakFanControlMode)
 
@@ -5176,9 +5177,11 @@ void PrintConfigDef::init_fff_params()
     def->enum_values.push_back("global_m710");
     def->enum_values.push_back("per_tool_m710");
     def->enum_values.push_back("custom_gcode");
+    def->enum_values.push_back("firmware");
     def->enum_labels.push_back(L("Global M710"));
     def->enum_labels.push_back(L("Per-tool M710"));
     def->enum_labels.push_back(L("Custom G-code"));
+    def->enum_labels.push_back(L("Firmware controlled (no G-code)"));
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionEnum<HeatbreakFanControlMode>(HeatbreakFanControlMode::GlobalM710));
 
@@ -10845,6 +10848,13 @@ void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &va
 // Don't convert single options here, implement such conversion in PrintConfigDef::handle_legacy() instead.
 void PrintConfigDef::handle_legacy_composite(DynamicPrintConfig &config)
 {
+    // Earlier SC12060 projects represented firmware control as an empty custom command.
+    auto *fan_mode = config.option<ConfigOptionEnum<HeatbreakFanControlMode>>("heatbreak_fan_control_mode");
+    if (fan_mode && fan_mode->value == HeatbreakFanControlMode::CustomGCode &&
+        config.has("printer_model") && config.opt_string("printer_model") == "SC12060" &&
+        config.has("heatbreak_fan_gcode_template") && config.opt_string("heatbreak_fan_gcode_template").empty())
+        fan_mode->value = HeatbreakFanControlMode::Firmware;
+
     if (config.has("thumbnails")) {
         std::string extention;
         if (config.has("thumbnails_format")) {
