@@ -5082,6 +5082,7 @@ static void draw_organic_branch_sections(
     // All SupportElements are put into a layer independent storage to improve parallelization.
     std::vector<std::pair<SupportElement*, int>> elements_with_link_down;
     std::vector<size_t>                          linear_data_layers;
+    std::vector<bool>                            reaches_plate;
     {
         std::vector<std::pair<SupportElement*, int>> map_downwards_old;
         std::vector<std::pair<SupportElement*, int>> map_downwards_new;
@@ -5115,6 +5116,10 @@ static void draw_organic_branch_sections(
                 }
 
                 elements_with_link_down.push_back({ &elem, int(child) });
+                // The routing flag only predicts reachability. Carry actual
+                // plate connectivity up the final links, once per node.
+                reaches_plate.push_back(layer_idx == 0 ||
+                    (child >= 0 && reaches_plate[linear_data_layers[layer_idx - 1] + child]));
             }
             std::swap(map_downwards_old, map_downwards_new);
             linear_data_layers.emplace_back(elements_with_link_down.size());
@@ -5330,6 +5335,76 @@ static void draw_organic_branch_sections(
     batch_offsets.push_back(batches.size());
 
     const auto bed_interior = rectangular_support_bed_interior(volumes.m_bed_area);
+
+    // A lost root may run out of full-radius positions near a sloping wall.
+    // Steer the remaining drop into a nearby trunk within the branch angle.
+    const auto rejoin_trunk = [&](LayerIndex first, std::vector<Polygons> &descent) {
+        // Keep the normal landing region under any neighbouring contacts.
+        // Only bend the extra length that would otherwise be a straight drop.
+        const Polygons &start = descent.back();
+        const coord_t step = std::min(config.maximum_move_distance, config.support_line_width / 2);
+        if (step <= 0 || start.size() != 1)
+            return false;
+        const Point origin = get_extents(start).center();
+        // An intact core and a half-line step guarantee a printable overlap
+        // between consecutive copies. Reject clipped routes as a whole.
+        if (!contains(offset(start, -config.support_line_width), origin))
+            return false;
+        double radius2 = 0.;
+        for (const Point &p : start.front().points)
+            radius2 = std::max(radius2, (p - origin).cast<double>().squaredNorm());
+        const double required_radius = std::sqrt(radius2) + 0.5 * config.support_line_width;
+        const double min_area = area(start) - tiny_area_threshold();
+        const auto &blockers = tree_support.contact_blockers();
+        // Bound the search by the local landing depth, never the part height.
+        const LayerIndex depth = std::min(first - 1 - LayerIndex(config.raft_layers.size()), 2 * LayerIndex(descent.size()));
+        for (LayerIndex count = 1; count <= depth; ++count) {
+            throw_on_cancel();
+            const LayerIndex layer = first - count;
+            const double reach = double(count) * step;
+            double best = std::numeric_limits<double>::max();
+            const SupportElement *receiver = nullptr;
+            for (size_t idx = linear_data_layers[layer]; idx < linear_data_layers[layer + 1]; ++idx) {
+                const SupportElement *node = elements_with_link_down[idx].first;
+                if (!reaches_plate[idx] || node->parents.empty() || !node->state.result_on_layer_is_set())
+                    continue;
+                const double d2 = (node->state.result_on_layer - origin).cast<double>().squaredNorm();
+                if (d2 <= reach * reach && d2 < best && support_element_radius(config, *node) >= required_radius) {
+                    receiver = node;
+                    best = d2;
+                }
+            }
+            if (!receiver)
+                continue;
+
+            // Stage the whole connection. A failed route must not strand the
+            // upper contact or leave a partial spur on a different branch.
+            const Vec2d delta = (receiver->state.result_on_layer - origin).cast<double>() / count;
+            std::vector<Polygons> route;
+            route.reserve(count);
+            for (LayerIndex j = 1; j <= count; ++j) {
+                const LayerIndex at = first - j;
+                Polygons section = start;
+                translate(section, Point((delta * j).cast<coord_t>()));
+                section = trim_branch(section, at, false);
+                if (section.empty())
+                    break;
+                if (!bed_interior || !bed_interior->contains(get_extents(section)))
+                    section = intersection(section, volumes.m_bed_area, ApplySafetyOffset::Yes);
+                const size_t model = size_t(at) - config.raft_layers.size();
+                if (section.size() != 1 || area(section) < min_area ||
+                    (model < blockers.size() && !blockers[model].empty() && !intersection_clipped(section, blockers[model]).empty()))
+                    break;
+                route.emplace_back(std::move(section));
+            }
+            if (route.size() == size_t(count)) {
+                append(descent, std::move(route));
+                return true;
+            }
+        }
+        return false;
+    };
+
     tbb::parallel_for(tbb::blocked_range<size_t>(0, batches.size()),
         [&](const tbb::blocked_range<size_t> &range) {
             indexed_triangle_set    partial_mesh;
@@ -5396,6 +5471,7 @@ static void draw_organic_branch_sections(
                     if (branch.has_root) {
                         const Polygons &slice_front_contact = slices.front();
                         size_t prepended_layers = 0;
+                        bool joined_trunk = false;
                         if (branch.path.front()->state.to_model_gracious) {
                             if (config.settings.support_floor_layers > 0) {
                                 // If bottom Z gap is non-zero, keep bottom contacts even when not touching the model.
@@ -5430,16 +5506,9 @@ static void draw_organic_branch_sections(
                             // branches into a solid floor slab. m_belt_floor is only populated in that
                             // mode, so it doubles as the gate (no effect on other printer types).
                             const bool                      belt_mode = !volumes.m_belt_floor.empty();
-                            // Don't propagate further than 1.5 * bottom radius.
-                            //LayerIndex                      layers_propagate_max = 2 * bottom_radius / config.layer_height;
-                            LayerIndex                      layers_propagate_max = 5 * bottom_radius / config.layer_height;
-                            LayerIndex                      layer_bottommost = (branch.path.front()->state.verylost && !belt_mode) ?
-                                // If the tree bottom is hanging in the air, bring it down to some surface.
-                                0 :
-                                // In belt mode never force-drop to Z=0 (the belt clip below handles
-                                // termination); otherwise the "verylost" branch welds into the slab.
-                                //FIXME the "verylost" branches should stop when crossing another support.
-                                std::max(0, layer_begin - layers_propagate_max);
+                            const LayerIndex layers_propagate_max = std::max<LayerIndex>(1, 5 * bottom_radius / config.layer_height);
+                            const bool lost_root = branch.path.front()->state.verylost && !belt_mode;
+                            const LayerIndex layer_bottommost = lost_root ? 0 : std::max(0, layer_begin - layers_propagate_max);
                             double                          support_area_min_radius = M_PI * sqr(double(config.branch_radius));
                             double                          support_area_stop = std::max(0.2 * M_PI * sqr(double(bottom_radius)), 0.5 * support_area_min_radius);
                              // Only propagate until the rest area is smaller than this threshold.
@@ -5466,6 +5535,13 @@ static void draw_organic_branch_sections(
                                     // Don't propagate a fraction of the tree contact surface.
                                     break;
                                 bottom_extra_slices.push_back(std::move(rest_support));
+                                // Only reroute roots that would exceed the normal
+                                // model landing search. Keep short landings intact.
+                                if (lost_root && layer_idx > 0 && LayerIndex(bottom_extra_slices.size()) == layers_propagate_max &&
+                                    rejoin_trunk(layer_idx, bottom_extra_slices)) {
+                                    joined_trunk = true;
+                                    break;
+                                }
                                 // Belt mode: once the belt surface actually starts cutting this branch
                                 // it has reached the belt — keep this last (belt-clipped) slice as the
                                 // contact and stop, rather than stamping the footprint further down.
@@ -5475,7 +5551,7 @@ static void draw_organic_branch_sections(
                             // Belt mode: no solid support-floor pad under these branches — it is what
                             // welds neighbouring belt-terminating branches into the dense Z=0 slab.
                             // They simply taper out onto the tilted belt as distributed thin contacts.
-                            if (!belt_mode && config.settings.support_floor_layers > 0) {
+                            if (!joined_trunk && !belt_mode && config.settings.support_floor_layers > 0) {
                                 Polygons contacts;
                                 if (!bottom_extra_slices.empty()) {
                                     const Polygons &lowest = bottom_extra_slices.back();
@@ -5516,7 +5592,7 @@ static void draw_organic_branch_sections(
                         // ORCA: retain bottom contacts even when no placeable areas intersect.
                         // Skipped in belt mode (m_belt_floor populated) so we don't re-introduce a
                         // solid floor pad for branches that terminate on the tilted belt surface.
-                        if (volumes.m_belt_floor.empty() &&
+                        if (!joined_trunk && volumes.m_belt_floor.empty() &&
                             config.support_rests_on_model && branch.path.front()->state.layer_idx > 0 &&
                             config.settings.support_floor_layers > 0 && config.z_distance_bottom_layers > 0 &&
                             bottom_contacts.empty() && !slices[prepended_layers].empty())
