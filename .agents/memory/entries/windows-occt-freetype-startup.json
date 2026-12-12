@@ -1,0 +1,52 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "windows-occt-freetype-startup",
+  "key": "windows-occt-freetype-startup",
+  "type": "fact",
+  "conclusion": "Windows packages must follow the linked OpenCASCADE_WITH_FREETYPE flag. When enabled, TKService imports freetype.dll from the dependency prefix. Validate shell launches of Release and Inlong-only without developer PATH additions, which can hide a missing runtime and mask error 126.",
+  "scope": "windows-release-package",
+  "modules": [
+    "CMake",
+    "OCCT"
+  ],
+  "tags": [
+    "windows",
+    "startup",
+    "packaging"
+  ],
+  "files": [
+    "CMakeLists.txt",
+    "src/libslic3r/CMakeLists.txt"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "CMakeLists.txt",
+      "sha256": "c0c18ec8bc8ec13f8f9f0d8e0ba33155a1312f8e6c25f7a3e9e4b01205486b93",
+      "commit": "Local changes based on 87fe1f5e2a2c5edefc43333d8d8541b5eee9889d",
+      "locator": "inlongslicer_copy_dlls FreeType staging and installation"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/CMakeLists.txt",
+      "sha256": "f84d8d73fd694c995517eb2856570558dc76a493601dd445cd90489f750ec311",
+      "commit": "Local changes based on 87fe1f5e2a2c5edefc43333d8d8541b5eee9889d",
+      "locator": "OpenCASCADE_WITH_FREETYPE propagation to the parent directory"
+    }
+  ],
+  "verified_utc": "2026-12-12T13:30:14.287475Z",
+  "verification": {
+    "result": "passed",
+    "method": "Reproduced silent failure with stock PATH, isolated FreeType, rebuilt, inspected recursive imports and actual GUI loaded modules, and exercised enabled, disabled and missing runtime configurations.",
+    "summary": "Both local applications opened responsive main windows and used the adjacent FreeType runtime. The missing enabled runtime caused configuration to fail and disabled builds staged no FreeType.",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-12T13:30:14.287475Z"
+  },
+  "status": "active",
+  "supersedes": [],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

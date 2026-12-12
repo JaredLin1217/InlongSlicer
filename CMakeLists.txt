@@ -1164,6 +1164,12 @@ function(inlongslicer_copy_dlls target config postfix output_dlls)
             "Rebuild the dependencies (build_release_vs2022.bat deps) with the same "
             "SLIC3R_CAD setting as this project.")
     endif ()
+    # TKService imports FreeType from the dependency prefix when OCCT enables it.
+    # Track the input and fail configuration if the runtime is missing.
+    if (OCCT_WITH_FREETYPE)
+        configure_file("${CMAKE_PREFIX_PATH}/bin/freetype.dll" "${_out_dir}/freetype.dll" COPYONLY)
+        list(APPEND _occt_staged "${_out_dir}/freetype.dll")
+    endif ()
     file(COPY ${_occt_dlls}
             ${CMAKE_PREFIX_PATH}/bin/avformat-61.dll
             ${CMAKE_PREFIX_PATH}/bin/avcodec-61.dll

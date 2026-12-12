@@ -788,6 +788,8 @@ foreach (_occt_lib IN LISTS OpenCASCADE_LIBRARIES OCCT_LIBS)
     endif ()
 endforeach ()
 if (WIN32)
+    # An existing OCCT package may have been built with different options than deps/OCCT.
+    set(OCCT_WITH_FREETYPE "${OpenCASCADE_WITH_FREETYPE}" PARENT_SCOPE)
     # OCCT installs RelWithDebInfo and Debug builds to bin/occti and bin/occtd, so each build
     # type's DLL directory is read from the imported target, falling back to the first installed
     # build, as CMake does when linking.
