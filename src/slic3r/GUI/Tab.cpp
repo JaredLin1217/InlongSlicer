@@ -6357,6 +6357,14 @@ void TabPrinter::build_fff()
         option.opt.height = gcode_field_height;//150;
         optgroup->append_single_option_line(option, "printer_machine_gcode#machine-start-g-code");
 
+        optgroup = page->new_optgroup(L("Heatbreak fan"), L"param_gcode", 0);
+        optgroup->append_single_option_line("heatbreak_fan_control_mode");
+        option = optgroup->get_option("heatbreak_fan_gcode_template");
+        option.opt.full_width = true;
+        option.opt.is_code = true;
+        option.opt.height = 4;
+        optgroup->append_single_option_line(option);
+
         optgroup = page->new_optgroup(L("Machine end G-code"), L"param_gcode", 0);
         optgroup->m_on_change = [this, &optgroup_title = optgroup->title](const t_config_option_key& opt_key, const boost::any& value) {
             validate_custom_gcode_cb(this, optgroup_title, opt_key, value);
@@ -7496,6 +7504,8 @@ void TabPrinter::toggle_options()
 
 
     if (m_active_page->title() == L("Machine G-code")) {
+        toggle_option("heatbreak_fan_gcode_template",
+                      m_config->opt_enum<HeatbreakFanControlMode>("heatbreak_fan_control_mode") == HeatbreakFanControlMode::CustomGCode);
         PresetBundle *preset_bundle = wxGetApp().preset_bundle;
         std::string   printer_type  = preset_bundle->printers.get_edited_preset().get_printer_type(preset_bundle);
         toggle_line("wrapping_detection_gcode", DevPrinterConfigUtil::support_wrapping_detection(printer_type), -1,

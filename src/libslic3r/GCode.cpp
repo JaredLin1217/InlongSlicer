@@ -532,14 +532,49 @@ static std::vector<Vec2d> get_path_of_change_filament(const Print& print)
         return gcode;
     }
 
+    static bool uses_heatbreak_command(const std::string &script)
+    {
+        return script.find("heatbreak_fan_gcode[") != std::string::npos;
+    }
+
+    // Upgrade the export copy of older factory scripts once per print. Saved 3MFs
+    // keep their original text, including the fixed startup and shutdown fan speeds.
+    static void upgrade_heatbreak_scripts(FullPrintConfig &config)
+    {
+        auto &start  = config.machine_start_gcode.value;
+        auto &change = config.change_filament_gcode.value;
+        const bool sc12060 = config.printer_model.value == "SC12060";
+        if (!uses_heatbreak_command(start)) {
+            const bool legacy_sc = sc12060 && start.find("inlong_chamber_target") != std::string::npos &&
+                                   start.find("M710") == std::string::npos;
+            for (const std::string slot : {"0", "1"}) {
+                const std::string command = "{heatbreak_fan_gcode[" + slot + "]}";
+                if (legacy_sc) {
+                    const std::string wait = "M109 T" + slot + " S{first_layer_temperature[" + slot + "]}";
+                    boost::replace_all(start, wait, command + "\n" + wait);
+                } else {
+                    boost::replace_all(start, "M710 S{round(filament_heatbreak_fan_speed[" + slot + "] * 255.0 / 100.0)}", command);
+                }
+            }
+        }
+        if (sc12060 && change == "M600")
+            change = "{heatbreak_fan_gcode[next_extruder]}\nM600";
+        else
+            boost::replace_all(change, "M710 S{round(filament_heatbreak_fan_speed[next_extruder] * 255.0 / 100.0)}",
+                               "{heatbreak_fan_gcode[next_extruder]}");
+    }
+
     std::string OozePrevention::post_toolchange(GCode& gcodegen)
     {
         if (gcodegen.config().standby_temperature_delta.value == 0)
             return std::string();
 
         const unsigned int filament_id = gcodegen.writer().filament()->id();
-        return gcodegen.set_heatbreak_fan(filament_id, filament_id) +
-            gcodegen.writer().set_temperature(this->_get_temp(gcodegen), true, filament_id);
+        // A preset that switches the heatbreak fan at Tn already emitted the command.
+        std::string gcode;
+        if (!uses_heatbreak_command(gcodegen.config().change_filament_gcode.value))
+            gcode = gcodegen.set_heatbreak_fan(filament_id, filament_id);
+        return gcode + gcodegen.writer().set_temperature(this->_get_temp(gcodegen), true, filament_id);
     }
 
     int OozePrevention::_get_temp(const GCode &gcodegen) const
@@ -557,7 +592,7 @@ static std::vector<Vec2d> get_path_of_change_filament(const Print& print)
     std::string GCode::set_heatbreak_fan(unsigned int filament_id, unsigned int tool_id)
     {
         const auto &speeds = m_config.filament_heatbreak_fan_speed.values;
-        int percent = speeds.empty() ? 38 : m_config.filament_heatbreak_fan_speed.get_at(filament_id);
+        int percent = speeds.empty() ? 38 : m_config.filament_heatbreak_fan_speed.get_at(get_filament_config_index(int(filament_id)));
         percent = std::max(0, std::min(100, percent));
         const int pwm = (percent * 255 + 50) / 100;
 
@@ -4422,7 +4457,22 @@ void GCode::_do_export(Print& print, GCodeOutputStream &file, ThumbnailsGenerato
         file.write(m_writer.set_additional_fan(0));
     }
 
-    std::string machine_start_gcode = this->placeholder_parser_process("machine_start_gcode", print.config().machine_start_gcode.value, initial_extruder_id);
+    // These templates address the same logical T slots as is_extruder_used and next_extruder.
+    // Expand the material-specific commands once, leaving the choice of when to run them
+    // to the existing nozzle warm-up and tool-change conditions in the printer preset.
+    upgrade_heatbreak_scripts(m_config);
+    const auto &start_script = m_config.machine_start_gcode.value;
+    if (uses_heatbreak_command(start_script) || uses_heatbreak_command(m_config.change_filament_gcode.value)) {
+        std::vector<std::string> commands(is_extruder_used.size());
+        for (unsigned int id = 0; id < commands.size(); ++id) {
+            if (!is_extruder_used[id] && id != initial_extruder_id)
+                continue;
+            commands[id] = this->set_heatbreak_fan(id, id);
+            boost::trim_right_if(commands[id], boost::is_any_of("\r\n"));
+        }
+        this->placeholder_parser().set("heatbreak_fan_gcode", new ConfigOptionStrings(std::move(commands)));
+    }
+    std::string machine_start_gcode = this->placeholder_parser_process("machine_start_gcode", start_script, initial_extruder_id);
     if (print.config().gcode_flavor != gcfKlipper) {
         // Set bed temperature if the start G-code does not contain any bed temp control G-codes.
         this->_print_first_layer_bed_temperature(file, print, machine_start_gcode, initial_extruder_id, true);
@@ -5646,12 +5696,17 @@ void GCode::_print_first_layer_extruder_temperatures(GCodeOutputStream &file, Pr
             temp = temp_by_gcode;
         m_writer.set_temperature(temp, wait, first_printing_extruder_id);
     } else {
+        // Printers without a separate wait pass need the fan at the automatic
+        // preheat. Only opt in when the printer template declares fan control.
+        const bool emit_fan = !uses_heatbreak_command(m_config.machine_start_gcode.value) &&
+                              (wait || (!print.is_BBL_printer() && uses_heatbreak_command(m_config.change_filament_gcode.value) &&
+                                        gcode.find("M710") == std::string::npos));
         // Custom G-code does not set the extruder temperature. Do it now.
         if (print.config().single_extruder_multi_material.value) {
             // Set temperature of the first printing extruder only.
             int temp = print.config().nozzle_temperature_initial_layer.get_at(get_filament_config_index((int)first_printing_extruder_id));
             if (temp > 0) {
-                if (wait)
+                if (emit_fan)
                     file.write(this->set_heatbreak_fan(first_printing_extruder_id, first_printing_extruder_id));
                 file.write(m_writer.set_temperature(temp, wait, first_printing_extruder_id));
             }
@@ -5666,7 +5721,7 @@ void GCode::_print_first_layer_extruder_temperatures(GCodeOutputStream &file, Pr
                         temp = print.config().idle_temperature.get_at(tool_id);
                 }
                 if (temp > 0) {
-                    if (wait)
+                    if (emit_fan)
                         file.write(this->set_heatbreak_fan(tool_id, tool_id));
                     file.write(m_writer.set_temperature(temp, wait, tool_id));
                 }

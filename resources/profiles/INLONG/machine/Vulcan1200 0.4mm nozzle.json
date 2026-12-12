@@ -1,29 +1,29 @@
 {
-    "type":  "machine",
-    "from":  "system",
-    "instantiation":  "true",
-    "setting_id":  "UjMiOmyZwBdWIvql",
-    "default_print_profile":  "Layer: 0.20mm",
-    "printer_model":  "Vulcan1200",
-    "inherits":  "Vulcan1200_common",
-    "name":  "Vulcan1200 0.4mm nozzle",
-    "nozzle_diameter":  [
-                            "0.4",
-                            "0.4"
-                        ],
-    "max_layer_height":  [
-                             "0.3",
-                             "0.3"
-                         ],
-    "printer_variant":  "0.4",
-    "printable_area":  [
-                           "0x0",
-                           "600x0",
-                           "600x500",
-                           "0x500"
-                       ],
-    "default_filament_profile":  [
-                                     "INLONG PET-CFGF",
-                                     "INLONG PET-CFGF"
-                                 ]
+	"type": "machine",
+	"name": "Vulcan1200 0.4mm nozzle",
+	"inherits": "Vulcan1200_common",
+	"from": "system",
+	"setting_id": "UjMiOmyZwBdWIvql",
+	"instantiation": "true",
+	"default_print_profile": "Layer: 0.20mm",
+	"printer_model": "Vulcan1200",
+	"nozzle_diameter": [
+		"0.4",
+		"0.4"
+	],
+	"max_layer_height": [
+		"0.3",
+		"0.3"
+	],
+	"printer_variant": "0.4",
+	"printable_area": [
+		"0x0",
+		"600x0",
+		"600x500",
+		"0x500"
+	],
+	"default_filament_profile": [
+		"INLONG PET-CFGF",
+		"INLONG PET-CFGF"
+	]
 }

@@ -1,23 +1,23 @@
 {
-    "type":  "machine",
-    "from":  "system",
-    "instantiation":  "true",
-    "setting_id":  "mFgaMNpTkRmGdpB0",
-    "default_print_profile":  "IXBOX_DUO_Layer: 0.20mm",
-    "printer_model":  "Infinity3DP IXBOX DUO",
-    "inherits":  "Infinity3DP IXBOX DUO common",
-    "name":  "Infinity3DP IXBOX DUO 0.5mm nozzle",
-    "nozzle_diameter":  [
-                            "0.5",
-                            "0.5"
-                        ],
-    "max_layer_height":  [
-                             "0.375",
-                             "0.375"
-                         ],
-    "printer_variant":  "0.5",
-    "default_filament_profile":  [
-                                     "Infinity3DP PLA",
-                                     "Infinity3DP PLA"
-                                 ]
+	"type": "machine",
+	"name": "Infinity3DP IXBOX DUO 0.5mm nozzle",
+	"inherits": "Infinity3DP IXBOX DUO common",
+	"from": "system",
+	"setting_id": "mFgaMNpTkRmGdpB0",
+	"instantiation": "true",
+	"default_print_profile": "IXBOX_DUO_Layer: 0.20mm",
+	"printer_model": "Infinity3DP IXBOX DUO",
+	"nozzle_diameter": [
+		"0.5",
+		"0.5"
+	],
+	"max_layer_height": [
+		"0.375",
+		"0.375"
+	],
+	"printer_variant": "0.5",
+	"default_filament_profile": [
+		"Infinity3DP PLA",
+		"Infinity3DP PLA"
+	]
 }

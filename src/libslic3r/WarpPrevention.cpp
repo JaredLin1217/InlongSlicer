@@ -164,7 +164,7 @@ WarpPreventionPreset warp_prevention_preset(WarpPreventionPresetLevel level)
     case WarpPreventionPresetLevel::Conservative:
         return { 25.0f, 18.0f, 18.0f, 6, true, 40.0f, 1600.0f, 1300.0f };
     case WarpPreventionPresetLevel::Aggressive:
-        return { 60.0f, 8.0f, 8.0f, 30, true, 85.0f, 650.0f, 500.0f };
+        return { 60.0f, 8.0f, 8.0f, 30, true, 80.0f, 650.0f, 500.0f };
     case WarpPreventionPresetLevel::Balanced:
     default:
         return { 40.0f, 14.0f, 14.0f, 15, true, 70.0f, 1000.0f, 800.0f };

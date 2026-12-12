@@ -1,23 +1,23 @@
 {
-    "type":  "machine",
-    "from":  "system",
-    "instantiation":  "true",
-    "setting_id":  "lzc8tDp4ZJnDFOfn",
-    "default_print_profile":  "X2_DUO_Layer: 0.20mm",
-    "printer_model":  "Infinity3DP X2 DUO",
-    "inherits":  "Infinity3DP X2 DUO common",
-    "name":  "Infinity3DP X2 DUO 0.4mm nozzle",
-    "nozzle_diameter":  [
-                            "0.4",
-                            "0.4"
-                        ],
-    "max_layer_height":  [
-                             "0.3",
-                             "0.3"
-                         ],
-    "printer_variant":  "0.4",
-    "default_filament_profile":  [
-                                     "Infinity3DP PLA",
-                                     "Infinity3DP PLA"
-                                 ]
+	"type": "machine",
+	"name": "Infinity3DP X2 DUO 0.4mm nozzle",
+	"inherits": "Infinity3DP X2 DUO common",
+	"from": "system",
+	"setting_id": "lzc8tDp4ZJnDFOfn",
+	"instantiation": "true",
+	"default_print_profile": "X2_DUO_Layer: 0.20mm",
+	"printer_model": "Infinity3DP X2 DUO",
+	"nozzle_diameter": [
+		"0.4",
+		"0.4"
+	],
+	"max_layer_height": [
+		"0.3",
+		"0.3"
+	],
+	"printer_variant": "0.4",
+	"default_filament_profile": [
+		"Infinity3DP PLA",
+		"Infinity3DP PLA"
+	]
 }

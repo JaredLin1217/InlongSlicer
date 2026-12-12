@@ -1,26 +1,26 @@
 {
-    "type":  "machine",
-    "from":  "system",
-    "instantiation":  "true",
-    "setting_id":  "ZaFMJO6UmtBMN88t",
-    "default_print_profile":  "SC Layer: 0.25mm",
-    "printer_model":  "SC12060",
-    "inherits":  "SC12060_common",
-    "name":  "SC12060 0.6mm nozzle",
-    "nozzle_diameter":  [
-                            "0.6"
-                        ],
-    "max_layer_height":  [
-                             "0.45"
-                         ],
-    "printer_variant":  "0.6",
-    "printable_area":  [
-                           "0x0",
-                           "1200x0",
-                           "1200x600",
-                           "0x600"
-                       ],
-    "default_filament_profile":  [
-                                     "INLONG PET-CFGF"
-                                 ]
+	"type": "machine",
+	"name": "SC12060 0.6mm nozzle",
+	"inherits": "SC12060_common",
+	"from": "system",
+	"setting_id": "ZaFMJO6UmtBMN88t",
+	"instantiation": "true",
+	"default_print_profile": "SC Layer: 0.25mm",
+	"printer_model": "SC12060",
+	"nozzle_diameter": [
+		"0.6"
+	],
+	"max_layer_height": [
+		"0.45"
+	],
+	"printer_variant": "0.6",
+	"printable_area": [
+		"0x0",
+		"1200x0",
+		"1200x600",
+		"0x600"
+	],
+	"default_filament_profile": [
+		"INLONG PET-CFGF"
+	]
 }

@@ -5179,13 +5179,13 @@ void PrintConfigDef::init_fff_params()
     def->enum_labels.push_back(L("Global M710"));
     def->enum_labels.push_back(L("Per-tool M710"));
     def->enum_labels.push_back(L("Custom G-code"));
-    def->mode = comDevelop;
+    def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionEnum<HeatbreakFanControlMode>(HeatbreakFanControlMode::GlobalM710));
 
     def = this->add("heatbreak_fan_gcode_template", coString);
     def->label = L("Heatbreak fan G-code template");
     def->tooltip = L("Custom G-code emitted before waiting for nozzle temperature when heatbreak fan control mode is set to custom G-code. Available placeholders: {tool_id}, {filament_id}, {heatbreak_fan_speed}, {heatbreak_fan_pwm}.");
-    def->mode = comDevelop;
+    def->mode = comAdvanced;
     def->multiline = true;
     def->set_default_value(new ConfigOptionString(""));
 

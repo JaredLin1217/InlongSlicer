@@ -1265,9 +1265,12 @@ int generate_raft_contact(
         while (raft_contact_layer_idx > 0 && config.raft_layers[raft_contact_layer_idx] > print_object.slicing_parameters().raft_contact_top_z + EPSILON)
             -- raft_contact_layer_idx;
         // Create the raft contact layer.
-        const ExPolygons &lslices   = print_object.get_layer(0)->lslices;
-        double            expansion = print_object.config().raft_expansion.value;
-        interface_placer.add_roof_unguarded(expansion > 0 ? expand(lslices, scaled<float>(expansion)) : to_polygons(lslices), raft_contact_layer_idx, 0);
+        const auto &object_config = print_object.config();
+        const ExPolygons footprint = build_raft_first_layer_footprint(
+            print_object.get_layer(0)->lslices, {}, object_config.raft_generate_bounding_box,
+            object_config.raft_ignore_internal_contours);
+        const double expansion = object_config.raft_expansion.value;
+        interface_placer.add_roof_unguarded(expansion > 0 ? expand(footprint, scaled<float>(expansion)) : to_polygons(footprint), raft_contact_layer_idx, 0);
     }
     return raft_contact_layer_idx;
 }
@@ -4396,7 +4399,7 @@ static void place_organic_support_slabs(
             }
             throw_on_cancel();
         }
-    });
+    }, tbb::simple_partitioner{});
 
     if (!belt_mode) {
         // The physical grid now describes the final height and footprint of
@@ -4450,7 +4453,7 @@ static void place_organic_support_slabs(
                     lower->organic_bearing = std::make_unique<Polygons>(std::move(landing));
             }
             throw_on_cancel();
-        });
+        }, tbb::simple_partitioner{});
     }
     for (auto *group : groups)
         group->erase(std::remove(group->begin(), group->end(), nullptr), group->end());

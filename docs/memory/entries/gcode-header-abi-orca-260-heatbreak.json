@@ -1,0 +1,49 @@
+{
+  "schema_version": "agents-knowledge/v5",
+  "id": "gcode-header-abi-orca-260-heatbreak",
+  "key": "gcode-header-abi-stale-objects",
+  "type": "lesson",
+  "conclusion": "After a GCode class layout change, recompile every affected translation unit. Print::export_gcode allocates both GCode and BeltGCode. A stale Print.cpp.obj can allocate the wrong object size. For an export crash, inspect the header dependencies of Print.cpp.obj and the linked Release library before tracing support generation.",
+  "scope": "windows-ninja-gcode-incremental-build",
+  "modules": [
+    "GCode",
+    "Print"
+  ],
+  "tags": [
+    "build",
+    "abi",
+    "ninja",
+    "incremental-build",
+    "crash-diagnosis"
+  ],
+  "files": [
+    "src/libslic3r/GCode.hpp",
+    "src/libslic3r/Print.cpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "sha256": "17d5053ba874833936d24a5ce5fedd8aba06b88a991e52cb3204ea03776313de",
+      "locator": "Print::export_gcode constructs BeltGCode at line 4346 and GCode at line 4348.",
+      "commit": "InlongSlicer 2.6.0-dev with heatbreak fan export invalidation, Print.cpp blob 90665958b21aa78cac591fe862f58cc8440e978f",
+      "path": "src/libslic3r/Print.cpp"
+    }
+  ],
+  "verified_utc": "2026-12-12T07:11:37.4048223+00:00",
+  "verification": {
+    "method": "Inspected the belt_printer dispatch in Print::export_gcode and the Release Ninja dependency list for Print.cpp.obj after rebuilding the application. Compared every E145 layer to the preceding export.",
+    "summary": "Ninja reports a valid Print.cpp.obj and tracks both GCode.hpp and BeltGCode.hpp. The SC12060 Release export completed with identical motion commands on all 2961 layers.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-12T07:11:37.4076899+00:00"
+  },
+  "status": "active",
+  "supersedes": [
+    "gcode-header-abi-stale-objects-orca-260-dev"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

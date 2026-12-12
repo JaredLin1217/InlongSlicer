@@ -26,6 +26,7 @@
 #include <boost/container/small_vector.hpp>
 #include <boost/functional/hash.hpp>
 #include <boost/log/trivial.hpp>
+#include <boost/pending/disjoint_sets.hpp>
 
 #include <algorithm>
 #include <map>
@@ -1111,6 +1112,65 @@ static void collapse_narrow_interface_contours(
     transfer_support_entities(dst, result.entities);
 }
 
+// Group only disjoint wall footprints. Include the full miter reach before
+// separating components so offsets cannot meet across component boundaries.
+static Polygons offset_organic_walls(Polygons &strokes, float expansion)
+{
+    using Tree = AABBTreeIndirect::Tree<2, coord_t>;
+    const coord_t margin = coord_t(std::ceil(DefaultMiterLimit * std::abs(expansion))) + SCALED_EPSILON;
+    std::vector<AABBTreeIndirect::BoundingBoxWrapper> bounds;
+    bounds.reserve(strokes.size());
+    for (const Polygon &p : strokes)
+        bounds.emplace_back(bounds.size(), get_extents(p).inflated(margin));
+
+    Tree tree;
+    tree.build_modify_input(bounds);
+    boost::disjoint_sets_with_storage<> components(strokes.size());
+    size_t count = strokes.size();
+    for (const auto &box : bounds) {
+        AABBTreeIndirect::traverse(tree,
+            [&](const Tree::Node &node) { return node.bbox.intersects(box.bbox()); },
+            [&](const Tree::Node &node) {
+                if (node.idx < box.idx()) {
+                    const size_t a = components.find_set(box.idx()), b = components.find_set(node.idx);
+                    if (a != b) {
+                        components.link(a, b);
+                        --count;
+                    }
+                }
+                return count > 1;
+            });
+        if (count == 1)
+            return offset_union(strokes, expansion);
+    }
+
+    // Preserve input order inside each component. Move only point buffers,
+    // avoiding a second copy of every vertex on the largest layers.
+    std::vector<size_t> group(strokes.size(), size_t(-1));
+    std::vector<size_t> sizes;
+    sizes.reserve(count);
+    for (size_t i = 0; i < strokes.size(); ++i) {
+        size_t &index = group[components.find_set(i)];
+        if (index == size_t(-1)) {
+            index = sizes.size();
+            sizes.push_back(0);
+        }
+        ++sizes[index];
+    }
+    std::vector<Polygons> parts(count);
+    for (size_t i = 0; i < count; ++i)
+        parts[i].reserve(sizes[i]);
+    for (size_t i = 0; i < strokes.size(); ++i)
+        parts[group[components.find_set(i)]].emplace_back().points.swap(strokes[i].points);
+    tbb::parallel_for(size_t(0), count, [&](size_t i) {
+        parts[i] = offset_union(parts[i], expansion);
+    });
+    Polygons result;
+    for (auto &part : parts)
+        append_support_polygons(result, std::move(part));
+    return result;
+}
+
 // The wall mask only affects infill. Skip portions of long walls that cannot
 // reach any infill region, even after both offsets. Include an edge on each
 // side of an internal block boundary so every square join is still generated.
@@ -1161,6 +1221,11 @@ static Polygons support_interface_wall_keepout(
                 append_support_polygons(strokes, offset(Polyline(Points(first, last)), radius));
         }
     }
+    // Building a second spatial index pays off only on dense wall layers.
+    // A long wall may produce many strokes, so count the original walls.
+    constexpr size_t min_walls_for_partition = 1024;
+    if (end - begin >= min_walls_for_partition && strokes.size() > 1)
+        return offset_organic_walls(strokes, expansion);
     return offset_union(strokes, expansion);
 }
 
@@ -5167,9 +5232,18 @@ size_t generate_support_toolpaths(
         contact_fields.emplace(*contact_domain);
     std::vector<LayerCache>             layer_caches(support_layers.size());
 
+    // Adjacent organic roofs can dominate the entire slice. Give each layer
+    // its own task so a worker cannot retain two expensive roofs in one range.
+    const auto for_each_layer = [&](const auto &body) {
+        const tbb::blocked_range<size_t> layers(n_raft_layers, support_layers.size());
+        if (native_organic && !pager)
+            tbb::parallel_for(layers, body, tbb::simple_partitioner{});
+        else
+            tbb::parallel_for(layers, body);
+    };
     tbb::task_arena layer_arena{ layer_workers() };
     layer_arena.execute([&] {
-    tbb::parallel_for(tbb::blocked_range<size_t>(n_raft_layers, support_layers.size()),
+    for_each_layer(
         [&config, &slicing_params, &support_params, &support_layers, &bottom_contacts, &top_contacts, &intermediate_layers, &interface_layers, &base_interface_layers, &layer_caches, &loop_interface_processor,
             &bbox_object, &angles, &contact_fields, n_raft_layers, link_max_length_factor, pager, contact_domain, native_model_contacts,
             capture_interfaces_only, generate_base_material, native_organic]
@@ -5778,7 +5852,7 @@ size_t generate_support_toolpaths(
     // Now modulate the support layer height in parallel.
     tbb::task_arena finishing_arena{ layer_workers() };
     finishing_arena.execute([&] {
-    tbb::parallel_for(tbb::blocked_range<size_t>(n_raft_layers, support_layers.size()),
+    for_each_layer(
         [&support_layers, &layer_caches, &support_params, &bbox_object, &organic_candidates,
             &slicing_params,
             contact_domain, capture_source_types, native_model_contacts, native_organic]
