@@ -685,6 +685,7 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
     overhang_types.clear();
     m_manual_contact_masks.assign(m_object->layer_count(), {});
     m_tip_contact_masks.assign(m_object->layer_count(), {});
+    m_contact_blockers.clear();
 
     const PrintObjectConfig& config = m_object->config();
     SupportType stype = support_type;
@@ -1153,6 +1154,8 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
     m_vertical_enforcer_points.clear();
     m_object->project_and_append_custom_facets(false, EnforcerBlockerType::ENFORCER, enforcers, &m_vertical_enforcer_points);
     m_object->project_and_append_custom_facets(false, EnforcerBlockerType::BLOCKER, blockers);
+    if (m_support_params.support_style == smsTreeOrganic)
+        m_contact_blockers.resize(blockers.size());
 
     // Remove ordinary narrow overhang clusters before generating either the
     // organic tree or its contact/interface footprint.  Contact layers must
@@ -1241,6 +1244,8 @@ void TreeSupport::detect_overhangs(bool check_support_necessity/* = false*/)
             m_tip_contact_masks[layer_nr] = diff_ex(m_tip_contact_masks[layer_nr], blocker);
             layer->cantilevers = diff_ex(layer->cantilevers, blocker);
             sharp_tail_overhangs = diff_ex(sharp_tail_overhangs, blocker);
+            if (organic)
+                m_contact_blockers[layer_nr] = to_polygons(std::move(blocker));
         }
 
         if (support_critical_regions_only && is_auto(stype)) {

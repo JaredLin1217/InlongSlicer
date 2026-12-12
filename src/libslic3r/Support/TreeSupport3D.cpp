@@ -1165,7 +1165,7 @@ public:
             // add all tips as roof to the roof storage
             Polygons new_roofs;
             for (const LineInformation &line : lines)
-                //FIXME sweep the tip radius along the line?
+                // Join neighbouring tips once their physical contact planes are known.
                 for (const std::pair<Point, LineStatus> &p : line) {
                     Polygon roof_circle{ m_base_circle };
                     roof_circle.scale(config.min_radius / m_base_radius);
@@ -4202,6 +4202,58 @@ static void place_organic_support_slabs(
 
     auto output_grid = source_grid;
     const bool independent = params.independent_top_contact_layer_height;
+    const auto &blockers = tree_support.contact_blockers();
+    const float branch_width = params.support_material_flow.scaled_width();
+    const float foot_width = interface_flow.scaled_width();
+    struct LandingPier {
+        size_t   floor;
+        coordf_t bottom, ledge, top;
+        Polygons target, foot;
+    };
+    std::vector<LandingPier> piers;
+    auto free_section = [&](Polygons section, size_t i) {
+        section = diff_clipped(section, model_mask(i, 1));
+        if (i < blockers.size() && !blockers[i].empty())
+            section = diff_clipped(section, blockers[i]);
+        return section;
+    };
+
+    // A bottom contact can rest partly on a ledge and partly over a pocket.
+    // Keep its outline intact. Intersect the available cross-sections down
+    // to a printable model floor so a pier never starts in mid-air.
+    auto find_piers = [&](const Contact &landing) {
+        const size_t model = landing.model;
+        if (model == size_t(-1) || model == 0 || model + 1 >= object.layer_count())
+            return;
+        const coordf_t ledge = object.get_layer(model)->print_z;
+        const Polygons &surface = model_mask(model, 0);
+        for (const ExPolygon &part : union_ex(landing.polygons)) {
+            Polygons shape = free_section(to_polygons(part), model + 1);
+            if (intersection_clipped(shape, surface).empty())
+                continue;
+            Polygons overhang = diff_clipped(shape, surface);
+            if (offset(overhang, -0.5f * foot_width).empty())
+                continue;
+            // Leave a quarter bead beyond the load for the rounded wall ends.
+            Polygons target = offset(overhang, 0.25f * branch_width, jtRound);
+            Polygons shaft = free_section(target, model);
+            for (size_t layer = model; layer > 0 && !shaft.empty(); --layer) {
+                throw_on_cancel();
+                if (offset(shaft, -0.5f * foot_width).empty())
+                    break;
+                const size_t i = layer - 1;
+                Polygons foot = intersection_clipped(shaft, model_mask(i, 0));
+                if (!offset(foot, -0.5f * foot_width).empty()) {
+                    const coordf_t bottom_z = object.get_layer(i)->print_z + sp.gap_object_support;
+                    if (ledge - bottom_z >= sp.min_layer_height - EPSILON)
+                        piers.push_back({i, bottom_z, ledge, landing.anchor, std::move(target), std::move(foot)});
+                    break;
+                }
+                shaft = free_section(std::move(shaft), i);
+            }
+        }
+    };
+
     if (independent && !belt_mode) {
         std::stable_sort(roofs.begin(), roofs.end(), [](const Contact &a, const Contact &b) { return a.anchor < b.anchor; });
         std::vector<coordf_t> exact_roofs;
@@ -4233,6 +4285,25 @@ static void place_organic_support_slabs(
         if (auto plan = OrganicSupportLayerPlan::independent(sp, config, source_count, exact_roofs,
                 keep_source, !params.organic_independent_layer_height, reason, floors)) {
             output_grid = std::move(*plan);
+            if (config.support_rests_on_model && params.organic_independent_layer_height &&
+                params.num_bottom_interface_layers > 0 && sp.gap_object_support >= sp.min_layer_height - EPSILON) {
+                for (const Contact &landing : landings)
+                    if (output_grid.find_exact(landing.anchor) >= 0)
+                        find_piers(landing);
+            }
+            if (!piers.empty()) {
+                // Original floors and caps take precedence. Extra planes may
+                // subdivide the grid, never displace an existing contact.
+                for (const LandingPier &pier : piers) {
+                    floors.push_back(pier.bottom);
+                    floors.push_back(pier.ledge);
+                }
+                if (auto refined = OrganicSupportLayerPlan::independent(sp, config, source_count, exact_roofs,
+                        keep_source, false, reason, floors))
+                    output_grid = std::move(*refined);
+                else
+                    piers.clear();
+            }
         } else {
             BOOST_LOG_TRIVIAL(warning) << "Organic support Z grid: " << reason;
             for (Contact &roof : roofs)
@@ -4248,7 +4319,7 @@ static void place_organic_support_slabs(
     }
 
     struct Output {
-        Polygons        caps, wall_caps, tips, feet, roof_stack, foot_stack, exclude;
+        Polygons        caps, wall_caps, tips, feet, roof_stack, foot_stack, exclude, pier;
         size_t          cap_model{size_t(-1)}, foot_model{size_t(-1)};
         coordf_t        foot_bottom{std::numeric_limits<coordf_t>::lowest()};
         bool            slope_contact{false};
@@ -4292,8 +4363,76 @@ static void place_organic_support_slabs(
         output[idx].foot_bottom = std::max(output[idx].foot_bottom, landing.anchor);
     }
 
+    const auto pattern = object.config().support_base_pattern.value;
+    const bool hollow = pattern == smpNone || pattern == smpDefault;
+    const float max_step = float((1. - 2. * organic_bearing_fraction) * std::min(foot_width, branch_width));
+    for (LandingPier &pier : piers) {
+        const LayerIndex start = output_grid.find_exact(pier.bottom);
+        const LayerIndex end = output_grid.find_exact(pier.top);
+        const LayerIndex ledge = output_grid.find_exact(pier.ledge);
+        if (start < 0 || ledge <= start || end <= ledge)
+            continue;
+        const Output &first = output[start + 1];
+        if (!first.feet.empty() && (first.foot_model != pier.floor || !is_approx(first.foot_bottom, pier.bottom)))
+            continue;
+
+        // Grow from the floor. Only the slab above the ledge can flare
+        // towards the original bottom contact without violating XY clearance.
+        Polygons section = std::move(pier.foot);
+        std::vector<Polygons> stack;
+        stack.reserve(end - start);
+        const auto &layers = object.layers();
+        for (LayerIndex j = start + 1; j <= end; ++j) {
+            throw_on_cancel();
+            const auto &slab = output_grid[j];
+            if (j > start + 1)
+                section = intersection_clipped(pier.target, offset(section, max_step, jtRound));
+            auto it = std::upper_bound(layers.begin(), layers.end(), slab.bottom_z + EPSILON,
+                [](coordf_t z, const Layer *layer) { return z < layer->print_z; });
+            for (; it != layers.end() && (*it)->bottom_z() < slab.print_z - EPSILON && !section.empty(); ++it)
+                section = free_section(std::move(section), size_t(it - layers.begin()));
+            const bool is_interface = stack.size() < params.num_bottom_interface_layers;
+            Polygons walls = offset(section, -0.5f * (is_interface ? foot_width : branch_width));
+            if (walls.empty() || !intersection_clipped(section, output[j].exclude).empty())
+                break;
+            // Hollow organic walls take centrelines. Patterned supports and
+            // interfaces inset the footprint themselves when drawing walls.
+            stack.push_back(hollow && !is_interface ? std::move(walls) : section);
+        }
+        if (stack.size() != size_t(end - start))
+            continue;
+        for (size_t i = 0; i < stack.size(); ++i) {
+            Output &out = output[start + 1 + i];
+            if (i == 0) {
+                append(out.feet, std::move(stack[i]));
+                out.foot_bottom = pier.bottom;
+                out.foot_model = pier.floor;
+            } else {
+                append(i < params.num_bottom_interface_layers ? out.foot_stack : out.pier, std::move(stack[i]));
+            }
+        }
+    }
+
     for (auto *group : groups)
         group->assign(output.size(), nullptr);
+
+    // Tip centres from different overhang samples may share one physical roof.
+    // Join them on that plane, before applying model clearances and reserving
+    // the roof for the lower branches. Rounded joins keep the neck printable.
+    const float join_radius = std::min(config.min_radius, 2 * config.support_roof_line_width);
+    auto join_roof = [&](Polygons &regions, size_t model, size_t object_layer) {
+        if (regions.size() < 2 || join_radius <= 0)
+            return false;
+        Polygons joined = closing(union_(regions), join_radius, jtRound, scale_(0.005));
+        for (size_t i : {model, object_layer})
+            if (i < blockers.size() && !blockers[i].empty())
+                joined = diff_clipped(joined, blockers[i]);
+        // Add only the connections. Keep the original contact outline even at
+        // rounded corners and where an explicit enforcer overrides a blocker.
+        append(joined, std::move(regions));
+        regions = union_(joined);
+        return true;
+    };
 
     tbb::parallel_for(tbb::blocked_range<size_t>(0, output.size()), [&](const tbb::blocked_range<size_t> &range) {
         for (size_t idx = range.begin(); idx < range.end(); ++idx) {
@@ -4306,10 +4445,21 @@ static void place_organic_support_slabs(
             for (size_t group : { Interface, BaseInterface, Body })
                 if (const auto *layer = source[group][slot])
                     sections[group] = layer->polygons;
+            append(sections[Body], std::move(out.pier));
             const auto *original_interface = source[Interface][slot];
             const bool bottom_interface = out.roof_stack.empty() && (!out.foot_stack.empty() ||
                 (original_interface && original_interface->layer_type == SupporLayerType::BottomInterface));
             append(sections[Interface], std::move(out.roof_stack));
+            bool joined_roof = false;
+            if (params.num_top_interface_layers > 0 && slot >= raft_count) {
+                // Do not combine ordinary contacts with local tips, wall caps
+                // or bottom interfaces: their XY and Z clearances may differ.
+                joined_roof |= join_roof(sections[Top], out.cap_model, slot - raft_count);
+                joined_roof |= join_roof(out.wall_caps, out.cap_model, slot - raft_count);
+                joined_roof |= join_roof(out.tips, out.cap_model, slot - raft_count);
+                if (!bottom_interface && (idx > 0 || raft_count > 0 || belt_mode))
+                    joined_roof |= join_roof(sections[Interface], out.cap_model, slot - raft_count);
+            }
             append(sections[Interface], std::move(out.foot_stack));
             if (idx == 0 && raft_count == 0 && !belt_mode) {
                 // Use the support-base pattern on the build plate, as Slim
@@ -4353,11 +4503,12 @@ static void place_organic_support_slabs(
                 Polygons polygons;
                 if (reserved.empty()) {
                     polygons = union_(sections[group]);
-                } else if (group == Body && (slope_source[slot] || out.slope_contact)) {
-                    // Reserve the road-width and fitting margin at a new
-                    // slope interface before generating the adjacent trunk.
+                } else if (group == Body && (joined_roof || slope_source[slot] || out.slope_contact)) {
+                    // A joined roof also needs room for its neighbouring trunk.
+                    // Reserve the bearing allowance before generating either wall.
                     const Flow &base_flow = params.support_material_flow;
-                    const coordf_t margin = road_margin + 0.5 * (base_flow.width() - base_flow.spacing()) +
+                    const coordf_t fit = road_margin + 0.5 * (base_flow.width() - base_flow.spacing());
+                    const coordf_t margin = (joined_roof ? std::max<coordf_t>(fit, organic_bearing_fraction * interface_flow.width()) : fit) +
                         object.print()->config().resolution.value;
                     polygons = diff(sections[group], offset(reserved, scale_(margin), jtRound));
                 } else {

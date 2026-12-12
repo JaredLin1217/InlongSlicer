@@ -3779,7 +3779,7 @@ static bool contains_bearing_window(const OrganicInterfaceBearingPlane::Footprin
 
 // Preserve the contact pattern and its original contour. A structural contact is
 // a candidate for local reinforcement, not proof of sufficient printed overlap.
-static constexpr double organic_bearing_fraction = 0.20;
+using TreeSupport3D::organic_bearing_fraction;
 static constexpr double organic_bearing_guard_mm = 0.008;
 
 struct OrganicLanding {
@@ -6062,6 +6062,25 @@ size_t generate_support_toolpaths(
                         &layer_ex == &interface_layer && !contact_keepout.empty()) {
                         interface_fill_polygons = diff(
                             std::move(interface_fill_polygons), contact_keepout);
+                        // Two separately inset interface walls would only be tangent
+                        // at the shared edge. Use their usual extrusion spacing there,
+                        // bounded by the configured overlap and the actual top cap.
+                        if (native_organic && !bottom_interface && !top_contact_layer.empty() &&
+                            support_params.top_contact_wall_count > 0 && support_params.top_interface_wall_count > 0 &&
+                            !interface_fill_polygons.empty()) {
+                            const float overlap = std::min<float>(interface_flow.scaled_width() - interface_flow.scaled_spacing(),
+                                support_params.contact_wall_overlap * interface_flow.scaled_width());
+                            if (overlap > 0) {
+                                // Extend only an existing printable wall. Growing the
+                                // raw region would turn narrow slivers into tiny loops.
+                                const float half_width = 0.5f * interface_flow.scaled_width();
+                                const Polygons centres = offset(interface_fill_polygons, -half_width);
+                                if (!centres.empty())
+                                    append(interface_fill_polygons, intersection(
+                                        offset(centres, half_width + overlap, jtRound, scale_(0.005)),
+                                        top_contact_layer.layer->polygons));
+                            }
+                        }
                     }
                     const ExtrusionRole interface_role = interface_as_base ?
                         ExtrusionRole::erSupportMaterial : ExtrusionRole::erSupportMaterialInterface;

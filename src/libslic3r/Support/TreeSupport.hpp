@@ -432,6 +432,7 @@ public:
     std::vector<std::pair<Vec3f, Vec3f>>      m_vertical_enforcer_points;
     const std::vector<ExPolygons> &manual_contact_masks() const { return m_manual_contact_masks; }
     const std::vector<ExPolygons> &tip_contact_masks() const { return m_tip_contact_masks; }
+    const std::vector<Polygons> &contact_blockers() const { return m_contact_blockers; }
 
 private:
     /*!
@@ -448,6 +449,7 @@ private:
     SlicingParameters        m_slicing_params;
     std::vector<ExPolygons>  m_manual_contact_masks;
     std::vector<ExPolygons>  m_tip_contact_masks;
+    std::vector<Polygons>    m_contact_blockers;
     // Various precomputed support parameters to be shared with external functions.
     SupportParameters   m_support_params;
     size_t          m_raft_layers = 0;  // number of raft layers, including raft base, raft interface, raft gap

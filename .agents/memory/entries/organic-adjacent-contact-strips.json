@@ -1,0 +1,94 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "organic-adjacent-contact-strips",
+  "key": "organic-interface-bearing-20-percent",
+  "type": "fact",
+  "conclusion": "For bearing alone preserve the roof centerlines and reinforce rooted carriers underneath. At the upper road Z minus its printed height, require half the sum of the actual widths minus centerline distance to reach 20 percent of upper width. Count brim and model floor contacts separately. When adjacent organic tip footprints arrive from different samples, join nearby roofs within the same output slab and clearance class before the model masks and body reservation. Keep the original contours and exclude blocked additions. For a shared edge between two printable contact and interface walls, bound the overlap by the configured wall overlap and the flow spacing. Evaluate emitted bead components separately from uninterrupted extrusions and from vertical bearing.",
+  "scope": "native-organic-support",
+  "modules": [
+    "Support",
+    "GCode"
+  ],
+  "tags": [
+    "organic",
+    "interface",
+    "continuity"
+  ],
+  "files": [
+    "src/libslic3r/Support/TreeSupport3D.cpp",
+    "src/libslic3r/Support/TreeSupport.cpp",
+    "src/libslic3r/Support/TreeSupport.hpp",
+    "src/libslic3r/Support/SupportCommon.cpp",
+    "src/libslic3r/Support/OrganicSupportPathBearing.hpp",
+    "src/libslic3r/Support/SupportCommon.hpp",
+    "src/libslic3r/Support/OrganicSupportRoadIntervals.hpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport3D.cpp",
+      "sha256": "79e882cca37e6a5f1de2bf7f7bf8865514bbcc41d12c2e92f6566e8aebbacf38",
+      "commit": "Local product changes based on 4ab6e89a4a07dba9d338bb4f252d9803df4f1491",
+      "locator": "place_organic_support_slabs"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport.cpp",
+      "sha256": "579c80ae2974c4268ced211a205c28f37a19b3942749022fe9e97bcd9949c199",
+      "commit": "Local product changes based on 4ab6e89a4a07dba9d338bb4f252d9803df4f1491",
+      "locator": "TreeSupport::detect_overhangs"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport.hpp",
+      "sha256": "e88cbfdf45a2077e34a5d884ef3255f78c63d1916d4b4f6f0c714a84c2ed8cd6",
+      "commit": "Local product changes based on 4ab6e89a4a07dba9d338bb4f252d9803df4f1491",
+      "locator": "contact_blockers"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/SupportCommon.cpp",
+      "sha256": "d34ed10df1491c8067060771dd7639077d1ee86ac751fd1e92155919a7d7faf8",
+      "commit": "Local product changes based on 4ab6e89a4a07dba9d338bb4f252d9803df4f1491",
+      "locator": "generate_support_toolpaths"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/OrganicSupportPathBearing.hpp",
+      "sha256": "6ff3dd628fb2e489e734a274aa0d46edc083a7dccd38608667ec04d70e307322",
+      "commit": "Local product changes based on 4ab6e89a4a07dba9d338bb4f252d9803df4f1491",
+      "locator": "organic_bearing_fraction"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/SupportCommon.hpp",
+      "sha256": "f425463538bc3e930a57db01f7bd6b1125a8b5ca49880a5385d9812aa0346b8d",
+      "commit": "Local product changes based on 4ab6e89a4a07dba9d338bb4f252d9803df4f1491",
+      "locator": "fill_support_interface_with_walls"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/OrganicSupportRoadIntervals.hpp",
+      "sha256": "f546a36e7d1aabbc86a749eab44a857f517c650b5ec3ad2b21b6757fa450e289",
+      "commit": "Local product changes based on 4ab6e89a4a07dba9d338bb4f252d9803df4f1491",
+      "locator": "clip_to_deposited_roads"
+    }
+  ],
+  "verified_utc": "2026-12-12T16:24:38.498386+00:00",
+  "verification": {
+    "method": "Rebuilt Release and sliced a bracket with identical organic settings, using slim as a reference. Compared buffered extrusion components on every interface layer. Checked G-code bearing intervals and co-planar body intersections separately.",
+    "summary": "All 61 organic interface heights preserved. Layers with disjoint regions within one 0.408 mm line width fell from 23 to zero. Two existing bottom-on-model ledges with 5.759 mm of insufficient bearing remain unchanged. The separate large-format organic regression met the 20 percent bearing and 0.1 square mm body overlap checks.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-12T16:24:38.498386+00:00"
+  },
+  "status": "active",
+  "supersedes": [
+    "organic-bearing-preserve-centerlines"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

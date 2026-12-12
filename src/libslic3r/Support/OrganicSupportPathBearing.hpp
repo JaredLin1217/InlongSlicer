@@ -26,6 +26,10 @@
 
 namespace Slic3r::TreeSupport3D {
 
+// The same bearing allowance is used when reserving trunk space and when
+// planning the local width of a carrier below an interface.
+inline constexpr double organic_bearing_fraction = 0.20;
+
 // Bridge planning can query a whole component before it has a road. Such a
 // query must retain its explicit domain, rather than treating an empty contour
 // as an obstacle-free region.
