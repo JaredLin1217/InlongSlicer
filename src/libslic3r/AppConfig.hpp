@@ -48,6 +48,9 @@
 #define SETTING_OPENGL_PHONG_SMOOTH_NORMALS "opengl_phong_smooth_normals"
 #define SETTING_OPENGL_REALISTIC_PREVIEW "opengl_realistic_preview"
 #define SETTING_OPENGL_REALISTIC_GLOSS "opengl_realistic_gloss"
+#define SETTING_OPENGL_OUTLINE_PERSISTENT "opengl_outline_persistent"
+#define SETTING_OPENGL_OUTLINE_COLOR "opengl_outline_color"
+#define SETTING_OPENGL_SELECTION_OUTLINE_COLOR "opengl_selection_outline_color"
 
 #define SETTING_PLUGIN_PAGES_VISIBLE_COUNT "plugin_pages_visible_count"
 #define PLUGIN_PAGES_VISIBLE_COUNT_MIN 1
@@ -121,6 +124,10 @@ public:
 	std::string get_language_code();
 	std::string get_hms_host();
 	bool get_stealth_mode();
+	// The user's own setting, without the pre-wizard default.
+	bool get_stealth_mode_setting() { return get_bool("stealth_mode"); }
+	// Session state, not persisted.
+	void set_cloud_logged_in(bool logged_in) { m_cloud_logged_in = logged_in; }
 	bool get_hide_login_side_panel();
 
 	// Clear and reset to defaults.
@@ -490,6 +497,7 @@ private:
 	Semver                                                      m_orig_version;
 	// Whether the existing version is before system profiles & configuration updating
 	bool                                                        m_legacy_datadir;
+	bool                                                        m_cloud_logged_in{false};
 
 	std::string                                                 m_loading_path;
 

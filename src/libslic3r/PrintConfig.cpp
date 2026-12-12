@@ -356,6 +356,7 @@ static t_config_enum_values s_keys_map_InfillPattern {
     { "tpmsfk", ipTpmsFK },
     { "gyroid", ipGyroid },
     { "concentric", ipConcentric },
+    { "contourconcentric", ipContourConcentric },
     { "spiralinset", ipSpiralInset },
     { "hilbertcurve", ipHilbertCurve },
     { "archimedeanchords", ipArchimedeanChords },
@@ -420,6 +421,13 @@ static t_config_enum_values s_keys_map_SurfaceFillOrder{
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(SurfaceFillOrder)
 
 //Orca
+static t_config_enum_values s_keys_map_InfillStrategy{
+    { "default",      int(InfillStrategy::Default) },
+    { "crossing",     int(InfillStrategy::Crossing) },
+    { "non_crossing", int(InfillStrategy::NonCrossing) },
+};
+CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(InfillStrategy)
+
 static t_config_enum_values s_keys_map_AdaptiveInfillMode{
     { "disabled",       int(AdaptiveInfillMode::Disabled) },
     { "distance_warp",  int(AdaptiveInfillMode::DistanceWarp) },
@@ -1136,6 +1144,24 @@ void PrintConfigDef::init_common_params()
     def->gui_type = ConfigOptionDef::GUIType::one_string;
     def->set_default_value(new ConfigOptionString());
 
+    // The printer asset packs whose files bed_custom_model / bed_custom_texture refer to
+    // ("orcacloud-asset/<plugin id>/<file>"), by capability name. Plugin-backed, so the packs land in
+    // the printer preset's manifest and a machine without them is offered the install.
+    def = this->add("printer_asset_plugins", coStrings);
+    def->label = L("Printer asset plugins");
+    def->tooltip = L("Resource printer asset plugins whose bed model or texture this printer uses.");
+    def->mode = comDevelop;
+    def->plugin_type = "resource-printer-asset";
+    def->set_default_value(new ConfigOptionStrings());
+
+    // A printer preset's plugin manifest. It is kept apart from the process preset's "plugins": the
+    // full print config applies the printer preset last, so a shared key would replace that manifest.
+    def = this->add("printer_plugins", coStrings);
+    def->label = L("Printer plugins used");
+    def->tooltip = L("Plugin capabilities referenced by this printer preset, stored as name;uuid;capability.");
+    def->mode = comDevelop;
+    def->set_default_value(new ConfigOptionStrings());
+
     def = this->add("elefant_foot_compensation", coFloat);
     def->label = L("Elephant foot compensation");
     def->category = L("Quality");
@@ -1588,6 +1614,59 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionInt(0));
 
+    def = this->add("range_spiral_mode", coBool);
+    def->label = L("Spiral vase");
+    def->category = L("Others");
+    def->tooltip = L("When enabled on a height range modifier, this Z band is printed in spiral vase mode "
+                     "(single continuous wall, no infill or top solid layers). Use with wall loops = 1 and zero infill. "
+                     "Global Spiral vase in print settings overrides this. "
+                     "Unlike global Spiral vase, there are no solid bottom layers inside the band: spiral slicing starts on the first layer of the modifier. "
+                     "Place solid floors and walls in the print settings below the band; the slicer adds top solid layers on the last normal layer before the band.");
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("range_spiral_mode_smooth", coBool);
+    def->label = L("Smooth Spiral");
+    def->tooltip = L("Smooth Spiral smooths out X and Y moves as well, "
+                     "resulting in no visible seam at all, even in the XY directions on walls that are not vertical.");
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("range_spiral_max_xy_smoothing", coFloatOrPercent);
+    def->label = L("Max XY Smoothing");
+    // xgettext:no-c-format, no-boost-format
+    def->tooltip = L("Maximum distance to move points in XY to try to achieve a smooth spiral. "
+                     "If expressed as a %, it will be computed over nozzle diameter.");
+    def->sidetext = L("mm or %");
+    def->ratio_over = "nozzle_diameter";
+    def->min = 0;
+    def->max = 1000;
+    def->max_literal = 10;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloatOrPercent(200, true));
+
+    def = this->add("range_spiral_starting_flow_ratio", coFloat);
+    def->label = L("Spiral starting flow ratio");
+    // xgettext:no-c-format, no-boost-format
+    def->tooltip = L("Sets the starting flow ratio while transitioning from the last bottom layer to the spiral. "
+                    "Normally the spiral transition scales the flow ratio from 0% to 100% during the first loop "
+                    "which can in some cases lead to under extrusion at the start of the spiral.");
+    def->min = 0;
+    def->max = 1;
+    def->set_default_value(new ConfigOptionFloat(0));
+    def->mode = comAdvanced;
+
+    def = this->add("range_spiral_finishing_flow_ratio", coFloat);
+    def->label = L("Spiral finishing flow ratio");
+    // xgettext:no-c-format, no-boost-format
+    def->tooltip = L("Sets the finishing flow ratio while ending the spiral. "
+                    "Normally the spiral transition scales the flow ratio from 100% to 0% during the last loop "
+                    "which can in some cases lead to under extrusion at the end of the spiral.");
+    def->min = 0;
+    def->max = 1;
+    def->set_default_value(new ConfigOptionFloat(0));
+    def->mode = comAdvanced;
+
     def = this->add("gap_fill_target", coEnum);
     def->label = L("Apply gap fill");
     def->category = L("Strength");
@@ -1930,6 +2009,15 @@ void PrintConfigDef::init_fff_params()
     def->tooltip = L("Use only one wall on first layer, to give more space to the bottom infill pattern.");
     def->set_default_value(new ConfigOptionBool(false));
 
+    def = this->add("only_one_wall_bottom", coBool);
+    def->label = L("Only one wall on bottom surfaces");
+    def->category = L("Quality");
+    def->tooltip = L("Use only one wall on bottom surfaces above the first layer, such as the underside of a part or a ledge printed on "
+                     "supports, to give more space to the bottom infill pattern. Overhangs printed without supports lose their inner walls "
+                     "too.\n\nBottom surfaces narrower than the one wall threshold keep their walls.");
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(false));
+
     def = this->add("extra_perimeters_on_overhangs", coBool);
     def->label = L("Extra perimeters on overhangs");
     def->category = L("Quality");
@@ -2018,17 +2106,25 @@ void PrintConfigDef::init_fff_params()
                      "3. If artifacts still appear, enable Extrusion Rate Smoothing (ERS) to further smooth the flow transitions.\n\n"
                      "Note: When this option is enabled, overhang perimeters are treated like overhangs, meaning the overhang speed is "
                      "applied even if the overhanging perimeter is part of a bridge.\n"
-                     "For example, when the perimeters are 100% overhanging, with no wall supporting them from underneath, the 75% overhang speed will be applied, limited by the bridge speed.");
+                     "For example, when the perimeters are 100% overhanging, with no wall supporting them from underneath, the 75-87% overhang speed will be applied, limited by the bridge speed.");
     def->mode = comAdvanced;
     def->nullable = true;
     def->set_default_value(new ConfigOptionBoolsNullable{ false });
 
+    // xgettext:no-c-format, no-boost-format
+    const char *overhang_speed_tooltip = L("Speeds for walls that overhang the layer below, by how much of their line width overhangs. "
+                                           "The speed blends from the wall speed at 10% to each speed in turn, and reaches each one at the "
+                                           "top of its range.\n"
+                                           "Above 87%, the last speed holds while \"Slow down for curled perimeters\" is on. Otherwise the "
+                                           "speed blends into the external bridge speed at 100%.\n"
+                                           "A percentage is taken of the outer wall speed for outer walls, and of the inner wall speed for "
+                                           "inner walls. 0 keeps the wall speed at that point.");
+
     def = this->add("overhang_1_4_speed", coFloatsOrPercents);
-    def->label = "10%";
+    def->label = "10-25%";
     def->category = L("Speed");
-    def->full_label = "10%";
-    //def->tooltip = L("Speed for line of wall which has degree of overhang between 10% and 25% line width. "
-    //                 "0 means using original wall speed.");
+    def->full_label = "10-25%";
+    def->tooltip = overhang_speed_tooltip;
     def->sidetext = L("mm/s or %");
     def->ratio_over = "outer_wall_speed";
     def->min = 0;
@@ -2037,11 +2133,10 @@ void PrintConfigDef::init_fff_params()
     def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{FloatOrPercent(0, false)});
 
     def = this->add("overhang_2_4_speed", coFloatsOrPercents);
-    def->label = "25%";
+    def->label = "25-50%";
     def->category = L("Speed");
-    def->full_label = "25%";
-    //def->tooltip = L("Speed for line of wall which has degree of overhang between 25% and 50% line width. "
-    //                 "0 means using original wall speed.");
+    def->full_label = "25-50%";
+    def->tooltip = overhang_speed_tooltip;
     def->sidetext = L("mm/s or %");
     def->ratio_over = "outer_wall_speed";
     def->min = 0;
@@ -2050,11 +2145,10 @@ void PrintConfigDef::init_fff_params()
     def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{FloatOrPercent(0, false)});
 
     def = this->add("overhang_3_4_speed", coFloatsOrPercents);
-    def->label = "50%";
+    def->label = "50-75%";
     def->category = L("Speed");
-    def->full_label = "50%";
-    //def->tooltip = L("Speed for line of wall which has degree of overhang between 50% and 75% line width. "
-    //                 "0 means using original wall speed.");
+    def->full_label = "50-75%";
+    def->tooltip = overhang_speed_tooltip;
     def->sidetext = L("mm/s or %");
     def->ratio_over = "outer_wall_speed";
     def->min = 0;
@@ -2063,11 +2157,10 @@ void PrintConfigDef::init_fff_params()
     def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{FloatOrPercent(0, false)});
 
     def = this->add("overhang_4_4_speed", coFloatsOrPercents);
-    def->label = "75%";
+    def->label = "75-87%";
     def->category = L("Speed");
-    def->full_label = "75%";
-    //def->tooltip = L("Speed for line of wall which has degree of overhang between 75% and 100% line width. "
-    //                 "0 means using original wall speed.");
+    def->full_label = "75-87%";
+    def->tooltip = overhang_speed_tooltip;
     def->sidetext = L("mm/s or %");
     def->ratio_over = "outer_wall_speed";
     def->min = 0;
@@ -2081,7 +2174,7 @@ void PrintConfigDef::init_fff_params()
     def->tooltip = L("Speed of the externally visible bridge extrusions.\n\n"
                      "In addition, if Slow down for curled perimeters is disabled, "
                      "it will be the print speed of overhang walls that are supported by less than 13%, "
-                     "whether they are part of a bridge or an overhang.");
+                     "whether they are part of a bridge or an overhang.\n\nThe resulting speed is limited by the filament's \"Max volumetric speed\" and \"Max external volumetric speed\".");
     def->sidetext = L("mm/s");	// millimeters per second, CIS languages need translation
     def->min = 1;
     def->mode = comAdvanced;
@@ -2091,7 +2184,7 @@ void PrintConfigDef::init_fff_params()
     def = this->add("internal_bridge_speed", coFloatsOrPercents);
     def->label = L("Internal");
     def->category = L("Speed");
-    def->tooltip = L("Speed of internal bridges. If the value is expressed as a percentage, it will be calculated based on the bridge_speed. Default value is 150%.");
+    def->tooltip = L("Speed of internal bridges. If the value is expressed as a percentage, it will be calculated based on the bridge_speed. Default value is 150%.\n\nThe resulting speed is limited by the filament's \"Max volumetric speed\".");
     def->sidetext = L("mm/s or %");
     def->ratio_over = "bridge_speed";
     def->min = 1;
@@ -2321,6 +2414,15 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionBool(false));
 
+    def = this->add("brim_filament_id", coInt);
+    def->gui_type = ConfigOptionDef::GUIType::i_enum_open;
+    def->label = L("Brim");
+    def->category = L("Extruders");
+    def->tooltip = L("Filament to print the brim.\n\"Default\" prints it with the first filament that prints the object on the first layer.");
+    def->min = 0;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionInt(0));
+
     def = this->add("brim_ears", coBool);
     def->label = L("Brim ears");
     def->category = L("Support");
@@ -2343,9 +2445,10 @@ void PrintConfigDef::init_fff_params()
     def = this->add("brim_ears_detection_length", coFloat);
     def->label = L("Brim ear detection radius");
     def->category = L("Support");
-    def->tooltip = L("The geometry will be decimated before detecting sharp angles. "
-                     "This parameter indicates the minimum length of the deviation for the decimation.\n"
-                     "0 to deactivate.");
+    def->tooltip = L("The direction change at a corner is measured over a window of this length along the outline.\n"
+                     "The window grows while the outline keeps curving, so a rounded corner counts as one corner "
+                     "once its whole turn is seen.\n"
+                     "0 to measure the angle at every vertex without smoothing.");
     def->sidetext = L("mm");	// millimeters, CIS languages need translation
     def->min = 0;
     def->mode = comAdvanced;
@@ -2731,6 +2834,7 @@ void PrintConfigDef::init_fff_params()
     def->enum_values.push_back("rectilinear");
     def->enum_values.push_back("alignedrectilinear");
     def->enum_values.push_back("concentric");
+    def->enum_values.push_back("contourconcentric");
     def->enum_values.push_back("spiralinset");
     def->enum_values.push_back("hilbertcurve");
     def->enum_values.push_back("archimedeanchords");
@@ -2740,6 +2844,7 @@ void PrintConfigDef::init_fff_params()
     def->enum_labels.push_back(L("Rectilinear"));
     def->enum_labels.push_back(L("Aligned Rectilinear"));
     def->enum_labels.push_back(L("Concentric"));
+    def->enum_labels.push_back(L("Contour Concentric"));
     def->enum_labels.push_back(L("Spiral Inset"));
     def->enum_labels.push_back(L("Hilbert Curve"));
     def->enum_labels.push_back(L("Archimedean Chords"));
@@ -2799,6 +2904,47 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionEnum<TopSurfaceExpansionDirection>(TopSurfaceExpansionDirection::InwardAndOutward));
 
+    def = this->add("bottom_surface_expansion", coFloat);
+    def->label = L("Bottom surface expansion");
+    def->category = L("Strength");
+    def->tooltip = L("Expands the bottom surfaces above the first layer, bridges included, by this distance to connect distinct bottom surfaces and fill gaps.\n"
+                     "Useful for cases where a bottom surface is interrupted by the part it rests on, such as a plate printed over posts. "
+                     "Expanding it lets the bottom or bridge infill run across the posts as one continuous layer, anchored on them.\n"
+                     "A bottom surface never grows into a top surface.");
+    def->sidetext = L("mm");
+    def->min = 0;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0));
+
+    def = this->add("bottom_surface_expansion_margin", coFloat);
+    def->label = L("Bottom expansion wall margin");
+    def->category = L("Strength");
+    def->tooltip = L("Using “Bottom surface expansion” may cause a surface that did not previously touch the model's outer walls to now do so.\n"
+                     "This can cause contraction marks on the outer walls.\n"
+                     "By adding a small margin, this contraction will not occur directly on the walls, thereby preventing a visible mark.");
+    def->sidetext = L("mm");
+    def->min = 0;
+    def->max = 10;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0));
+
+    def = this->add("bottom_surface_expansion_direction", coEnum);
+    def->label = L("Bottom expansion direction");
+    def->category = L("Strength");
+    def->tooltip = L("Direction in which the bottom surface expansion grows.\n"
+                     " - Inward grows into the holes and gaps left by the parts a bottom surface rests on, such as posts under a plate.\n"
+                     " - Outward grows the outer edge of the surface further over the part it rests on, connecting surfaces that part separates.\n"
+                     " - Inward and Outward does both.");
+    def->enum_keys_map = &ConfigOptionEnum<TopSurfaceExpansionDirection>::get_enum_values();
+    def->enum_values.push_back("inward_and_outward");
+    def->enum_values.push_back("inward");
+    def->enum_values.push_back("outward");
+    def->enum_labels.push_back(L("Inward and Outward"));
+    def->enum_labels.push_back(L("Inward"));
+    def->enum_labels.push_back(L("Outward"));
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionEnum<TopSurfaceExpansionDirection>(TopSurfaceExpansionDirection::InwardAndOutward));
+
     def = this->add("bottom_surface_pattern", coEnum);
     def->label = L("Bottom surface pattern");
     def->category = L("Strength");
@@ -2823,7 +2969,7 @@ void PrintConfigDef::init_fff_params()
     def->label = L("Top surface fill order");
     def->category = L("Strength");
     def->tooltip = L("Direction in which top surfaces are filled when using a center-based pattern "
-                     "(Concentric, Spiral Inset, Archimedean Chords, Octagram Spiral).\n"
+                     "(Concentric, Contour Concentric, Spiral Inset, Archimedean Chords, Octagram Spiral).\n"
                      "Outward starts at the center of the surface, so any excess material is pushed "
                      "towards the edge where it is least visible. Inward starts at the edge and ends "
                      "with the tight curves at the center.\n"
@@ -2842,7 +2988,7 @@ void PrintConfigDef::init_fff_params()
     def->label = L("Bottom surface fill order");
     def->category = L("Strength");
     def->tooltip = L("Direction in which bottom surfaces are filled when using a center-based pattern "
-                     "(Concentric, Spiral Inset, Archimedean Chords, Octagram Spiral).\n"
+                     "(Concentric, Contour Concentric, Spiral Inset, Archimedean Chords, Octagram Spiral).\n"
                      "Inward starts each surface with the wider outer curves, which improves first layer "
                      "adhesion on build plates where the tight curves at the center may not stick. "
                      "Outward starts at the center, pushing any excess material towards the edge.\n"
@@ -2852,6 +2998,28 @@ void PrintConfigDef::init_fff_params()
     def->enum_labels = def_top_fill_order->enum_labels;
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionEnum<SurfaceFillOrder>(SurfaceFillOrder::Default));
+
+    def = this->add("top_surface_global_fill", coBool);
+    def->label = L("Top surface global fill");
+    def->category = L("Strength");
+    def->tooltip = L("Fills each top surface in a single sweep across its holes, instead of filling the areas around the "
+                     "holes one after the other. This avoids a visible line where those areas meet, but the extra travel "
+                     "takes longer.\n"
+                     "Available for the Monotonic line, Rectilinear, Aligned Rectilinear, Contour Concentric, "
+                     "Archimedean Chords and Octagram Spiral patterns. The Outward and Inward fill orders already print this way.");
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("bottom_surface_global_fill", coBool);
+    def->label = L("Bottom surface global fill");
+    def->category = L("Strength");
+    def->tooltip = L("Fills each bottom surface in a single sweep across its holes, instead of filling the areas around the "
+                     "holes one after the other. This avoids a visible line where those areas meet, but the extra travel "
+                     "takes longer.\n"
+                     "Available for the Monotonic line, Rectilinear, Aligned Rectilinear, Contour Concentric, "
+                     "Archimedean Chords and Octagram Spiral patterns. The Outward and Inward fill orders already print this way.");
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(false));
 
 	def                = this->add("internal_solid_infill_pattern", coEnum);
     def->label         = L("Internal solid infill pattern");
@@ -2877,7 +3045,7 @@ void PrintConfigDef::init_fff_params()
     def = this->add("outer_wall_speed", coFloats);
     def->label = L("Outer wall");
     def->category = L("Speed");
-    def->tooltip = L("This is the printing speed for the outer walls of parts. These are generally printed slower than inner walls for higher quality.");
+    def->tooltip = L("This is the printing speed for the outer walls of parts. These are generally printed slower than inner walls for higher quality.\n\nThe resulting speed is limited by the filament's \"Max volumetric speed\" and \"Max external volumetric speed\".");
     def->sidetext = L("mm/s");	// millimeters per second, CIS languages need translation
     def->min = 1;
     def->mode = comAdvanced;
@@ -2889,7 +3057,7 @@ void PrintConfigDef::init_fff_params()
     def->category = L("Speed");
     def->tooltip = L("This separate setting will affect the speed of perimeters having radius <= small_perimeter_threshold "
                    "(usually holes). If expressed as percentage (for example: 80%) it will be calculated "
-                   "on the outer wall speed setting above.");
+                   "on the outer wall speed setting above.\n\nThe resulting speed is limited by the filament's \"Max volumetric speed\" and, on outer walls, \"Max external volumetric speed\".");
     def->sidetext = L("mm/s or %");
     def->ratio_over = "outer_wall_speed";
     def->min = 1;
@@ -2912,7 +3080,7 @@ void PrintConfigDef::init_fff_params()
     def->category = L("Speed");
     def->tooltip = L("Same as \"Small perimeters\", but for supports. "
                     "This separate setting will affect the speed of support for areas <= `small_support_perimeter_threshold`. "
-                    "If expressed as a percentage (for example: 80%), it will be calculated on the support or support interface speed setting above.");
+                    "If expressed as a percentage (for example: 80%), it will be calculated on the support or support interface speed setting above.\n\nThe resulting speed is limited by the filament's \"Max volumetric speed\".");
     def->sidetext = L("mm/s or %");
     def->ratio_over = "support_speed";
     def->min = 1;
@@ -2927,6 +3095,168 @@ void PrintConfigDef::init_fff_params()
     def->min = 0;
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloatsNullable{0});
+
+    def = this->add("enable_volumetric_speeds", coBool);
+    def->label = L("Volumetric speeds");
+    def->category = L("Speed");
+    def->tooltip = L("Set the speed of each feature as a volumetric flow (mm³/s) instead of a linear speed (mm/s). "
+                     "Each line is then printed at its feature's flow divided by the line's cross section, so lines of different "
+                     "width or height extrude the same flow. A volumetric speed expressed as a percentage is calculated on the "
+                     "filament's \"Max volumetric speed\", which still limits every speed, as \"Max external volumetric speed\" "
+                     "does for the visible features.\n\n"
+                     "Small perimeter, overhang, ironing and travel speeds keep their own settings, applied over the resulting "
+                     "speeds. Calibration prints ignore this option.");
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(false));
+
+    // Inlong: named *_volumetric_flow because outer_wall_volumetric_speed is already a custom G-code placeholder.
+    const char *flow_tooltip = L("Volumetric flow of this feature when volumetric speeds are enabled. If expressed as a percentage, "
+                                 "it is calculated on the filament's \"Max volumetric speed\".\n\n"
+                                 "The resulting speed is limited by the filament's \"Max volumetric speed\".");
+    const char *walls_flow_tooltip = L("Volumetric flow of this feature when volumetric speeds are enabled. If expressed as a percentage, "
+                                       "it is calculated on the filament's \"Max volumetric speed\".\n\n"
+                                       "The resulting speed is limited by the filament's \"Max volumetric speed\" and, on outer walls, "
+                                       "\"Max external volumetric speed\".");
+    const char *external_flow_tooltip = L("Volumetric flow of this feature when volumetric speeds are enabled. If expressed as a percentage, "
+                                          "it is calculated on the filament's \"Max volumetric speed\".\n\n"
+                                          "The resulting speed is limited by the filament's \"Max volumetric speed\" and "
+                                          "\"Max external volumetric speed\".");
+    const char *top_flow_tooltip = L("Volumetric flow of this feature when volumetric speeds are enabled. If expressed as a percentage, "
+                                     "it is calculated on the filament's \"Max volumetric speed\".\n\n"
+                                     "The resulting speed is limited by the filament's \"Max volumetric speed\" and, unless the surface "
+                                     "is ironed, \"Max external volumetric speed\".");
+
+    def = this->add("initial_layer_volumetric_flow", coFloatsOrPercents);
+    def->label = L("First layer");
+    def->full_label = L("First layer volumetric speed");
+    def->category = L("Speed");
+    def->tooltip = walls_flow_tooltip;
+    def->sidetext = L(u8"mm³/s or %");	// cubic millimeters per second, CIS languages need translation
+    def->min = 0.1;
+    def->mode = comAdvanced;
+    def->nullable = true;
+    def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{FloatOrPercent(25, true)});
+
+    def = this->add("initial_layer_infill_volumetric_flow", coFloatsOrPercents);
+    def->label = L("First layer infill");
+    def->full_label = L("First layer infill volumetric speed");
+    def->category = L("Speed");
+    def->tooltip = flow_tooltip;
+    def->sidetext = L(u8"mm³/s or %");	// cubic millimeters per second, CIS languages need translation
+    def->min = 0.1;
+    def->mode = comAdvanced;
+    def->nullable = true;
+    def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{FloatOrPercent(50, true)});
+
+    def = this->add("outer_wall_volumetric_flow", coFloatsOrPercents);
+    def->label = L("Outer wall");
+    def->full_label = L("Outer wall volumetric speed");
+    def->category = L("Speed");
+    def->tooltip = external_flow_tooltip;
+    def->sidetext = L(u8"mm³/s or %");	// cubic millimeters per second, CIS languages need translation
+    def->min = 0.1;
+    def->mode = comAdvanced;
+    def->nullable = true;
+    def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{FloatOrPercent(50, true)});
+
+    def = this->add("inner_wall_volumetric_flow", coFloatsOrPercents);
+    def->label = L("Inner wall");
+    def->full_label = L("Inner wall volumetric speed");
+    def->category = L("Speed");
+    def->tooltip = flow_tooltip;
+    def->sidetext = L(u8"mm³/s or %");	// cubic millimeters per second, CIS languages need translation
+    def->min = 0.1;
+    def->mode = comAdvanced;
+    def->nullable = true;
+    def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{FloatOrPercent(100, true)});
+
+    def = this->add("sparse_infill_volumetric_flow", coFloatsOrPercents);
+    def->label = L("Sparse infill");
+    def->full_label = L("Sparse infill volumetric speed");
+    def->category = L("Speed");
+    def->tooltip = flow_tooltip;
+    def->sidetext = L(u8"mm³/s or %");	// cubic millimeters per second, CIS languages need translation
+    def->min = 0.1;
+    def->mode = comAdvanced;
+    def->nullable = true;
+    def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{FloatOrPercent(100, true)});
+
+    def = this->add("internal_solid_infill_volumetric_flow", coFloatsOrPercents);
+    def->label = L("Internal solid infill");
+    def->full_label = L("Internal solid infill volumetric speed");
+    def->category = L("Speed");
+    def->tooltip = flow_tooltip;
+    def->sidetext = L(u8"mm³/s or %");	// cubic millimeters per second, CIS languages need translation
+    def->min = 0.1;
+    def->mode = comAdvanced;
+    def->nullable = true;
+    def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{FloatOrPercent(100, true)});
+
+    def = this->add("top_surface_volumetric_flow", coFloatsOrPercents);
+    def->label = L("Top surface");
+    def->full_label = L("Top surface volumetric speed");
+    def->category = L("Speed");
+    def->tooltip = top_flow_tooltip;
+    def->sidetext = L(u8"mm³/s or %");	// cubic millimeters per second, CIS languages need translation
+    def->min = 0.1;
+    def->mode = comAdvanced;
+    def->nullable = true;
+    def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{FloatOrPercent(50, true)});
+
+    def = this->add("gap_infill_volumetric_flow", coFloatsOrPercents);
+    def->label = L("Gap infill");
+    def->full_label = L("Gap infill volumetric speed");
+    def->category = L("Speed");
+    def->tooltip = flow_tooltip;
+    def->sidetext = L(u8"mm³/s or %");	// cubic millimeters per second, CIS languages need translation
+    def->min = 0.1;
+    def->mode = comAdvanced;
+    def->nullable = true;
+    def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{FloatOrPercent(50, true)});
+
+    def = this->add("support_volumetric_flow", coFloatsOrPercents);
+    def->label = L("Support");
+    def->full_label = L("Support volumetric speed");
+    def->category = L("Speed");
+    def->tooltip = flow_tooltip;
+    def->sidetext = L(u8"mm³/s or %");	// cubic millimeters per second, CIS languages need translation
+    def->min = 0.1;
+    def->mode = comAdvanced;
+    def->nullable = true;
+    def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{FloatOrPercent(100, true)});
+
+    def = this->add("support_interface_volumetric_flow", coFloatsOrPercents);
+    def->label = L("Support interface");
+    def->full_label = L("Support interface volumetric speed");
+    def->category = L("Speed");
+    def->tooltip = flow_tooltip;
+    def->sidetext = L(u8"mm³/s or %");	// cubic millimeters per second, CIS languages need translation
+    def->min = 0.1;
+    def->mode = comAdvanced;
+    def->nullable = true;
+    def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{FloatOrPercent(50, true)});
+
+    def = this->add("bridge_volumetric_flow", coFloatsOrPercents);
+    def->label = L("External");
+    def->full_label = L("External bridge volumetric speed");
+    def->category = L("Speed");
+    def->tooltip = external_flow_tooltip;
+    def->sidetext = L(u8"mm³/s or %");	// cubic millimeters per second, CIS languages need translation
+    def->min = 0.1;
+    def->mode = comAdvanced;
+    def->nullable = true;
+    def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{FloatOrPercent(25, true)});
+
+    def = this->add("internal_bridge_volumetric_flow", coFloatsOrPercents);
+    def->label = L("Internal");
+    def->full_label = L("Internal bridge volumetric speed");
+    def->category = L("Speed");
+    def->tooltip = flow_tooltip;
+    def->sidetext = L(u8"mm³/s or %");	// cubic millimeters per second, CIS languages need translation
+    def->min = 0.1;
+    def->mode = comAdvanced;
+    def->nullable = true;
+    def->set_default_value(new ConfigOptionFloatsOrPercentsNullable{FloatOrPercent(40, true)});
 
     def = this->add("wall_sequence", coEnum);
     def->label = L("Walls printing order");
@@ -3365,6 +3695,17 @@ void PrintConfigDef::init_fff_params()
     def->min = 0;
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloats { 2. });
+
+    def = this->add("filament_max_external_volumetric_speed", coFloats);
+    def->label = L("Max external volumetric speed");
+    def->tooltip = L("Lower volumetric speed limit for the visible external features: outer walls, external bridges and overhang walls, "
+                     "and top surfaces that are not ironed. It applies on top of the max volumetric speed. 0 means no extra limit.\n\n"
+                     "Set it to the highest flow at which this material still prints glossy, to keep the surface finish while the "
+                     "rest of the print runs at the max volumetric speed.");
+    def->sidetext = L(u8"mm³/s");	// cubic millimeters per second, CIS languages need translation
+    def->min = 0;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloats { 0. });
 
     def = this->add("machine_load_filament_time", coFloat);
     def->label = L("Filament load time");
@@ -3897,6 +4238,26 @@ void PrintConfigDef::init_fff_params()
     def->max = 10; // Maximum number of lines for infill pattern
     def->set_default_value(new ConfigOptionInt(1));
 
+    def             = this->add("sparse_infill_strategy", coEnum);
+    def->label      = L("Sparse infill strategy");
+    def->category   = L("Strength");
+    def->tooltip    = L("How the lines of the Grid, Triangles, Tri-hexagon, Cubic, Quarter Cubic, Adaptive Cubic and "
+                        "Support Cubic patterns meet.\n"
+                        " - Default: crossing with a single line, non-crossing with multiline infill.\n"
+                        " - Crossing: the lines run straight across each other. With multiline infill, the lines of two "
+                        "walls overlap where they cross.\n"
+                        " - Non-crossing: the lines turn back where they meet instead of crossing, so the walls touch "
+                        "without overlapping.");
+    def->enum_keys_map = &ConfigOptionEnum<InfillStrategy>::get_enum_values();
+    def->enum_values.push_back("default");
+    def->enum_values.push_back("crossing");
+    def->enum_values.push_back("non_crossing");
+    def->enum_labels.push_back(L("Default"));
+    def->enum_labels.push_back(L("Crossing"));
+    def->enum_labels.push_back(L("Non-crossing"));
+    def->mode       = comExpert;
+    def->set_default_value(new ConfigOptionEnum<InfillStrategy>(InfillStrategy::Default));
+
     def             = this->add("adaptive_infill_mode", coEnum);
     def->label      = L("Adaptive density (experimental)");
     def->category   = L("Strength");
@@ -4249,7 +4610,7 @@ void PrintConfigDef::init_fff_params()
 
     def = this->add("initial_layer_speed", coFloats);
     def->label = L("First layer");
-    def->tooltip = L("This is the speed for the walls and brim of the first layer.");
+    def->tooltip = L("This is the speed for the walls and brim of the first layer.\n\nThe resulting speed is limited by the filament's \"Max volumetric speed\" and, on outer walls, \"Max external volumetric speed\".");
     def->sidetext = L("mm/s");	// millimeters per second, CIS languages need translation
     def->min = 1;
     def->mode = comAdvanced;
@@ -4258,7 +4619,7 @@ void PrintConfigDef::init_fff_params()
 
     def = this->add("initial_layer_infill_speed", coFloats);
     def->label = L("First layer infill");
-    def->tooltip = L("This is the speed for the first layer except for walls and brim, such as infill, gap fill and support.");
+    def->tooltip = L("This is the speed for the first layer except for walls and brim, such as infill, gap fill and support.\n\nThe resulting speed is limited by the filament's \"Max volumetric speed\".");
     def->sidetext = L("mm/s");	// millimeters per second, CIS languages need translation
     def->min = 1;
     def->mode = comAdvanced;
@@ -4588,7 +4949,7 @@ void PrintConfigDef::init_fff_params()
     def = this->add("gap_infill_speed", coFloats);
     def->label = L("Gap infill");
     def->category = L("Speed");
-    def->tooltip = L("This is the speed for gap infill. Gaps usually have irregular line width and should be printed more slowly.");
+    def->tooltip = L("This is the speed for gap infill. Gaps usually have irregular line width and should be printed more slowly.\n\nThe resulting speed is limited by the filament's \"Max volumetric speed\".");
     def->sidetext = L("mm/s");	// millimeters per second, CIS languages need translation
     def->min = 1;
     def->mode = comAdvanced;
@@ -5258,7 +5619,7 @@ void PrintConfigDef::init_fff_params()
     def = this->add("sparse_infill_speed", coFloats);
     def->label = L("Sparse infill");
     def->category = L("Speed");
-    def->tooltip = L("This is the speed for internal sparse infill.");
+    def->tooltip = L("This is the speed for internal sparse infill.\n\nThe resulting speed is limited by the filament's \"Max volumetric speed\".");
     def->sidetext = L("mm/s");	// millimeters per second, CIS languages need translation
     def->min = 1;
     def->mode = comAdvanced;
@@ -5425,7 +5786,7 @@ void PrintConfigDef::init_fff_params()
     def = this->add("ironing_speed", coFloat);
     def->label = L("Ironing speed");
     def->category = L("Quality");
-    def->tooltip = L("This is the print speed for ironing lines.");
+    def->tooltip = L("This is the print speed for ironing lines.\n\nThe resulting speed is limited by the filament's \"Max volumetric speed\".");
     def->sidetext = L("mm/s");	// millimeters per second, CIS languages need translation
     def->min = 1;
     def->mode = comAdvanced;
@@ -5554,17 +5915,19 @@ void PrintConfigDef::init_fff_params()
     def->set_default_value(new ConfigOptionBool(false));
 
     def = this->add("small_area_infill_flow_compensation_model", coStrings);
+    def->gui_type = ConfigOptionDef::GUIType::curve;
     def->label = L("Flow Compensation Model");
     def->tooltip = L(
         "Flow Compensation Model, used to adjust the flow for small infill "
-        "areas. The model is expressed as a comma separated pair of values for "
-        "extrusion length and flow correction factor. Each pair is on a "
-        "separate line, followed by a semicolon, in the following format: \"1.234, 5.678;\"");
+        "areas. The model is a curve through points, each a pair of an "
+        "extrusion length in mm and a flow correction factor. An extrusion "
+        "gets the factor the curve gives for its length. The points are "
+        "edited on a graph or in a table in the editor that the button opens.");
     def->mode = comAdvanced;
     def->gui_flags = "serialized";
+    // Edited in a dialog, not in a text box. Still marked as multi-line text for
+    // scripts/inlong_profile_tool.py, which reads this mark from this file.
     def->multiline = true;
-    def->full_width = true;
-    def->height = 15;
     def->set_default_value(new ConfigOptionStrings{"0,0", "\n0.2,0.4444", "\n0.4,0.6145", "\n0.6,0.7059", "\n0.8,0.7619", "\n1.5,0.8571", "\n2,0.8889", "\n3,0.9231", "\n5,0.9520", "\n10,1"});
 
     def = this->add("has_scarf_joint_seam", coBool);
@@ -6160,7 +6523,7 @@ void PrintConfigDef::init_fff_params()
     def = this->add("inner_wall_speed", coFloats);
     def->label = L("Inner wall");
     def->category = L("Speed");
-    def->tooltip = L("This is the speed for inner walls.");
+    def->tooltip = L("This is the speed for inner walls.\n\nThe resulting speed is limited by the filament's \"Max volumetric speed\".");
     def->sidetext = L("mm/s");	// millimeters per second, CIS languages need translation
     def->aliases = { "perimeter_feed_rate" };
     def->min = 1;
@@ -6958,6 +7321,17 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionBool(false));
 
+    def = this->add("retract_after_outer_wall", coBool);
+    def->label = L("Retract after outer wall");
+    def->category = L("Quality");
+    def->tooltip = L("Always retract when the nozzle leaves an outer wall, even if the travel is shorter than the "
+                     "travel distance threshold.\n\n"
+                     "Without a retraction, a very short travel, for example to gap infill inside a thin wall, can drag "
+                     "the end of the outer wall inward and leave a visible dent at the seam.");
+    // Inlong: on for everyone, hidden from the regular UI until long-term tests settle it.
+    def->mode = comDevelop;
+    def->set_default_value(new ConfigOptionBool(true));
+
     def = this->add("wipe_speed", coFloatOrPercent);
     def->label = L("Wipe speed");
     def->category = L("Speed");
@@ -7118,7 +7492,7 @@ void PrintConfigDef::init_fff_params()
     def = this->add("internal_solid_infill_speed", coFloats);
     def->label = L("Internal solid infill");
     def->category = L("Speed");
-    def->tooltip = L("This is the speed for internal solid infill, not including the top or bottom surface.");
+    def->tooltip = L("This is the speed for internal solid infill, not including the top or bottom surface.\n\nThe resulting speed is limited by the filament's \"Max volumetric speed\".");
     def->sidetext = L("mm/s");	// millimeters per second, CIS languages need translation
     def->min = 1;
     def->mode = comAdvanced;
@@ -7127,7 +7501,7 @@ void PrintConfigDef::init_fff_params()
 
     def = this->add("spiral_mode", coBool);
     def->label = L("Spiral vase");
-    def->tooltip = L("This enables spiraling, which smooths out the Z moves of the outer contour and turns a solid model into a single walled print with solid bottom layers. The final generated model has no seam.");
+    def->tooltip = L("This enables spiraling, which smooths out the Z moves of the outer contour and turns a solid model into a single walled print with solid bottom layers. The final generated model has no seam. Global Spiral vase overrides height-range spiral modifiers.");
     def->mode = comSimple;
     def->set_default_value(new ConfigOptionBool(false));
 
@@ -7857,7 +8231,7 @@ void PrintConfigDef::init_fff_params()
     def = this->add("support_interface_speed", coFloats);
     def->label = L("Support interface");
     def->category = L("Speed");
-    def->tooltip = L("This is the speed for support interfaces.");
+    def->tooltip = L("This is the speed for support interfaces.\n\nThe resulting speed is limited by the filament's \"Max volumetric speed\".");
     def->sidetext = L("mm/s");	// millimeters per second, CIS languages need translation
     def->min = 1;
     def->mode = comAdvanced;
@@ -7967,7 +8341,7 @@ void PrintConfigDef::init_fff_params()
     def = this->add("support_speed", coFloats);
     def->label = L("Support");
     def->category = L("Speed");
-    def->tooltip = L("This is the speed for support.");
+    def->tooltip = L("This is the speed for support.\n\nThe resulting speed is limited by the filament's \"Max volumetric speed\".");
     def->sidetext = L("mm/s");	// millimeters per second, CIS languages need translation
     def->min = 1;
     def->mode = comAdvanced;
@@ -8551,7 +8925,7 @@ void PrintConfigDef::init_fff_params()
     def = this->add("top_surface_speed", coFloats);
     def->label = L("Top surface");
     def->category = L("Speed");
-    def->tooltip = L("This is the speed for solid top surface infill.");
+    def->tooltip = L("This is the speed for solid top surface infill.\n\nThe resulting speed is limited by the filament's \"Max volumetric speed\" and, unless the surface is ironed, \"Max external volumetric speed\".");
     def->sidetext = L("mm/s");	// millimeters per second, CIS languages need translation
     def->min = 1;
     def->mode = comAdvanced;
@@ -10270,6 +10644,9 @@ void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &va
         }
     } else if (opt_key == "overhang_fan_threshold" && value == "5%") {
         value = "10%";
+    } else if ((opt_key == "top_surface_pattern" || opt_key == "bottom_surface_pattern" || opt_key == "internal_solid_infill_pattern") &&
+               value == "globalmonotonicline") { // Bambu Studio
+        value = "monotonicline";
     } else if( opt_key == "wall_infill_order" ) {
         if (value == "inner wall/outer wall/infill" || value == "infill/inner wall/outer wall") {
             opt_key = "wall_sequence";
@@ -10541,6 +10918,18 @@ std::set<std::string> print_options_with_variant = {
     "gap_infill_speed",
     "support_speed",
     "support_interface_speed",
+    "initial_layer_volumetric_flow", //coFloatsOrPercents
+    "initial_layer_infill_volumetric_flow",
+    "outer_wall_volumetric_flow",
+    "inner_wall_volumetric_flow",
+    "sparse_infill_volumetric_flow",
+    "internal_solid_infill_volumetric_flow",
+    "top_surface_volumetric_flow",
+    "gap_infill_volumetric_flow",
+    "support_volumetric_flow",
+    "support_interface_volumetric_flow",
+    "bridge_volumetric_flow",
+    "internal_bridge_volumetric_flow",
     "travel_speed",
     "travel_speed_z",
     "initial_layer_travel_speed",
@@ -10571,6 +10960,7 @@ std::set<std::string> print_options_with_variant = {
 std::set<std::string> filament_options_with_variant = {
     "filament_flow_ratio",
     "filament_max_volumetric_speed",
+    "filament_max_external_volumetric_speed",
     // Per-variant ramming / pre-cooling / nozzle-change filament overrides
     "filament_ramming_volumetric_speed",
     "filament_pre_cooling_temperature",
@@ -11854,6 +12244,20 @@ void normalize_filament_values_to_variants(DynamicPrintConfig &config)
         for (size_t variant = 0; variant < self_index->size(); ++variant)
             opt->set_at(source.get(), variant, variant_index[variant]);
     }
+}
+
+void ensure_filament_variant_columns(DynamicPrintConfig &config, size_t filament_count)
+{
+    const auto *columns = config.option<ConfigOptionInts>("filament_self_index");
+    // Anything but 1..N is a multi-variant layout, or one that omits a filament.
+    if (columns == nullptr || columns->size() != filament_count)
+        return;
+    for (size_t filament = 0; filament < filament_count; ++filament)
+        if (columns->values[filament] != int(filament) + 1)
+            return;
+    auto *variants = config.option<ConfigOptionStrings>("filament_extruder_variant", true);
+    if (variants->size() < filament_count)
+        variants->values.resize(filament_count, get_extruder_variant_string(etDirectDrive, nvtStandard));
 }
 
 void set_filament_dev_options(DynamicPrintConfig &config, const std::vector<const DynamicPrintConfig *> &filament_configs)
@@ -13577,9 +13981,43 @@ CLIMiscConfigDef::CLIMiscConfigDef()
     def->tooltip = L("Load and store settings at the given directory. This is useful for maintaining different profiles or including configurations from a network storage.");
 
 
+    def = this->add("mcp", coBool);
+    def->label = L("MCP server");
+    def->tooltip = L("Start the MCP server for AI agents on 127.0.0.1 for this run, whatever the preference says.");
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("mcp_port", coInt);
+    def->label = L("MCP server port");
+    def->tooltip = L("Start the MCP server for this run on this port, as --mcp does. 0 takes the port from the preference, or 13619.");
+    def->cli_params = "port";
+    def->min = 0;
+    def->max = 65535;
+    def->set_default_value(new ConfigOptionInt(0));
+
+    def = this->add("mcp_stdio", coBool);
+    def->label = L("MCP stdio bridge");
+    def->tooltip = L("Act as an MCP server on standard input and output for clients that cannot use HTTP, forwarding to the running InlongSlicer (started with --mcp when none answers).");
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("run", coString);
+    def->label = L("Run a replay or script");
+    def->tooltip = L("Run a replay (.json) or a Python script (.py) once the GUI is ready, then exit: 0 when it passed or finished, 1 when a step failed or the script did not finish, 2 when the file is invalid or cannot be read.");
+    def->cli_params = "file";
+    def->set_default_value(new ConfigOptionString());
+
+    def = this->add("unrestricted_scripts", coBool);
+    def->label = L("Unrestricted Python scripts");
+    def->tooltip = L("Let Python scripts bypass the permission checks for this run, whatever the preference says.");
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("cad", coBool);
+    def->label = L("Design tab");
+    def->tooltip = L("Show the Design tab and offer its commands for this run, whatever the CAD feature preference says.");
+    def->set_default_value(new ConfigOptionBool(false));
+
     def = this->add("outputdir", coString);
     def->label = L("Output directory");
-    def->tooltip = L("This is the output directory for exported files.");
+    def->tooltip = L("This is the output directory for exported files. With --run, it is where the run's files go: a replay's result.json and screenshots, and the files saved without a path.");
     def->cli_params = "dir";
     def->set_default_value(new ConfigOptionString());
 
@@ -13831,9 +14269,9 @@ PrintStatisticsConfigDef::PrintStatisticsConfigDef()
     def->label = L("Print time (normal mode)");
     def->tooltip = L("Estimated print time when printed in normal mode (i.e. not in silent mode). Same as normal_print_time.");
 
-    //def = this->add("printing_filament_types", coString);
-    //def->label = L("Used filament types");
-    //def->tooltip = L("Comma-separated list of all filament types used during the print.");
+    def = this->add("printing_filament_types", coString);
+    def->label = L("Used filament types");
+    def->tooltip = L("Underscore-separated list of all filament types used during the print.");
 
     def = this->add("silent_print_time", coString);
     def->label = L("Print time (silent mode)");
@@ -14284,6 +14722,45 @@ Points get_bed_shape(const PrintConfig &cfg, bool use_share)
 
 Points get_bed_shape(const SLAPrinterConfig &cfg) { return to_points(make_counter_clockwise(cfg.printable_area.values)); }
 
+bool is_valid_bed_exclude_area(const Pointfs &points)
+{
+    if (points.size() < 3)
+        return false;
+
+    for (const Vec2d &point : points) {
+        if (!std::isfinite(point.x()) || !std::isfinite(point.y()))
+            return false;
+    }
+
+    const Polygon polygon = Polygon::new_scale(points);
+    const Points &vertices = polygon.points;
+    if (polygon.area() == 0.0)
+        return false;
+
+    const auto edges_cross = [](const Point &first_start, const Point &first_end,
+                                const Point &second_start, const Point &second_end) {
+        const int first_start_side = int128::orient(first_start, first_end, second_start);
+        const int first_end_side = int128::orient(first_start, first_end, second_end);
+        const int second_start_side = int128::orient(second_start, second_end, first_start);
+        const int second_end_side = int128::orient(second_start, second_end, first_end);
+        return first_start_side != 0 && first_end_side != 0 &&
+               second_start_side != 0 && second_end_side != 0 &&
+               first_start_side != first_end_side && second_start_side != second_end_side;
+    };
+
+    const size_t count = vertices.size();
+    for (size_t idx = 0; idx + 2 < count; ++idx) {
+        const size_t end = idx == 0 ? count - 1 : count;
+        for (size_t other = idx + 2; other < end; ++other) {
+            if (edges_cross(
+                    vertices[idx], vertices[idx + 1], vertices[other], vertices[(other + 1) % count]))
+                return false;
+        }
+    }
+
+    return true;
+}
+
 namespace {
 
 static bool looks_like_bed_exclusion_volume_syntax(const std::string &value)
@@ -14359,15 +14836,13 @@ static std::optional<Polygon> parse_exclude_polygon_points(const std::string &po
             return std::nullopt;
         points.emplace_back(x, y);
     }
-    if (points.size() < 3)
+    if (!is_valid_bed_exclude_area(points))
         return std::nullopt;
 
     Polygon polygon;
     polygon.points.reserve(points.size());
     for (const Vec2d &pt : points)
         polygon.points.emplace_back(scale_(pt.x()), scale_(pt.y()));
-    if (polygon.area() == 0.0)
-        return std::nullopt;
     polygon.make_counter_clockwise();
     return polygon;
 }
@@ -14377,7 +14852,7 @@ static void append_legacy_bed_exclude_regions(
     const Pointfs &legacy_points,
     const double printable_height)
 {
-    if (legacy_points.size() < 3)
+    if (!is_valid_bed_exclude_area(legacy_points))
         return;
 
     Polygon polygon;

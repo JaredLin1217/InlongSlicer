@@ -159,7 +159,7 @@ function HandleStudio( pVal )
   }
 }
 
-/*---- OrcaCloud opens as a native pane beside this page, so the shell only switches its
+/*---- InlongCloud opens as a native pane beside this page, so the shell only switches its
       own cloud-mode state and asks the app to show or hide that pane (WebViewPanel::set_cloud_mode). ----*/
 var m_CloudMode=false;
 
@@ -362,8 +362,9 @@ function ShowRecentFileList( pList )
 		//let sShortName=sPath.substring(index+1,sPath.length);
 
 		let isExist  = !isNaN(sTime[0]); // its a valid file with time stamp
-		let btnStyle = isExist ? "ButtonStyleConfirm" : "ButtonStyleDisabled";
+		let btnStyle = isExist ? "ButtonStyleConfirm" : "ButtonStyleRegular";
 		let btnPath  = isExist ? sPath : ""; // blank path will disable btn event
+		let btnDisabled = isExist ? "" : " disabled"; // shared button styles dim [disabled]
 		
 		let sBadge=sPublished? '<span class="FilePublishedBadge">'+T("published_badge", "PUB")+'</span>':'';
 		let sLogoBadge=sPublished? '<img class="FileLogoBadge" src="../../images/InlongSlicer_gradient_circle.svg" alt="" />':'';
@@ -374,7 +375,7 @@ function ShowRecentFileList( pList )
 						'<div class="FileNamePack">'+sBadge+'<div class="FileName TextS1">'+sName+'</div></div>'+
 						'<div class="FileDate">'+sTime+'</div>'+
 						'<div class="FileActions">'+
-							'<div class="FileActionsReveal '+btnStyle+' ButtonTypeWindow trans" fpath="'+btnPath+'" data-i18n="show_in_folder">Show in folder</div>'+
+							'<div class="FileActionsReveal '+btnStyle+' ButtonTypeWindow trans" fpath="'+btnPath+'"'+btnDisabled+' data-i18n="show_in_folder">Show in folder</div>'+
 							'<div class="FileActionsRemove ButtonStyleAlert ButtonTypeWindow" fpath="'+sPath+'">'+
 								'<div class="icon16"/></div>'+
 							'</div>'+

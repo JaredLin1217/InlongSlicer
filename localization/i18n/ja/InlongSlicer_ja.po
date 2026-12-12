@@ -43287,3 +43287,551 @@ msgid ""
 "Air filtration/Exhaust Fan\n"
 "Did you know that Inlong Slicer can support Air filtration/Exhaust Fan?"
 msgstr ""
+
+# AI Translated
+msgid "Updates are available for your OrcaCloud plugins."
+msgstr "OrcaCloudプラグインの更新があります。"
+
+# AI Translated
+msgid "Some imported objects contain modifiers or parts with individual settings. They are shown as assemblies so that these settings remain visible."
+msgstr "インポートした一部のオブジェクトには、個別の設定を持つモディファイアまたはパーツが含まれています。これらの設定を確認できるよう、アセンブリとして表示されます。"
+
+# AI Translated
+msgid "Geometry import"
+msgstr "ジオメトリのインポート"
+
+# AI Translated
+msgid "Files"
+msgstr "ファイル"
+
+# AI Translated
+msgid "Folder paths"
+msgstr "フォルダパス"
+
+# AI Translated
+msgid "File import"
+msgstr "ファイルのインポート"
+
+# AI Translated
+msgid "Ask how to handle unsupported characters in imported names"
+msgstr "インポートした名前に含まれる非対応の文字の処理方法を確認する"
+
+# AI Translated
+msgid "Show the removal or replacement choices when original names contain unsupported characters."
+msgstr "元の名前に非対応の文字が含まれている場合に、削除または置換の選択肢を表示します。"
+
+# AI Translated
+msgid "3MF import"
+msgstr "3MFのインポート"
+
+# AI Translated
+msgid "Show options when importing"
+msgstr "インポート時にオプションを表示"
+
+# AI Translated
+msgid "Show original-name and sorting options when importing a 3MF without project settings into the current project."
+msgstr "プロジェクト設定のない3MFを現在のプロジェクトにインポートするときに、元の名前と並べ替えのオプションを表示します。"
+
+# AI Translated
+msgid "Keep original names"
+msgstr "元の名前を保持"
+
+# AI Translated
+msgid "Use the body names stored in the imported file when it contains them."
+msgstr "インポートしたファイルにボディ名が保存されている場合は、その名前を使用します。"
+
+# AI Translated
+msgid "STEP import"
+msgstr "STEPのインポート"
+
+# AI Translated
+msgid "Linear deflection"
+msgstr "線形偏差"
+
+# AI Translated
+msgid "Angle deflection"
+msgstr "角度偏差"
+
+# AI Translated
+msgid "Split into multiple objects"
+msgstr "複数のオブジェクトに分割"
+
+# AI Translated
+msgid ""
+"If enabled, compound and compsolid shapes in imported STEP files are split into multiple objects.\n"
+"Used as the default in the import dialog, or directly when the import dialog is disabled.\n"
+"Default: enabled."
+msgstr ""
+"有効にすると、インポートしたSTEPファイル内のコンパウンドおよびコンプソリッド形状が複数のオブジェクトに分割されます。\n"
+"インポートダイアログの初期値として、またはインポートダイアログが無効な場合は直接使用されます。\n"
+"デフォルト: 有効。"
+
+# AI Translated
+msgid "AMF import"
+msgstr "AMFのインポート"
+
+# AI Translated
+msgid "Show body grouping, original-name and sorting options when importing geometry into the current project."
+msgstr "現在のプロジェクトにジオメトリをインポートするときに、ボディのグループ化、元の名前、並べ替えのオプションを表示します。"
+
+# AI Translated
+msgid "DRC export"
+msgstr "DRCのエクスポート"
+
+msgid "Behaviour"
+msgstr "動作"
+
+# AI Translated
+msgid "Speed dial"
+msgstr "スピードダイヤル"
+
+# AI Translated
+#, boost-format
+msgid "modifier \"%1%\" of \"%2%\" had no effect on the seam"
+msgstr "「%2%」のモディファイア「%1%」は継ぎ目に影響しませんでした"
+
+# AI Translated
+#, boost-format
+msgid "modifier \"%1%\" of \"%2%\" (%3% in total) had no effect on the seam"
+msgstr "「%2%」のモディファイア「%1%」(合計%3%個) は継ぎ目に影響しませんでした"
+
+# AI Translated
+#, boost-format
+msgid "%1% is printed later than its place in the object list, to avoid a collision."
+msgstr "衝突を避けるため、%1%はオブジェクトリスト上の順番より後に印刷されます。"
+
+# AI Translated
+msgid "If you still want to print, you can enable the option in Preferences / Behaviour / Prepare / Remove mixed temperature restriction."
+msgstr "それでも印刷する場合は、「設定 / 動作 / 準備 / 混合温度制限を解除」のオプションを有効にできます。"
+
+# AI Translated
+#. TRN %1% is the object name.
+#, boost-format
+msgid "Spiral vase mode needs no sparse infill, one wall loop and no top shell layers, but the object %1% uses other values, so it will not print as a continuous spiral."
+msgstr "スパイラルモードにはスパース インフィルなし、壁面層数1、上面層数0が必要ですが、オブジェクト %1% の設定値はこれと異なるため、連続したスパイラルとして造形されません。"
+
+# AI Translated
+#. TRN %1% is the filament number as shown in the filament list, starting from 1; %2% names the invalid line.
+#. one warning per filament, the notifications stack
+#, boost-format
+msgid ""
+"The Adaptive Pressure Advance model of filament %1% contains invalid values.\n"
+"%2%"
+msgstr ""
+"フィラメント%1%のアダプティブPressure Advanceモデルに無効な値が含まれています。\n"
+"%2%"
+
+# AI Translated
+msgid "Flow Compensation Model, used to adjust the flow for small infill areas. The model is a curve through points, each a pair of an extrusion length in mm and a flow correction factor. An extrusion gets the factor the curve gives for its length. The points are edited on a graph or in a table in the editor that the button opens."
+msgstr "小さなインフィル領域の流量を調整するために使用する流量補正モデルです。モデルは複数の点を通る曲線で、各点はmm単位の押出長さと流量補正係数の組です。各押出には、その長さに対して曲線が示す係数が適用されます。点は、ボタンで開くエディターのグラフまたは表で編集します。"
+
+# AI Translated
+msgid "Used filament types"
+msgstr "使用フィラメントタイプ"
+
+# AI Translated
+msgid "Underscore-separated list of all filament types used during the print."
+msgstr "プリントで使用されるすべてのフィラメントタイプをアンダースコアで区切ったリスト。"
+
+# AI Translated
+msgid "Loads each body of a multi-body part separately. Needed to keep the bodies' original names."
+msgstr "複数のボディを持つパーツの各ボディを個別に読み込みます。ボディの元の名前を保持するために必要です。"
+
+# AI Translated
+msgid "Load as an assembly"
+msgstr "アセンブリとして読み込む"
+
+# AI Translated
+msgid "Load as a single object (can be split later)"
+msgstr "単一のオブジェクトとして読み込む（後で分割可能）"
+
+# AI Translated
+msgid "The original bodies and names are kept inside the object. Use Split to parts to show them as separate parts."
+msgstr "元のボディと名前はオブジェクト内に保持されます。個別のパーツとして表示するには「パーツに分割」を使用してください。"
+
+# AI Translated
+msgid "Use the body names stored in the file, when there are any. Needs Split compound for parts with several bodies."
+msgstr "ファイルにボディ名が保存されている場合は、その名前を使用します。複数のボディを持つパーツには「コンパウンドを分割」が必要です。"
+
+# AI Translated
+msgid "Sort parts by name"
+msgstr "パーツを名前で並べ替え"
+
+# AI Translated
+msgid "Sort the parts inside each imported assembly in the object list. This does not change the order used for slicing. Available when Keep original names is on."
+msgstr "オブジェクトリスト内で、インポートした各アセンブリのパーツを並べ替えます。スライスに使用される順序は変わりません。「元の名前を保持」が有効な場合に使用できます。"
+
+# AI Translated
+msgid "Don't ask again"
+msgstr "今後は確認しない"
+
+# AI Translated
+msgid "Save these choices and apply them without asking next time. You can show this dialog again in Preferences."
+msgstr "これらの選択を保存し、次回から確認せずに適用します。このダイアログは「設定」から再度表示できます。"
+
+# AI Translated
+msgid "3MF geometry import options"
+msgstr "3MFジオメトリのインポートオプション"
+
+# AI Translated
+msgid "AMF geometry import options"
+msgstr "AMFジオメトリのインポートオプション"
+
+# AI Translated
+msgid "Choose how to name and order the parts of this file."
+msgstr "このファイルのパーツの名前の付け方と並び順を選択してください。"
+
+# AI Translated
+msgid "Choose how to load the bodies in this file."
+msgstr "このファイル内のボディの読み込み方法を選択してください。"
+
+# AI Translated
+msgid "Load as separate objects"
+msgstr "個別のオブジェクトとして読み込む"
+
+# AI Translated
+msgid "Each object in the file is loaded on its own, as InlongSlicer always loaded AMF files."
+msgstr "ファイル内の各オブジェクトを個別に読み込みます。InlongSlicerが従来AMFファイルを読み込んできた方法です。"
+
+# AI Translated
+msgid "The bodies of each group in the file become parts of one object, in their relative positions."
+msgstr "ファイル内の各グループのボディが、相対位置を保ったまま1つのオブジェクトのパーツになります。"
+
+# AI Translated
+msgid "Use the body names stored in the file, when there are any. When disabled, the usual InlongSlicer names are used; existing project names are kept."
+msgstr "ファイルにボディ名が保存されている場合は、その名前を使用します。無効にすると、InlongSlicerの通常の名前が使用されます。プロジェクトの既存の名前は保持されます。"
+
+# AI Translated
+msgid "Use these choices as defaults next time. The dialog still opens."
+msgstr "次回からこれらの選択をデフォルトとして使用します。ダイアログは引き続き表示されます。"
+
+# AI Translated
+msgid "A name in the file is not valid Unicode. The geometry was not imported."
+msgstr "ファイル内の名前が有効なUnicodeではありません。ジオメトリはインポートされませんでした。"
+
+# AI Translated
+msgid "Invalid name"
+msgstr "無効な名前"
+
+# AI Translated
+msgid "Unsupported characters in names"
+msgstr "名前に含まれる非対応の文字"
+
+# AI Translated
+msgid "Some original names contain characters that InlongSlicer cannot use. Choose how to change them before importing."
+msgstr "元の名前の一部に、InlongSlicerで使用できない文字が含まれています。インポートする前に変更方法を選択してください。"
+
+# AI Translated
+msgid "Remove unsupported characters"
+msgstr "非対応の文字を削除"
+
+# AI Translated
+msgid "Replace with:"
+msgstr "次の文字列に置換:"
+
+# AI Translated
+msgid "Each unsupported character is replaced with this text. It may be longer than one character."
+msgstr "非対応の文字はそれぞれこのテキストに置換されます。2文字以上でもかまいません。"
+
+# AI Translated
+msgid "Use this rule as the default next time. The dialog still opens."
+msgstr "次回からこのルールをデフォルトとして使用します。ダイアログは引き続き表示されます。"
+
+# AI Translated
+msgid "Save this rule and apply it without asking next time. You can show this dialog again in Preferences."
+msgstr "このルールを保存し、次回から確認せずに適用します。このダイアログは「設定」から再度表示できます。"
+
+# AI Translated
+msgid "Enter a non-empty replacement containing only supported characters, or choose removal."
+msgstr "対応している文字のみを含む、空でない置換テキストを入力するか、削除を選択してください。"
+
+# AI Translated
+#. TRN The placeholders are the original name and its imported replacement.
+#, boost-format
+msgid "%1% → %2%"
+msgstr "%1% → %2%"
+
+# AI Translated
+#. TRN %1% is a setting's label and %2% the plugin capability name stored in that setting.
+#, boost-format
+msgid "• %1%: %2%"
+msgstr "• %1%: %2%"
+
+# AI Translated
+#. TRN %1% is a preset name, %2% a setting's label and %3% the plugin capability name.
+#, boost-format
+msgid "• %1% — %2%: %3%"
+msgstr "• %1% — %2%: %3%"
+
+# AI Translated
+#, boost-format
+msgid ""
+"The following settings refer to plugins Inlong Slicer can't identify on this computer:\n"
+"\n"
+"%1%\n"
+"\n"
+"If you save anyway, the preset won't keep the plugin references for these settings. On another computer, Inlong Slicer won't know which plugins to offer, and the settings may not work there."
+msgstr ""
+"以下の設定は、このコンピューター上でInlong Slicerが識別できないプラグインを参照しています:\n"
+"\n"
+"%1%\n"
+"\n"
+"それでも保存すると、プリセットにはこれらの設定のプラグイン参照が保持されません。別のコンピューターではInlong Slicerがどのプラグインを提案すべきか判断できず、設定が機能しない可能性があります。"
+
+# AI Translated
+#, boost-format
+msgid ""
+"The following settings refer to plugins Inlong Slicer can't identify on this computer:\n"
+"\n"
+"%1%\n"
+"\n"
+"If you save anyway, the project won't keep the plugin references for these settings. On another computer, Inlong Slicer won't know which plugins to offer, and the settings may not work there."
+msgstr ""
+"以下の設定は、このコンピューター上でInlong Slicerが識別できないプラグインを参照しています:\n"
+"\n"
+"%1%\n"
+"\n"
+"それでも保存すると、プロジェクトにはこれらの設定のプラグイン参照が保持されません。別のコンピューターではInlong Slicerがどのプラグインを提案すべきか判断できず、設定が機能しない可能性があります。"
+
+# AI Translated
+msgid "Plugin Not Identified"
+msgstr "プラグインを識別できません"
+
+# AI Translated
+msgid "Save anyway"
+msgstr "それでも保存"
+
+# AI Translated
+#, boost-format
+msgid ""
+"The presets being saved refer to plugins Inlong Slicer can't identify on this computer:\n"
+"\n"
+"%1%\n"
+"\n"
+"If you save anyway, the presets won't keep the plugin references for these settings. On another computer, Inlong Slicer won't know which plugins to offer, and the settings may not work there."
+msgstr ""
+"保存するプリセットは、このコンピューター上でInlong Slicerが識別できないプラグインを参照しています:\n"
+"\n"
+"%1%\n"
+"\n"
+"それでも保存すると、プリセットにはこれらの設定のプラグイン参照が保持されません。別のコンピューターではInlong Slicerがどのプラグインを提案すべきか判断できず、設定が機能しない可能性があります。"
+
+# AI Translated
+msgid "Visible range"
+msgstr "表示範囲"
+
+# AI Translated
+msgid "Minimum"
+msgstr "最小"
+
+# AI Translated
+msgid "Maximum"
+msgstr "最大"
+
+# AI Translated
+msgid "Show range"
+msgstr "範囲を表示"
+
+# AI Translated
+msgid "Show table"
+msgstr "表を表示"
+
+msgid ""
+"Touchpad: two-finger scroll moves the graph in both directions.\n"
+"Pinch zooms both axes around the pointer."
+msgstr ""
+"タッチパッド：2本指でグラフを上下左右に移動。\n"
+"ピンチでポインターを中心に両軸を拡大・縮小します。"
+
+# AI Translated
+#. TRN The four %s are names of modifier keys, in this order: Shift (move vertically), Ctrl (zoom horizontally),
+#. then Ctrl and Shift (zoom vertically). Ctrl is the Command key on macOS. Keep the placeholders in this order.
+#, c-format, boost-format
+msgid ""
+"Drag a point to move it, or edit its values in the table.\n"
+"\n"
+"Mouse wheel: move horizontally.\n"
+"%s + mouse wheel: move vertically.\n"
+"%s + mouse wheel: zoom horizontally.\n"
+"%s + %s + mouse wheel: zoom vertically.\n"
+"\n"
+"Show range: enter exact bounds and press Enter or Apply.\n"
+"Show table: show or hide the point values.\n"
+"Reset View: show the full curve.\n"
+"Reset to defaults: restore the model's default points."
+msgstr ""
+"点をドラッグするか、表で値を編集します。\n"
+"\n"
+"マウスホイール：横に移動。\n"
+"%s + ホイール：縦に移動。\n"
+"%s + ホイール：横方向に拡大・縮小。\n"
+"%s + %s + ホイール：縦方向に拡大・縮小。\n"
+"\n"
+"範囲を表示：境界値を入力し、Enter または「適用」で更新。\n"
+"表を表示：点の値の表示・非表示を切り替え。\n"
+"表示をリセット：曲線全体を表示。\n"
+"初期値に戻す：モデルの点を初期値に戻す。"
+
+# AI Translated
+msgid "Middle mouse button: drag to pan both axes."
+msgstr "マウスの中ボタン：ドラッグで両軸を移動。"
+
+# AI Translated
+msgid "Graph controls"
+msgstr "グラフの操作"
+
+# AI Translated
+msgid "Reset View"
+msgstr "表示をリセット"
+
+# AI Translated
+msgid "Show the full curve."
+msgstr "曲線全体を表示します。"
+
+# AI Translated
+msgid "Export CSV"
+msgstr "CSV出力"
+
+# AI Translated
+msgid "Export the current points to CSV. This does not save changes to the preset."
+msgstr "現在の点をCSVに出力します。プリセットの変更は保存しません。"
+
+msgid "Import CSV"
+msgstr "CSV読込"
+
+# AI Translated
+#, c-format, boost-format
+msgid "Maximum number of points: %d."
+msgstr "最大点数：%d。"
+
+# AI Translated
+msgid "Import points from two CSV columns in table order. Comma or semicolon separators are supported."
+msgstr "表と同じ順のCSV 2列から点を読み込みます。区切りはカンマまたはセミコロンです。"
+
+# AI Translated
+msgid "Add point"
+msgstr "点を追加"
+
+# AI Translated
+msgid "Remove point"
+msgstr "点を削除"
+
+# AI Translated
+msgid "Reset to defaults"
+msgstr "初期値に戻す"
+
+# AI Translated
+msgid "CSV files (*.csv)|*.csv"
+msgstr "CSVファイル (*.csv)|*.csv"
+
+# AI Translated
+msgid "Could not read the CSV file."
+msgstr "CSVファイルを読めません。"
+
+# AI Translated
+#. TRN %d is a one-based line number of the CSV text, %s is the error found in that line.
+#, c-format, boost-format
+msgid "CSV line %d: %s"
+msgstr "CSV %d行目: %s"
+
+# AI Translated
+msgid "Could not write the CSV file."
+msgstr "CSVファイルを書けません。"
+
+# AI Translated
+#. TRN %d is a one-based table row number, %s is the validation message for that row.
+#, c-format, boost-format
+msgid "Table row %d: %s"
+msgstr "表の行 %d: %s"
+
+# AI Translated
+#. TRN A line of the tooltip of a graph point. %1% is the name of an axis, e.g. "Extrusion length (mm)", %2% is the point's value on that axis.
+#, boost-format
+msgid "%1%: %2%"
+msgstr "%1%: %2%"
+
+# AI Translated
+msgid "Changes only the visible range of the graph, not the model values. Press Enter or Apply to update."
+msgstr "グラフの表示範囲のみ変更します。モデルの値は変わりません。Enter または「適用」で更新します。"
+
+# AI Translated
+#, c-format, boost-format
+msgid "Allowed range: %s to %s."
+msgstr "許容範囲：%s ～ %s。"
+
+# AI Translated
+msgid ""
+"Drag points on the graph or edit their extrusion length and flow correction factor in the table.\n"
+"Lengths and factors must strictly increase. The first length must be 0 and the last factor must be 1."
+msgstr ""
+"グラフの点をドラッグするか、表で押出長と流量補正係数を編集します。\n"
+"長さと係数は必ず前の値より大きくしてください。最初の長さは0、最後の係数は1にします。"
+
+# AI Translated
+msgid "Extrusion length (mm)"
+msgstr "押出長(mm)"
+
+# AI Translated
+msgid "Flow correction factor"
+msgstr "流量補正係数"
+
+# AI Translated
+msgid "CSV must contain exactly two columns per line."
+msgstr "CSVの各行には2列が必要です。"
+
+# AI Translated
+msgid "The curve contains too many points."
+msgstr "曲線の点が多すぎます。"
+
+# AI Translated
+msgid "The CSV file contains no points."
+msgstr "CSVファイルに点がありません。"
+
+# AI Translated
+msgid "Enter finite bounds with minimum less than maximum."
+msgstr "有限の境界値を入力し、最小値を最大値より小さくしてください。"
+
+# AI Translated
+msgid "Visible range bounds are outside the allowed limits."
+msgstr "表示範囲が許容範囲を超えています。"
+
+# AI Translated
+msgid "The visible range is too small."
+msgstr "表示範囲が小さすぎます。"
+
+# AI Translated
+msgid "Enter a finite number in each cell."
+msgstr "各セルに有限の数値を入力してください。"
+
+# AI Translated
+msgid "The model must contain at least two points."
+msgstr "モデルには少なくとも2点が必要です。"
+
+# AI Translated
+msgid "The first extrusion length must be 0."
+msgstr "最初の押出長は0である必要があります。"
+
+# AI Translated
+msgid "Extrusion lengths must strictly increase."
+msgstr "押出長は必ず前の値より大きくしてください。"
+
+# AI Translated
+msgid "Flow correction factors must strictly increase."
+msgstr "流量補正係数は必ず前の値より大きくしてください。"
+
+# AI Translated
+msgid "The last flow correction factor must be 1."
+msgstr "最後の流量補正係数は1である必要があります。"
+
+# AI Translated
+msgid "The extrusion length limit depends on the current printer's bed size and model points."
+msgstr "押出長さの上限は、現在のプリンターのベッドサイズとモデルの点で決まります。"
+
+# AI Translated
+msgid "The model is empty. No flow compensation will be applied."
+msgstr "モデルが空です。流量補正は適用されません。"
+
+#. TRN %s is the reason the small area flow compensation model is invalid.
+#, c-format, boost-format
+msgid "Flow Compensation Model: %s"
+msgstr "流量補正モデル: %s"

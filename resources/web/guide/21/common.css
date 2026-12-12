@@ -1,7 +1,6 @@
 #Content {
 	overflow-y:auto;
-	padding: 0 10px 0 20px; /* INLONG Specify & Reduce horizontal paddings to fit 4 items per row */
-	height: 100%;
+	padding: 0 10px 0 20px; /* ORCA Specify & Reduce horizontal paddings to fit 4 items per row */
 }
 
 /* VENDOR BLOCK */
@@ -34,7 +33,7 @@
 	justify-content: space-around;
 	align-items: center;
 	text-align: center;
-	margin-right: 5px; /* INLONG align buttons with end of horizontal separator/line */
+	margin-right: 5px; /* ORCA align buttons with end of horizontal separator/line */
 	margin-left: auto;
 }
 
@@ -56,11 +55,13 @@
 }
 
 .VendorCheckbox {
-	transform: scale(1.3);
+	transform: scale(1.1);
+	margin-right: 5px;
+	margin-bottom: 1px;
 }
 
 .PrinterArea {
-	padding: 7px 0px; /* INLONG Reduce horizontal paddings to fit 4 items per row */
+	padding: 7px 0px; /* ORCA Reduce horizontal paddings to fit 4 items per row */
 	display: grid;
 	grid-template-columns: repeat(4, 1fr);
 	gap: 7px;
@@ -80,13 +81,13 @@
 }
 
 .PrinterBlock:hover {
-	background-color: var(--focus-bg-item);
+	background-color: var(--checked-bg);
 	border-color:var(--main-color);
 }
 
 .PImg {
 	width:120px;      /* INLONG use covers as 120x120px but use source file as 240x240 for better quality on hidpi */
-	height:120px;	  /* INLONG fit image to fill frame */
+	height:120px;	  /* ORCA fit image to fill frame */
 }
 
 .PrinterInfo,
@@ -168,7 +169,7 @@ img.ModelThumbnail {
 
 .PName {
 	font-weight: 600;
-	line-height: 20px; /* INLONG */
+	line-height: 20px; /* ORCA */
 	text-align: center;
 	width: 100%;
 	color: var(--fg-color-text);
@@ -284,7 +285,7 @@ img.ModelThumbnail {
 
 .searchTerm,
 .search-placeholder {
-	line-height: 24px; /* INLONG center text vertically */
+	line-height: 24px; /* ORCA center text vertically */
 	font-size: 14px;
 }
 
@@ -395,53 +396,4 @@ img.ModelThumbnail {
 
 #SidebarContainer .back {
 	flex: 1;
-}
-
-/* NOTICE POPUP */
-#NoticeMask {
-	background-color: #000;
-	position: absolute;
-	top: 0px;
-	left: 0px;
-	right: 0px;
-	bottom: 0px;
-	opacity: 0.05;
-	display: none;
-}
-
-#NoticeBody {
-	display: none;
-	width: 400px;
-	border-width: 1px;
-	border-style: solid;
-	border-radius: 4px;
-	border-color: var(--border-color);
-	background-color: var(--bg-color);
-	color: var(--fg-color-text);
-	position: absolute;
-	left: 50%;
-	top: 200px;
-	margin-left: -200px;
-}
-
-#NoticeBar {
-	background-color: var(--main-color);
-	height: 40px;
-	line-height: 40px;
-	color: #fff;
-	text-align: center;
-}
-
-#NoticeBar.notice-error {
-	background-color: var(--button-bg-alert);
-}
-
-#NoticeContent {
-	padding: 4mm 10mm;
-}
-
-#NoticeBtns {
-	margin-top: 4mm;
-	display: flex;
-	justify-content:flex-end;
 }

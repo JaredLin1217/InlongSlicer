@@ -6,7 +6,6 @@
 <title>引导_P1</title>
 <link rel="stylesheet" type="text/css" href="../../include/global.css" />	<!-- Inlong One for all-->
 <link rel="stylesheet" type="text/css" href="../css/common.css" />	
-<link rel="stylesheet" type="text/css" href="../css/dark.css" />		
 <link rel="stylesheet" type="text/css" href="4inlong.css" />
 <script type="text/javascript" src="../../include/jquery-3.6.0.min.js"></script>
 <script type="text/javascript" src="../js/json2.js"></script>	
@@ -27,10 +26,9 @@
 			<div><a data-i18n="stealth_mode_note" class="trans TextS2">Note: When Stealth Mode is enabled, your user profiles will not be backed up to Inlong Cloud.</a></div>
     </div>
 	
-	
-	<!-- Inlong use label tag to allow checkbox to toggle when user clicked to text -->
-	<label id="CheckArea"><input id="StealthMode" onClick="SendStealthModeCheck()" type="checkbox"><a data-i18n="enable_stealth_mode" class="trans TextS1">Enable Stealth Mode.</a></label>
-	<div id="RestartText"  class="trans" ></div>
+	<!-- INLONG use label tag to allow checkbox to toggle when user clicked to text -->
+	<label id="CheckArea" class="CheckBoxContainer"><input id="StealthMode" onClick="SendStealthModeCheck()" type="checkbox" class="CheckBoxCtrl"><a class="CheckBoxLabel" data-i18n="enable_stealth_mode">Enable Stealth Mode.</a></label>
+	<div id="RestartText"></div>
 	
 </div>
 <div id="AcceptArea">

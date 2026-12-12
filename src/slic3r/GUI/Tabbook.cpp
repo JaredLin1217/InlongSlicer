@@ -166,6 +166,7 @@ void TabButtonsListCtrl::RemovePage(size_t n)
     TabButton *btn = m_pageButtons[n];
     m_pageButtons.erase(m_pageButtons.begin() + n);
     m_buttons_sizer->Remove(n);
+    m_buttons_sizer->SetRows(m_pageButtons.size() + 1);
     btn->Reparent(nullptr);
     btn->Destroy();
     m_sizer->Layout();

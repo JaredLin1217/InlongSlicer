@@ -41316,3 +41316,572 @@ msgid ""
 "Air filtration/Exhaust Fan\n"
 "Did you know that Inlong Slicer can support Air filtration/Exhaust Fan?"
 msgstr ""
+
+# AI Translated
+msgid "Updates are available for your OrcaCloud plugins."
+msgstr "Eguneraketak daude erabilgarri zure OrcaCloud pluginetarako."
+
+# AI Translated
+msgid "Some imported objects contain modifiers or parts with individual settings. They are shown as assemblies so that these settings remain visible."
+msgstr "Inportatutako objektu batzuek aldatzaileak edo ezarpen indibidualak dituzten piezak dituzte. Multzo gisa erakusten dira, ezarpen horiek ikusgai egon daitezen."
+
+# AI Translated
+msgid "Geometry import"
+msgstr "Geometria inportatzea"
+
+# AI Translated
+msgid "Files"
+msgstr "Fitxategiak"
+
+# AI Translated
+msgid "Folder paths"
+msgstr "Karpeten bideak"
+
+# AI Translated
+msgid "File import"
+msgstr "Fitxategiak inportatzea"
+
+# AI Translated
+msgid "Ask how to handle unsupported characters in imported names"
+msgstr "Galdetu nola kudeatu inportatutako izenetako onartzen ez diren karaktereak"
+
+# AI Translated
+msgid "Show the removal or replacement choices when original names contain unsupported characters."
+msgstr "Erakutsi kentzeko edo ordezteko aukerak jatorrizko izenek onartzen ez diren karaktereak dituztenean."
+
+# AI Translated
+msgid "3MF import"
+msgstr "3MF inportatzea"
+
+# AI Translated
+msgid "Show options when importing"
+msgstr "Erakutsi aukerak inportatzean"
+
+# AI Translated
+msgid "Show original-name and sorting options when importing a 3MF without project settings into the current project."
+msgstr "Erakutsi jatorrizko izenen eta ordenatzearen aukerak proiektu-ezarpenik gabeko 3MF bat uneko proiektuan inportatzean."
+
+# AI Translated
+msgid "Keep original names"
+msgstr "Mantendu jatorrizko izenak"
+
+# AI Translated
+msgid "Use the body names stored in the imported file when it contains them."
+msgstr "Erabili inportatutako fitxategian gordetako gorputz-izenak, baldin badauzka."
+
+# AI Translated
+msgid "STEP import"
+msgstr "STEP inportatzea"
+
+# AI Translated
+msgid "Linear deflection"
+msgstr "Desbideratze lineala"
+
+# AI Translated
+msgid "Angle deflection"
+msgstr "Angelu-desbideratzea"
+
+# AI Translated
+msgid "Split into multiple objects"
+msgstr "Banatu hainbat objektutan"
+
+# AI Translated
+msgid ""
+"If enabled, compound and compsolid shapes in imported STEP files are split into multiple objects.\n"
+"Used as the default in the import dialog, or directly when the import dialog is disabled.\n"
+"Default: enabled."
+msgstr ""
+"Gaituta badago, inportatutako STEP fitxategietako forma konposatuak eta compsolid formak hainbat objektutan banatzen dira.\n"
+"Inportazio-elkarrizketa-koadroko balio lehenetsi gisa erabiltzen da, edo zuzenean elkarrizketa-koadroa desgaituta dagoenean.\n"
+"Lehenetsia: gaituta."
+
+# AI Translated
+msgid "AMF import"
+msgstr "AMF inportatzea"
+
+# AI Translated
+msgid "Show body grouping, original-name and sorting options when importing geometry into the current project."
+msgstr "Erakutsi gorputzak taldekatzeko, jatorrizko izenen eta ordenatzearen aukerak geometria uneko proiektuan inportatzean."
+
+# AI Translated
+msgid "DRC export"
+msgstr "DRC esportatzea"
+
+# AI Translated
+msgid "Behaviour"
+msgstr "Portaera"
+
+# AI Translated
+msgid "Speed dial"
+msgstr "Abiarazle azkarra"
+
+# AI Translated
+#, boost-format
+msgid "modifier \"%1%\" of \"%2%\" had no effect on the seam"
+msgstr "\"%2%\" objektuaren \"%1%\" aldatzaileak ez du eraginik izan josturan"
+
+# AI Translated
+#, boost-format
+msgid "modifier \"%1%\" of \"%2%\" (%3% in total) had no effect on the seam"
+msgstr "\"%2%\" objektuaren \"%1%\" aldatzaileak (%3% guztira) ez du eraginik izan josturan"
+
+# AI Translated
+#, boost-format
+msgid "%1% is printed later than its place in the object list, to avoid a collision."
+msgstr "%1% objektu-zerrendan duen lekua baino beranduago inprimatzen da, talka bat saihesteko."
+
+msgid "If you still want to print, you can enable the option in Preferences / Behaviour / Prepare / Remove mixed temperature restriction."
+msgstr "Hala ere inprimatu nahi baduzu, aukera hau gaitu dezakezu: Hobespenak / Portaera / Prestatu / Kendu tenperatura nahasien murrizketa."
+
+# AI Translated
+#. TRN %1% is the object name.
+#, boost-format
+msgid "Spiral vase mode needs no sparse infill, one wall loop and no top shell layers, but the object %1% uses other values, so it will not print as a continuous spiral."
+msgstr "Espiral formako loreontzi moduak hormako begizta bakarra behar du, dentsitate baxuko betegarririk eta goiko oskolaren geruzarik gabe, baina %1% objektuak beste balio batzuk erabiltzen ditu; beraz, ez da espiral jarrai gisa inprimatuko."
+
+# AI Translated
+#. TRN %1% is the filament number as shown in the filament list, starting from 1; %2% names the invalid line.
+#. one warning per filament, the notifications stack
+#, boost-format
+msgid ""
+"The Adaptive Pressure Advance model of filament %1% contains invalid values.\n"
+"%2%"
+msgstr ""
+"%1% filamentuaren Pressure Advance egokigarriaren modeloak balio baliogabeak ditu.\n"
+"%2%"
+
+# AI Translated
+# Needs human review: New tooltip wording (curve through points, editor opened by the button); check it reads naturally.
+msgid "Flow Compensation Model, used to adjust the flow for small infill areas. The model is a curve through points, each a pair of an extrusion length in mm and a flow correction factor. An extrusion gets the factor the curve gives for its length. The points are edited on a graph or in a table in the editor that the button opens."
+msgstr "Fluxu-konpentsazioaren modeloa, betegarri-eremu txikietarako fluxua doitzeko erabiltzen dena. Modeloa puntuetatik igarotzen den kurba bat da; puntu bakoitza estrusio-luzera batek (mm-tan) eta fluxu-zuzenketa faktore batek osatzen dute. Estrusio bakoitzak kurbak bere luzerarako ematen duen faktorea hartzen du. Puntuak grafiko batean edo taula batean editatzen dira, botoiak irekitzen duen editorean."
+
+# AI Translated
+msgid "Used filament types"
+msgstr "Erabilitako filamentu motak"
+
+# AI Translated
+msgid "Underscore-separated list of all filament types used during the print."
+msgstr "Inprimaketan erabilitako filamentu mota guztien zerrenda, azpimarraz bereizita."
+
+# AI Translated
+msgid "Loads each body of a multi-body part separately. Needed to keep the bodies' original names."
+msgstr "Hainbat gorputz dituen pieza baten gorputz bakoitza bereizita kargatzen du. Beharrezkoa da gorputzen jatorrizko izenak mantentzeko."
+
+# AI Translated
+msgid "Load as an assembly"
+msgstr "Kargatu multzo gisa"
+
+# AI Translated
+msgid "Load as a single object (can be split later)"
+msgstr "Kargatu objektu bakar gisa (geroago bana daiteke)"
+
+# AI Translated
+msgid "The original bodies and names are kept inside the object. Use Split to parts to show them as separate parts."
+msgstr "Jatorrizko gorputzak eta izenak objektuaren barruan mantentzen dira. Erabili \"Piezetan zatitu\" pieza bereizi gisa erakusteko."
+
+# AI Translated
+msgid "Use the body names stored in the file, when there are any. Needs Split compound for parts with several bodies."
+msgstr "Erabili fitxategian gordetako gorputz-izenak, baldin badaude. Hainbat gorputz dituzten piezetarako \"Banatu compound\" behar da."
+
+# AI Translated
+msgid "Sort parts by name"
+msgstr "Ordenatu piezak izenaren arabera"
+
+# AI Translated
+msgid "Sort the parts inside each imported assembly in the object list. This does not change the order used for slicing. Available when Keep original names is on."
+msgstr "Ordenatu inportatutako multzo bakoitzeko piezak objektuen zerrendan. Honek ez du xerratzeko erabiltzen den ordena aldatzen. Erabilgarri \"Mantendu jatorrizko izenak\" gaituta dagoenean."
+
+# AI Translated
+msgid "Don't ask again"
+msgstr "Ez galdetu berriro"
+
+# AI Translated
+msgid "Save these choices and apply them without asking next time. You can show this dialog again in Preferences."
+msgstr "Gorde aukera hauek eta aplikatu galdetu gabe hurrengoan. Elkarrizketa-koadro hau berriro erakuts dezakezu Hobespenetan."
+
+# AI Translated
+msgid "3MF geometry import options"
+msgstr "3MF geometria inportatzeko aukerak"
+
+# AI Translated
+msgid "AMF geometry import options"
+msgstr "AMF geometria inportatzeko aukerak"
+
+# AI Translated
+msgid "Choose how to name and order the parts of this file."
+msgstr "Aukeratu nola izendatu eta ordenatu fitxategi honetako piezak."
+
+# AI Translated
+msgid "Choose how to load the bodies in this file."
+msgstr "Aukeratu nola kargatu fitxategi honetako gorputzak."
+
+# AI Translated
+msgid "Load as separate objects"
+msgstr "Kargatu objektu bereizi gisa"
+
+# AI Translated
+msgid "Each object in the file is loaded on its own, as InlongSlicer always loaded AMF files."
+msgstr "Fitxategiko objektu bakoitza bere aldetik kargatzen da, InlongSlicer-ek AMF fitxategiak beti kargatu izan dituen bezala."
+
+# AI Translated
+msgid "The bodies of each group in the file become parts of one object, in their relative positions."
+msgstr "Fitxategiko talde bakoitzeko gorputzak objektu bakar baten pieza bihurtzen dira, beren posizio erlatiboetan."
+
+# AI Translated
+msgid "Use the body names stored in the file, when there are any. When disabled, the usual InlongSlicer names are used; existing project names are kept."
+msgstr "Erabili fitxategian gordetako gorputz-izenak, baldin badaude. Desgaituta dagoenean, InlongSlicer-en ohiko izenak erabiltzen dira; dauden proiektu-izenak mantendu egiten dira."
+
+# AI Translated
+msgid "Use these choices as defaults next time. The dialog still opens."
+msgstr "Erabili aukera hauek lehenetsi gisa hurrengoan. Hala ere, elkarrizketa-koadroa irekiko da."
+
+# AI Translated
+msgid "A name in the file is not valid Unicode. The geometry was not imported."
+msgstr "Fitxategiko izen bat ez da baliozko Unicode. Geometria ez da inportatu."
+
+# AI Translated
+msgid "Invalid name"
+msgstr "Izen baliogabea"
+
+# AI Translated
+msgid "Unsupported characters in names"
+msgstr "Onartzen ez diren karaktereak izenetan"
+
+# AI Translated
+msgid "Some original names contain characters that InlongSlicer cannot use. Choose how to change them before importing."
+msgstr "Jatorrizko izen batzuek InlongSlicer-ek erabili ezin dituen karaktereak dituzte. Aukeratu nola aldatu inportatu aurretik."
+
+# AI Translated
+msgid "Remove unsupported characters"
+msgstr "Kendu onartzen ez diren karaktereak"
+
+# AI Translated
+msgid "Replace with:"
+msgstr "Ordeztu honekin:"
+
+# AI Translated
+msgid "Each unsupported character is replaced with this text. It may be longer than one character."
+msgstr "Onartzen ez den karaktere bakoitza testu honekin ordezten da. Karaktere bat baino luzeagoa izan daiteke."
+
+# AI Translated
+msgid "Use this rule as the default next time. The dialog still opens."
+msgstr "Erabili arau hau lehenetsi gisa hurrengoan. Hala ere, elkarrizketa-koadroa irekiko da."
+
+# AI Translated
+msgid "Save this rule and apply it without asking next time. You can show this dialog again in Preferences."
+msgstr "Gorde arau hau eta aplikatu galdetu gabe hurrengoan. Elkarrizketa-koadro hau berriro erakuts dezakezu Hobespenetan."
+
+# AI Translated
+msgid "Enter a non-empty replacement containing only supported characters, or choose removal."
+msgstr "Sartu hutsik ez dagoen ordezko testu bat, onartutako karaktereekin soilik, edo aukeratu kentzea."
+
+# AI Translated
+#. TRN The placeholders are the original name and its imported replacement.
+#, boost-format
+msgid "%1% → %2%"
+msgstr "%1% → %2%"
+
+# AI Translated
+#. TRN %1% is a setting's label and %2% the plugin capability name stored in that setting.
+#, boost-format
+msgid "• %1%: %2%"
+msgstr "• %1%: %2%"
+
+# AI Translated
+#. TRN %1% is a preset name, %2% a setting's label and %3% the plugin capability name.
+#, boost-format
+msgid "• %1% — %2%: %3%"
+msgstr "• %1% — %2%: %3%"
+
+# AI Translated
+#, boost-format
+msgid ""
+"The following settings refer to plugins Inlong Slicer can't identify on this computer:\n"
+"\n"
+"%1%\n"
+"\n"
+"If you save anyway, the preset won't keep the plugin references for these settings. On another computer, Inlong Slicer won't know which plugins to offer, and the settings may not work there."
+msgstr ""
+"Ondorengo ezarpenek Inlong Slicer-ek ordenagailu honetan identifikatu ezin dituen pluginak aipatzen dituzte:\n"
+"\n"
+"%1%\n"
+"\n"
+"Hala ere gordetzen baduzu, aurrezarpenak ez ditu ezarpen hauen plugin-erreferentziak gordeko. Beste ordenagailu batean, Inlong Slicer-ek ez du jakingo zein plugin eskaini, eta baliteke ezarpenek han ez funtzionatzea."
+
+# AI Translated
+#, boost-format
+msgid ""
+"The following settings refer to plugins Inlong Slicer can't identify on this computer:\n"
+"\n"
+"%1%\n"
+"\n"
+"If you save anyway, the project won't keep the plugin references for these settings. On another computer, Inlong Slicer won't know which plugins to offer, and the settings may not work there."
+msgstr ""
+"Ondorengo ezarpenek Inlong Slicer-ek ordenagailu honetan identifikatu ezin dituen pluginak aipatzen dituzte:\n"
+"\n"
+"%1%\n"
+"\n"
+"Hala ere gordetzen baduzu, proiektuak ez ditu ezarpen hauen plugin-erreferentziak gordeko. Beste ordenagailu batean, Inlong Slicer-ek ez du jakingo zein plugin eskaini, eta baliteke ezarpenek han ez funtzionatzea."
+
+# AI Translated
+msgid "Plugin Not Identified"
+msgstr "Plugina ez da identifikatu"
+
+# AI Translated
+msgid "Save anyway"
+msgstr "Gorde hala ere"
+
+# AI Translated
+#, boost-format
+msgid ""
+"The presets being saved refer to plugins Inlong Slicer can't identify on this computer:\n"
+"\n"
+"%1%\n"
+"\n"
+"If you save anyway, the presets won't keep the plugin references for these settings. On another computer, Inlong Slicer won't know which plugins to offer, and the settings may not work there."
+msgstr ""
+"Gordetzen ari diren aurrezarpenek Inlong Slicer-ek ordenagailu honetan identifikatu ezin dituen pluginak aipatzen dituzte:\n"
+"\n"
+"%1%\n"
+"\n"
+"Hala ere gordetzen baduzu, aurrezarpenek ez dituzte ezarpen hauen plugin-erreferentziak gordeko. Beste ordenagailu batean, Inlong Slicer-ek ez du jakingo zein plugin eskaini, eta baliteke ezarpenek han ez funtzionatzea."
+
+# AI Translated
+msgid "Visible range"
+msgstr "Ikus-eremua"
+
+# AI Translated
+msgid "Minimum"
+msgstr "Min."
+
+# AI Translated
+msgid "Maximum"
+msgstr "Max."
+
+# AI Translated
+msgid "Show range"
+msgstr "Eremua"
+
+# AI Translated
+msgid "Show table"
+msgstr "Taula"
+
+msgid ""
+"Touchpad: two-finger scroll moves the graph in both directions.\n"
+"Pinch zooms both axes around the pointer."
+msgstr ""
+"Touchpad: bi hatzek grafikoa bi norabideetan mugitzen dute.\n"
+"Atximurkak bi ardatzak zoomatzen ditu erakuslean."
+
+# AI Translated
+#. TRN The four %s are names of modifier keys, in this order: Shift (move vertically), Ctrl (zoom horizontally),
+#. then Ctrl and Shift (zoom vertically). Ctrl is the Command key on macOS. Keep the placeholders in this order.
+#, c-format, boost-format
+msgid ""
+"Drag a point to move it, or edit its values in the table.\n"
+"\n"
+"Mouse wheel: move horizontally.\n"
+"%s + mouse wheel: move vertically.\n"
+"%s + mouse wheel: zoom horizontally.\n"
+"%s + %s + mouse wheel: zoom vertically.\n"
+"\n"
+"Show range: enter exact bounds and press Enter or Apply.\n"
+"Show table: show or hide the point values.\n"
+"Reset View: show the full curve.\n"
+"Reset to defaults: restore the model's default points."
+msgstr ""
+"Arrastatu puntua edo editatu balioak taulan.\n"
+"\n"
+"Saguaren gurpila: mugitu horizontalean.\n"
+"%s + gurpila: mugitu bertikalean.\n"
+"%s + gurpila: zoom horizontala.\n"
+"%s + %s + gurpila: zoom bertikala.\n"
+"\n"
+"Eremua: sartu muga zehatzak, sakatu Enter edo «Aplikatu».\n"
+"Taula: erakutsi edo ezkutatu puntuen balioak.\n"
+"Ikuspegi osoa: erakutsi kurba osoa.\n"
+"Lehenetsiak: leheneratu ereduaren puntu lehenetsiak."
+
+# AI Translated
+# Needs human review: confirm natural wording for middle-button graph panning.
+msgid "Middle mouse button: drag to pan both axes."
+msgstr "Erdi-botoia: arrastatu bi ardatzak."
+
+# AI Translated
+msgid "Graph controls"
+msgstr "Grafiko-kontrol"
+
+# AI Translated
+msgid "Reset View"
+msgstr "Ikuspegi osoa"
+
+# AI Translated
+msgid "Show the full curve."
+msgstr "Erakutsi kurba osoa."
+
+# AI Translated
+# Needs human review: Check technical wording and concise UI phrasing.
+msgid "Export CSV"
+msgstr "CSV esportatu"
+
+# AI Translated
+# Needs human review: Check technical wording and concise UI phrasing.
+msgid "Export the current points to CSV. This does not save changes to the preset."
+msgstr "Esportatu puntuak CSVra. Ez ditu aurrezarpeneko aldaketak gordetzen."
+
+# Needs human review: Check technical wording and concise UI phrasing.
+msgid "Import CSV"
+msgstr "CSV inportatu"
+
+# AI Translated
+# Needs human review: Check point terminology and concise UI phrasing.
+#, c-format, boost-format
+msgid "Maximum number of points: %d."
+msgstr "Gehieneko puntu kopurua: %d."
+
+# AI Translated
+# Needs human review: Check technical wording and concise UI phrasing.
+msgid "Import points from two CSV columns in table order. Comma or semicolon separators are supported."
+msgstr "Inportatu puntuak bi CSV zutabetatik taularen ordenan. Bereizleak: koma edo puntu eta koma."
+
+# AI Translated
+msgid "Add point"
+msgstr "Gehitu puntua"
+
+# AI Translated
+msgid "Remove point"
+msgstr "Kendu puntua"
+
+# AI Translated
+msgid "Reset to defaults"
+msgstr "Lehenetsiak"
+
+# AI Translated
+# Needs human review: Check technical wording and concise UI phrasing.
+msgid "CSV files (*.csv)|*.csv"
+msgstr "CSV fitxategiak (*.csv)|*.csv"
+
+# AI Translated
+# Needs human review: Check technical wording and concise UI phrasing.
+msgid "Could not read the CSV file."
+msgstr "Ezin da CSV fitxategia irakurri."
+
+# AI Translated
+# Needs human review: Check technical wording and concise UI phrasing.
+#. TRN %d is a one-based line number of the CSV text, %s is the error found in that line.
+#, c-format, boost-format
+msgid "CSV line %d: %s"
+msgstr "CSVko %d. lerroa: %s"
+
+# AI Translated
+# Needs human review: Check technical wording and concise UI phrasing.
+msgid "Could not write the CSV file."
+msgstr "Ezin da CSV fitxategia idatzi."
+
+# AI Translated
+#. TRN %d is a one-based table row number, %s is the validation message for that row.
+#, c-format, boost-format
+msgid "Table row %d: %s"
+msgstr "Taulako %d. errenkada: %s"
+
+# AI Translated
+#. TRN A line of the tooltip of a graph point. %1% is the name of an axis, e.g. "Extrusion length (mm)", %2% is the point's value on that axis.
+#, boost-format
+msgid "%1%: %2%"
+msgstr "%1%: %2%"
+
+# AI Translated
+msgid "Changes only the visible range of the graph, not the model values. Press Enter or Apply to update."
+msgstr "Grafikoaren eremua bakarrik aldatzen du, ez eredua. Sakatu Enter edo «Aplikatu» eguneratzeko."
+
+# AI Translated
+#, c-format, boost-format
+msgid "Allowed range: %s to %s."
+msgstr "Mugak: %s eta %s."
+
+# AI Translated
+# Needs human review: Check idiomatic wording for finite bounds and strictly increasing values.
+msgid ""
+"Drag points on the graph or edit their extrusion length and flow correction factor in the table.\n"
+"Lengths and factors must strictly increase. The first length must be 0 and the last factor must be 1."
+msgstr ""
+"Arrastatu grafikoko puntuak edo editatu estrusio-luzera eta fluxu-zuzenketa faktorea taulan.\n"
+"Luzerek eta faktoreek zorrozki handitu behar dute. Lehen luzera 0 eta azken faktorea 1 izan behar dira."
+
+# AI Translated
+msgid "Extrusion length (mm)"
+msgstr "Estrusio-luzera (mm)"
+
+# AI Translated
+# Needs human review: Check idiomatic wording for finite bounds and strictly increasing values.
+msgid "Flow correction factor"
+msgstr "Fluxu-zuzenketa fakt."
+
+# AI Translated
+# Needs human review: Check technical wording and concise UI phrasing.
+msgid "CSV must contain exactly two columns per line."
+msgstr "CSV lerro bakoitzak bi zutabe izan behar ditu."
+
+# AI Translated
+# Needs human review: Check point terminology and concise UI phrasing.
+msgid "The curve contains too many points."
+msgstr "Kurbak puntu gehiegi ditu."
+
+# AI Translated
+# Needs human review: Check technical wording and concise UI phrasing.
+msgid "The CSV file contains no points."
+msgstr "CSV fitxategiak ez du punturik."
+
+# AI Translated
+# Needs human review: Check idiomatic wording for finite bounds and strictly increasing values.
+msgid "Enter finite bounds with minimum less than maximum."
+msgstr "Sartu muga finituak: min. max. baino txikiagoa."
+
+# AI Translated
+msgid "Visible range bounds are outside the allowed limits."
+msgstr "Ikus-eremua baimendutako mugetatik kanpo dago."
+
+# AI Translated
+msgid "The visible range is too small."
+msgstr "Ikus-eremua txikiegia da."
+
+# AI Translated
+# Needs human review: Check idiomatic wording for finite bounds and strictly increasing values.
+msgid "Enter a finite number in each cell."
+msgstr "Zenbaki finituak gelaxka guztietan."
+
+# AI Translated
+msgid "The model must contain at least two points."
+msgstr "Ereduak gutxienez bi puntu izan behar ditu."
+
+# AI Translated
+msgid "The first extrusion length must be 0."
+msgstr "Lehen estrusio-luzera: 0 behar da."
+
+# AI Translated
+# Needs human review: Check idiomatic wording for finite bounds and strictly increasing values.
+msgid "Extrusion lengths must strictly increase."
+msgstr "Estrusio-luzerak zorrozki gorakorrak."
+
+# AI Translated
+# Needs human review: Check idiomatic wording for finite bounds and strictly increasing values.
+msgid "Flow correction factors must strictly increase."
+msgstr "Fluxu-zuzenketa faktoreak zorrozki gorakorrak."
+
+# AI Translated
+msgid "The last flow correction factor must be 1."
+msgstr "Azken fluxu-zuzenketa faktorea: 1 behar da."
+
+# AI Translated
+# Needs human review: Check technical wording and concise UI phrasing.
+msgid "The extrusion length limit depends on the current printer's bed size and model points."
+msgstr "Estrusio-luzeraren muga uneko inprimagailuaren ohearen tamainaren eta modeloaren puntuen araberakoa da."
+
+# AI Translated
+msgid "The model is empty. No flow compensation will be applied."
+msgstr "Eredua hutsik dago. Ez da fluxu-konpentsaziorik egingo."
+
+#. TRN %s is the reason the small area flow compensation model is invalid.
+#, c-format, boost-format
+msgid "Flow Compensation Model: %s"
+msgstr "Fluxu-konpentsazioaren modeloa: %s"

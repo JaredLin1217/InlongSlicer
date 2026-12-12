@@ -9,6 +9,7 @@
 #include "GUI_Preview.hpp"
 #include "MainFrame.hpp"
 #include "Widgets/WebView.hpp"
+#include "Widgets/WebViewHostDialog.hpp"
 #include "Jobs/BoostThreadWorker.hpp"
 #include "Jobs/PlaterWorker.hpp"
 
@@ -18,12 +19,14 @@
 #include "slic3r/GUI/wxExtensions.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
+#include "slic3r/GUI/Widgets/TextInput.hpp"
+#include "slic3r/GUI/Mcp/WindowNames.hpp"
 #include <boost/nowide/fstream.hpp>
 #include "slic3r/GUI/Printer/PrinterFileSystem.h"
 #include <exception>
 #include <boost/log/trivial.hpp>
 #include "slic3r/GUI/Widgets/HyperLink.hpp"
-#include "slic3r/GUI/Widgets/CheckBox.hpp"
+#include "slic3r/GUI/Widgets/LabeledCheckBox.hpp"
 #include <sstream>
 #include <ios>
 #include <iomanip>
@@ -55,7 +58,6 @@
 #include <wx/simplebook.h>
 #include <wx/webview.h>
 #include <wx/utils.h>
-#include <wx/tglbtn.h>
 #include <wx/webrequest.h>
 #include <wx/timer.h>
 #include "Plater.hpp"
@@ -383,15 +385,13 @@ UpdateVersionDialog::UpdateVersionDialog(wxWindow *parent)
         EndModal(wxID_NO);
     });
 
-    m_cb_stable_only = new CheckBox(this);
+    m_cb_stable_only = new LabeledCheckBox(this, _L("Check for stable updates only"));
+    m_cb_stable_only->SetFont(Label::Body_12);
     m_cb_stable_only->SetValue(wxGetApp().app_config->get_bool("check_stable_update_only"));
-    m_cb_stable_only->Bind(wxEVT_TOGGLEBUTTON, [this](wxCommandEvent& e) {
+    m_cb_stable_only->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) {
         wxGetApp().app_config->set_bool("check_stable_update_only", m_cb_stable_only->GetValue());
         e.Skip();
     });
-
-    auto stable_only_label = new Label(this, _L("Check for stable updates only"));
-    stable_only_label->SetFont(Label::Body_12);
 
     m_button_cancel = new Button(this, _L("Cancel"));
     m_button_cancel->SetStyle(ButtonStyle::Regular, ButtonType::Choice);
@@ -403,7 +403,6 @@ UpdateVersionDialog::UpdateVersionDialog(wxWindow *parent)
     //sizer_button->Add(m_remind_choice, 0, wxALL | wxEXPAND, FromDIP(5));
 
     sizer_button->Add(m_cb_stable_only     , 0, wxALIGN_CENTER);
-    sizer_button->Add(stable_only_label    , 0, wxALIGN_CENTER | wxLEFT, FromDIP(5));
     sizer_button->AddStretchSpacer();
     sizer_button->Add(m_button_download    , 0, wxLEFT, FromDIP(10));
     sizer_button->Add(m_button_skip_version, 0, wxLEFT, FromDIP(10));
@@ -438,6 +437,8 @@ UpdateVersionDialog::~UpdateVersionDialog() {}
 wxWebView* UpdateVersionDialog::CreateTipView(wxWindow* parent)
 {
 	wxWebView* tipView = WebView::CreateWebView(parent, "");
+	// guide/0 themes on data-orca-theme, so it needs the theme script like every other page host.
+	tipView->AddUserScript(wxString::FromUTF8(WebViewHostDialog::theme_user_script()));
 	tipView->Bind(wxEVT_WEBVIEW_LOADED, &UpdateVersionDialog::OnLoaded, this);
 	tipView->Bind(wxEVT_WEBVIEW_NAVIGATED, &UpdateVersionDialog::OnTitleChanged, this);
 	tipView->Bind(wxEVT_WEBVIEW_ERROR, &UpdateVersionDialog::OnError, this);
@@ -601,8 +602,8 @@ SecondaryCheckDialog::SecondaryCheckDialog(wxWindow* parent, wxWindowID id, cons
 
     if (not_show_again_check) {
         auto checkbox_sizer = new wxBoxSizer(wxHORIZONTAL);
-        m_show_again_checkbox = new wxCheckBox(this, wxID_ANY, _L("Don't show again"), wxDefaultPosition, wxDefaultSize, 0);
-        m_show_again_checkbox->Bind(wxEVT_COMMAND_CHECKBOX_CLICKED, [this](wxCommandEvent& e) {
+        m_show_again_checkbox = new LabeledCheckBox(this, _L("Don't show again"));
+        m_show_again_checkbox->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) {
             not_show_again = !not_show_again;
             m_show_again_checkbox->SetValue(not_show_again);
         });
@@ -1185,8 +1186,8 @@ ConfirmBeforeSendDialog::ConfirmBeforeSendDialog(wxWindow* parent, wxWindowID id
 
     if (not_show_again_check) {
         auto checkbox_sizer = new wxBoxSizer(wxHORIZONTAL);
-        m_show_again_checkbox = new wxCheckBox(this, wxID_ANY, _L("Don't show again"), wxDefaultPosition, wxDefaultSize, 0);
-        m_show_again_checkbox->Bind(wxEVT_COMMAND_CHECKBOX_CLICKED, [this](wxCommandEvent& e) {
+        m_show_again_checkbox = new LabeledCheckBox(this, _L("Don't show again"));
+        m_show_again_checkbox->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& e) {
             not_show_again = !not_show_again;
             m_show_again_checkbox->SetValue(not_show_again);
         });
@@ -1497,6 +1498,7 @@ InputIpAddressDialog::InputIpAddressDialog(wxWindow *parent)
     m_tips_access_code->SetMaxSize(wxSize(FromDIP(168), -1));
 
     m_input_access_code = new TextInput(ip_input_top_panel, wxEmptyString, wxEmptyString);
+    m_input_access_code->SetName(Mcp::kSecretField);
     m_input_access_code->Bind(wxEVT_TEXT, &InputIpAddressDialog::on_text, this);
     m_input_access_code->SetMinSize(wxSize(FromDIP(168), FromDIP(28)));
     m_input_access_code->SetMaxSize(wxSize(FromDIP(168), FromDIP(28)));

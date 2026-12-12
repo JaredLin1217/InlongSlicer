@@ -8,6 +8,7 @@
 #include "Plater.hpp"
 #include "MainFrame.hpp"
 #include "format.hpp"
+#include "GUI_Utils.hpp"
 
 #include "libslic3r/PrintConfig.hpp"
 
@@ -69,6 +70,7 @@
 #include <wx/listbook.h>
 #include <wx/tokenzr.h>
 #include <boost/algorithm/string/predicate.hpp>
+#include <boost/format.hpp>
 #include <wx/types.h>
 #include "OG_CustomCtrl.hpp"
 #include "MsgDialog.hpp"
@@ -806,6 +808,15 @@ void Field::get_value_by_opt_type(wxString& str, const bool check_value/* = true
             }
         }
 
+        if (m_opt_id == "bed_exclude_area" && out_values.size() > 1 && !is_valid_bed_exclude_area(out_values)) {
+            wxString text_value;
+            if (const auto *previous_values = boost::any_cast<std::vector<Vec2d>>(&m_value); previous_values != nullptr)
+                text_value = from_u8(ConfigOptionPoints(*previous_values).serialize());
+            set_value(text_value, true);
+            show_error(m_parent, _L("The excluded bed area is invalid. It must be a simple, non-self-intersecting polygon."));
+            break;
+        }
+
         m_value = out_values;
         break; }
 
@@ -922,6 +933,9 @@ void free_window(wxWindow *win)
     win->Reparent(wxGetApp().mainframe);
     if (win->GetClientData())
         reinterpret_cast<std::deque<wxWindow *>*>(win->GetClientData())->push_back(win);
+    else
+        // Not from a Builder pool, so nothing reuses it. Deferred, as this can run from one of its own event handlers.
+        wxGetApp().ScheduleForDestruction(win);
 #else
     delete win;
 #endif
@@ -1029,6 +1043,7 @@ void TextCtrl::BUILD() {
 		temp->SetBackgroundStyle(wxBG_STYLE_PAINT);
 #ifdef __WXOSX__
     text_ctrl->OSXDisableAllSmartSubstitutions(); // BBS
+    textctrl_disable_text_replacement(text_ctrl);
 #endif // __WXOSX__
 
 	temp->SetToolTip(get_tooltip_text(text_value));

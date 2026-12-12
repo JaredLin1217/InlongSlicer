@@ -3,6 +3,7 @@
 #include "slic3r/GUI/ImGuiWrapper.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "libslic3r/Color.hpp"
+#include "libslic3r/LocalesUtils.hpp"
 
 #include <functional>
 #include <imgui/imgui.h>
@@ -43,25 +44,42 @@ std::string fmt_value(double v, int digits = 3)
     return s;
 }
 
-bool parse_value(const char* text, double& out)
+// With ORCA_CAD_UXTRACE set, one line on stderr per event of the click-edit contract,
+// `[UX] <event> title=<field> <detail>`: a field opening (its prefill), committing (what was
+// typed and the value it gave), refused (why) and cancelled; render() adds a `frame` line for
+// every frame a field is up. It is a switch of its own, apart from ORCA_CAD_KEYTRACE, which
+// traces every key and the offer, so a field's life reads without that volume around it.
+//
+// The pair that matters is `open` vs `commit`: when the value typed differs from the prefill, a
+// field that is on screen but not editable commits its prefill, so its `commit` line's `typed=`
+// repeats the `open` line's `prefill=` instead of the typed value. A focus flag cannot show that,
+// since it can read 0 while typing works, but the number the user gets can.
+void ux_trace(const char* event, const std::string& title, const std::string& detail)
+{
+    if (!std::getenv("ORCA_CAD_UXTRACE")) return;
+    std::fprintf(stderr, "[UX] %s title=%s %s\n", event, title.c_str(), detail.c_str());
+    std::fflush(stderr);
+}
+
+} // namespace
+
+bool SketchInlineEditor::parse_value(const char* text, double& out)
 {
     if (text == nullptr) return false;
     std::string t(text);
     for (char& c : t)
         if (c == ',') c = '.';
-    // strtod, not std::stod: no exceptions, and `end` tells us whether the WHOLE field was a
-    // number. "12mm" must be refused, not silently read as 12.
+    // Not std::strtod, which reads the decimal separator from the UI language's locale.
+    // `end` must reach the end of the field, so "12mm" is refused.
     const char* b = t.c_str();
     char* end = nullptr;
-    const double v = std::strtod(b, &end);
+    const double v = strtod_decimal_point(b, &end);
     if (end == b) return false;
     while (*end == ' ' || *end == '\t') ++end;
     if (*end != '\0') return false;
     out = v;
     return true;
 }
-
-} // namespace
 
 void SketchInlineEditor::open(const wxPoint& canvas_px, double value, const std::string& title,
                               std::function<void(double)> on_commit,
@@ -78,8 +96,8 @@ void SketchInlineEditor::open(const wxPoint& canvas_px, double value, const std:
     m_prefill_text  = v;
     m_active        = false;
     m_open          = true;
-    // ImGui takes keyboard focus for one frame on request; asking on the frame the field first
-    // appears is what makes typing land without a click. There is no window manager to consult.
+    // ImGui gives the field keyboard focus on request, a frame later; render() asks until it has
+    // it, which is what makes typing land without a click. There is no window manager to consult.
     m_focus_pending = true;
 }
 
@@ -177,10 +195,13 @@ bool SketchInlineEditor::render(ImGuiWrapper& imgui, float scale)
         }
     }
 
-    if (m_focus_pending) {
+    // Asked on every frame until the widget is active, not once. A request reaches the widget in
+    // the next frame only if this window registered it as focusable in this one, and the window's
+    // first-ever frame does not: ImGui hides it while it measures the contents, with no room yet
+    // for the input below the title, so the input is clipped. A one-off request on that frame is
+    // dropped, and the first field after launch would never take the keyboard.
+    if (m_focus_pending)
         ImGui::SetKeyboardFocusHere();
-        m_focus_pending = false;
-    }
     ImGui::PushItemWidth(90.0f * scale);
     // EnterReturnsTrue so Enter commits from inside the widget; AutoSelectAll so the prefill is
     // replaced by the first digit typed, which is what "pre-selected" meant when this was a
@@ -192,6 +213,8 @@ bool SketchInlineEditor::render(ImGuiWrapper& imgui, float scale)
                                           ImGuiInputTextFlags_EnterReturnsTrue
                                               | ImGuiInputTextFlags_AutoSelectAll);
     m_active = ImGui::IsItemActive();
+    if (m_active)
+        m_focus_pending = false;
     // Tab accepts the value like Enter does (and moves on to the next queued field, if any).
     const bool tabbed = m_active && ImGui::IsKeyPressed(ImGui::GetKeyIndex(ImGuiKey_Tab));
     ImGui::PopItemWidth();

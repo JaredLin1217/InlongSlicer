@@ -59,7 +59,6 @@
 #include <limits>
 #include <memory>
 #include <math.h>
-#include <mutex>
 #include <numeric>
 #include <iterator>
 #include <optional>
@@ -1070,9 +1069,46 @@ public:
         return mask.polygons;
     }
 
+    struct PendingRoof {
+        Polygons                     polygons;
+        size_t                       layer_idx;
+        size_t                       dtt_roof;
+    };
+    struct PendingTip {
+        std::pair<Point, LineStatus> point;
+        LayerIndex                   insert_layer;
+        size_t                       dont_move_until;
+        bool                         roof;
+        size_t                       roof_recovery_dtt;
+        bool                         skip_ovalisation;
+    };
+    // Roofs and tips of one overhang layer. Overhang layers are processed in parallel and a tip may be dropped
+    // in favor of a nearby one inserted earlier, so they are collected here and committed in overhang layer order
+    // to keep the result independent of thread timing.
+    struct Placement {
+        std::vector<PendingRoof>     roofs;
+        std::vector<PendingTip>      tips;
+
+        void append_roofs(std::vector<Polygons> &&layers, size_t top_layer)
+        {
+            for (size_t idx = 0; idx < layers.size(); ++idx)
+                if (!layers[idx].empty())
+                    roofs.push_back({ std::move(layers[idx]), top_layer - idx, idx });
+        }
+    };
+
+    void commit(Placement placement)
+    {
+        for (PendingRoof &roof : placement.roofs)
+            this->add_roof_unguarded(std::move(roof.polygons), roof.layer_idx, roof.dtt_roof);
+        for (const PendingTip &tip : placement.tips)
+            add_point_as_influence_area(tip);
+    }
+
 public:
     // called by sample_overhang_area()
     void add_points_along_lines(
+        Placement           &placement,
         // Insert points (tree tips or top contact interfaces) along these lines.
         LineInformations    lines,
         // Start at this layer.
@@ -1115,7 +1151,7 @@ public:
                 // add all points that would not be valid
                 for (const LineInformation &line : points)
                     for (const std::pair<Point, LineStatus> &point_data : line)
-                        add_point_as_influence_area(point_data, this_layer_idx,
+                        placement.tips.push_back({ point_data, LayerIndex(this_layer_idx),
                             // don't move until
                             roof_tip_layers - dtt_roof_tip,
                             // supports roof
@@ -1123,7 +1159,7 @@ public:
                             // recovered roof/contact depth for this slice
                             roof_recovery_depth,
                             // disable ovalization
-                            false);
+                            false });
             }
 
             // add all tips as roof to the roof storage
@@ -1136,7 +1172,7 @@ public:
                     roof_circle.translate(p.first);
                     new_roofs.emplace_back(std::move(roof_circle));
                 }
-            this->add_roof(std::move(new_roofs), this_layer_idx, roof_recovery_depth);
+            placement.roofs.push_back({ std::move(new_roofs), this_layer_idx, roof_recovery_depth });
         }
 
         const size_t roof_recovery_depth = dtt_roof_tip + supports_roof_layers;
@@ -1145,59 +1181,56 @@ public:
             // Ovalisation should be disabled for these to improve the quality of the lines when tip_diameter=line_width
             bool disable_ovalistation = config.min_radius < 3 * config.support_line_width && roof_tip_layers == 0 && dtt_roof_tip == 0 && line.size() > 5;
             for (const std::pair<Point, LineStatus> &point_data : line)
-                add_point_as_influence_area(point_data, insert_layer_idx - dtt_roof_tip,
+                placement.tips.push_back({ point_data, insert_layer_idx - LayerIndex(dtt_roof_tip),
                     // don't move until
                     dont_move_until > dtt_roof_tip ? dont_move_until - dtt_roof_tip : 0,
                     // supports roof
                     roof_recovery_depth > 0,
                     // recovered roof/contact depth for this slice
                     roof_recovery_depth,
-                    disable_ovalistation);
+                    disable_ovalistation });
         }
     }
 
 private:
-    // called by this->add_points_along_lines()
-    void add_point_as_influence_area(std::pair<Point, LineStatus> p, LayerIndex insert_layer, size_t dont_move_until, bool roof, size_t roof_recovery_dtt, bool skip_ovalisation)
+    // called by this->commit()
+    void add_point_as_influence_area(const PendingTip &tip)
     {
-        bool to_bp = p.second == LineStatus::TO_BP || p.second == LineStatus::TO_BP_SAFE;
-        bool gracious = to_bp || p.second == LineStatus::TO_MODEL_GRACIOUS || p.second == LineStatus::TO_MODEL_GRACIOUS_SAFE;
-        bool safe_radius = p.second == LineStatus::TO_BP_SAFE || p.second == LineStatus::TO_MODEL_GRACIOUS_SAFE;
+        const Point &position = tip.point.first;
+        const LineStatus status = tip.point.second;
+        bool to_bp = status == LineStatus::TO_BP || status == LineStatus::TO_BP_SAFE;
+        bool gracious = to_bp || status == LineStatus::TO_MODEL_GRACIOUS || status == LineStatus::TO_MODEL_GRACIOUS_SAFE;
+        bool safe_radius = status == LineStatus::TO_BP_SAFE || status == LineStatus::TO_MODEL_GRACIOUS_SAFE;
         if (! config.support_rests_on_model && ! to_bp) {
             BOOST_LOG_TRIVIAL(warning) << "Tried to add an invalid support point";
             tree_supports_show_error("Unable to add tip. Some overhang may not be supported correctly."sv, true);
             return;
         }
-        Polygons circle{ m_base_circle };
-        circle.front().translate(p.first);
-        {
-            Point hash_pos = p.first / ((config.min_radius + 1) / 10);
-            std::lock_guard<std::mutex> critical_section_movebounds(m_mutex_movebounds);
-            if (!m_already_inserted[insert_layer].count(hash_pos)) {
-                // normalize the point a bit to also catch points which are so close that inserting it would achieve nothing
-                m_already_inserted[insert_layer].emplace(hash_pos);
-                static constexpr const size_t dtt = 0;
-                SupportElementState state;
-                state.target_height = insert_layer;
-                state.target_position = p.first;
-                state.next_position = p.first;
-                state.layer_idx = insert_layer;
-                state.effective_radius_height = dtt;
-                state.to_buildplate = to_bp;
-                state.distance_to_top = dtt;
-                state.result_on_layer = p.first;
-                assert(state.result_on_layer_is_set());
-                state.increased_to_model_radius = 0;
-                state.to_model_gracious = gracious;
-                state.elephant_foot_increases = 0;
-                state.use_min_xy_dist = min_xy_dist;
-                state.supports_roof = roof;
-                state.dont_move_until = dont_move_until;
-                state.can_use_safe_radius = safe_radius;
-                state.set_pending_roof_recovery(force_tip_to_roof ? dont_move_until : 0, roof_recovery_dtt);
-                state.skip_ovalisation = skip_ovalisation;
-                move_bounds[insert_layer].emplace_back(state, std::move(circle));
-            }
+        // normalize the point a bit to also catch points which are so close that inserting it would achieve nothing
+        if (m_already_inserted[tip.insert_layer].emplace(position / ((config.min_radius + 1) / 10)).second) {
+            Polygons circle{ m_base_circle };
+            circle.front().translate(position);
+            static constexpr const size_t dtt = 0;
+            SupportElementState state;
+            state.target_height = tip.insert_layer;
+            state.target_position = position;
+            state.next_position = position;
+            state.layer_idx = tip.insert_layer;
+            state.effective_radius_height = dtt;
+            state.to_buildplate = to_bp;
+            state.distance_to_top = dtt;
+            state.result_on_layer = position;
+            assert(state.result_on_layer_is_set());
+            state.increased_to_model_radius = 0;
+            state.to_model_gracious = gracious;
+            state.elephant_foot_increases = 0;
+            state.use_min_xy_dist = min_xy_dist;
+            state.supports_roof = tip.roof;
+            state.dont_move_until = tip.dont_move_until;
+            state.can_use_safe_radius = safe_radius;
+            state.set_pending_roof_recovery(force_tip_to_roof ? tip.dont_move_until : 0, tip.roof_recovery_dtt);
+            state.skip_ovalisation = tip.skip_ovalisation;
+            move_bounds[tip.insert_layer].emplace_back(state, std::move(circle));
         }
     }
 
@@ -1215,8 +1248,6 @@ private:
     coord_t m_base_radius;
     Polygon                                       m_base_circle;
 
-    // Mutexes, guards
-    std::mutex                                          m_mutex_movebounds;
     std::vector<std::unordered_set<Point, PointHash>>   m_already_inserted;
 };
 
@@ -1353,9 +1384,11 @@ void sample_overhang_area(
     const coord_t                        connect_length,
     // Configuration classes
     const TreeSupportMeshGroupSettings& mesh_group_settings,
-    // Configuration & Output
+    // Configuration
     RichInterfacePlacer& interface_placer,
-    const Polygons       *interface_envelope = nullptr)
+    // Output
+    RichInterfacePlacer::Placement& placement,
+    const Polygons *interface_envelope = nullptr)
 {
     // Assumption is that roof will support roof further up to avoid a lot of unnecessary branches. Each layer down it is checked whether the roof area
     // is still large enough to be a roof and aborted as soon as it is not. This part was already reworked a few times, and there could be an argument
@@ -1465,17 +1498,18 @@ void sample_overhang_area(
                 }
             }
         }
-        interface_placer.add_roofs(std::move(added_roofs), layer_idx);
+        placement.append_roofs(std::move(added_roofs), layer_idx);
     }
 
     assert(dtt_roof <= layer_idx);
     if (dtt_roof >= layer_idx && large_horizontal_roof)
         // Reached buildplate when generating contact, interface and base interface layers.
-        interface_placer.add_roof_build_plate(std::move(overhang_area), dtt_roof);
+        placement.roofs.push_back({ std::move(overhang_area), 0, std::min(dtt_roof, interface_placer.support_parameters.num_top_interface_layers) });
     else {
         // normal trees have to be generated
         const bool roof_enabled = num_support_roof_layers > 0;
         interface_placer.add_points_along_lines(
+            placement,
             // Sample along these lines
             overhang_lines,
             // First layer index to insert the tree tips or interfaces.
@@ -1496,12 +1530,12 @@ struct RoofAboveTips
     std::vector<Polygons> layers;
     LineInformations tips;
 
-    void place(RichInterfacePlacer &placer, size_t top_layer) &&
+    void place(RichInterfacePlacer &placer, RichInterfacePlacer::Placement &placement, size_t top_layer) &&
     {
         const size_t depth = layers.size();
-        placer.add_roofs(std::move(layers), top_layer);
+        placement.append_roofs(std::move(layers), top_layer);
         if (!tips.empty())
-            placer.add_points_along_lines(std::move(tips), top_layer - depth, 0, depth, 0);
+            placer.add_points_along_lines(placement, std::move(tips), top_layer - depth, 0, depth, 0);
     }
 };
 
@@ -1589,7 +1623,7 @@ static std::optional<RoofAboveTips> plan_roof_above_tips(
 
 static Polygons place_model_contact(
     const ExPolygons &parts, const ExPolygons &model_slice, const Polygons &keepout, size_t layer_idx, coord_t connect_length,
-    const TreeSupportMeshGroupSettings &settings, RichInterfacePlacer &placer, Polygons &planned,
+    const TreeSupportMeshGroupSettings &settings, RichInterfacePlacer &placer, RichInterfacePlacer::Placement &placement, Polygons &planned,
     Polygons *planned_roof = nullptr)
 {
     const TreeSupportSettings &config = placer.config;
@@ -1631,7 +1665,7 @@ static Polygons place_model_contact(
         append(planned, std::move(served));
         if (planned_roof)
             append(*planned_roof, stack->layers.front());
-        std::move(*stack).place(placer, layer_idx);
+        std::move(*stack).place(placer, placement, layer_idx);
     }
     return fully_covered ? Polygons{} : diff(to_polygons(parts), completed);
 }
@@ -1681,7 +1715,8 @@ static void generate_initial_areas(
     //FIXME Vojtech: This is not sufficient for support enforcers to work.
     //FIXME There is no account for the support overhang angle.
     //FIXME There is no account for the width of the collision regions.
-    const coord_t extra_outset = std::max(coord_t(0), config.min_radius - config.support_line_width / 2) + (min_xy_dist ? config.support_line_width / 2 : 0)
+    // Not reduced without min_xy_dist: the lag insertion below that made up for it is disabled.
+    const coord_t extra_outset = std::max(coord_t(0), config.min_radius - config.support_line_width / 2) + config.support_line_width / 2
         //FIXME this is a heuristic value for support enforcers to work.
 //        + 10 * config.support_line_width;
         ;
@@ -1746,16 +1781,18 @@ static void generate_initial_areas(
     const float contact_inset = scaled<float>(0.5 * contact_span);
     std::vector<Polygons> slope_contact_demands((plan_slope_contacts || plan_painted_contacts) ? num_support_layers : 0);
     painted_contact_roofs.resize(plan_painted_contacts ? num_support_layers : 0);
+    std::vector<RichInterfacePlacer::Placement> placements(raw_overhangs.size());
 
     tbb::parallel_for(tbb::blocked_range<size_t>(0, raw_overhangs.size()),
         [&print_object, &volumes, &config, &raw_overhangs, &mesh_group_settings, z_distance_delta, contact_inset,
          min_xy_dist, roof_enabled, num_support_roof_layers, extra_outset, circle_length_to_half_linewidth_change, connect_length,
          plan_slope_contacts, plan_painted_contacts, &support_parameters, &painted_masks, &tree_support,
-         &slope_contact_demands, &painted_contact_roofs,
+         &slope_contact_demands, &painted_contact_roofs, &placements,
          &rich_interface_placer, &throw_on_cancel](const tbb::blocked_range<size_t> &range) {
         for (size_t raw_overhang_idx = range.begin(); raw_overhang_idx < range.end(); ++ raw_overhang_idx) {
             size_t           layer_idx    = raw_overhangs[raw_overhang_idx].first;
             const Polygons  *overhang = raw_overhangs[raw_overhang_idx].second;
+            auto &placement = placements[raw_overhang_idx];
             Polygons unfinished_paint;
             Polygons remaining;
             if (plan_slope_contacts || plan_painted_contacts) {
@@ -1770,7 +1807,7 @@ static void generate_initial_areas(
                     const Polygons keepout = rich_interface_placer.model_contact_collision(layer_idx, model_idx, false);
                     Polygons &roofs = painted_contact_roofs[layer_idx];
                     place_model_contact(painted, model_layer.lslices, keepout, layer_idx,
-                        connect_length, mesh_group_settings, rich_interface_placer, planned, &roofs);
+                        connect_length, mesh_group_settings, rich_interface_placer, placement, planned, &roofs);
                     if (!roofs.empty()) {
                         unfinished_paint = diff_clipped(*overhang, roofs);
                         overhang = &unfinished_paint;
@@ -1793,7 +1830,7 @@ static void generate_initial_areas(
                     for (ExPolygon &part : union_ex(*overhang)) {
                         if (part.area() >= sqr<double>(config.support_roof_line_width) / 2)
                             append(remaining, place_model_contact({part}, model_slice, keepout, layer_idx,
-                                connect_length, mesh_group_settings, rich_interface_placer, planned));
+                                connect_length, mesh_group_settings, rich_interface_placer, placement, planned));
                         else
                             append(remaining, to_polygons(std::move(part)));
                     }
@@ -1884,7 +1921,7 @@ static void generate_initial_areas(
                         LineInformations fresh_valid_points = convert_lines_to_internal(volumes, config, convert_internal_to_lines(split.second), layer_idx - lag_ctr);
                         validate_range(fresh_valid_points);
 
-                        rich_interface_placer.add_points_along_lines(fresh_valid_points, (force_tip_to_roof && lag_ctr <= num_support_roof_layers) ? num_support_roof_layers : 0, layer_idx - lag_ctr, false, roof_enabled ? num_support_roof_layers : 0);
+                        rich_interface_placer.add_points_along_lines(placement, fresh_valid_points, (force_tip_to_roof && lag_ctr <= num_support_roof_layers) ? num_support_roof_layers : 0, layer_idx - lag_ctr, false, roof_enabled ? num_support_roof_layers : 0);
                     }
                 }
 #endif
@@ -1906,7 +1943,7 @@ static void generate_initial_areas(
                         append(interface_envelope, to_polygons(TreeSupportInternal::overhang_interface_envelope(part, config.xy_distance)));
                 for (ExPolygon &roof_part : union_ex(overhang_roofs)) {
                     sample_overhang_area(to_polygons(std::move(roof_part)), true, layer_idx, num_support_roof_layers, connect_length,
-                        mesh_group_settings, rich_interface_placer, &interface_envelope);
+                        mesh_group_settings, rich_interface_placer, placement, &interface_envelope);
                     throw_on_cancel();
                 }
                 if (layer_idx > num_support_roof_layers &&
@@ -1933,7 +1970,7 @@ static void generate_initial_areas(
                         if (auto roof = plan_roof_above_tips(envelope, layer_idx, connect_length,
                                 mesh_group_settings, rich_interface_placer)) {
                             append(lower_tip_roofs, roof->layers.front());
-                            std::move(*roof).place(rich_interface_placer, layer_idx);
+                            std::move(*roof).place(rich_interface_placer, placement, layer_idx);
                         }
                         throw_on_cancel();
                     }
@@ -1949,12 +1986,14 @@ static void generate_initial_areas(
             for (ExPolygon &support_part : union_ex(overhang_regular)) {
                 sample_overhang_area(to_polygons(std::move(support_part)),
                     false, layer_idx, num_support_roof_layers, connect_length,
-                    mesh_group_settings, rich_interface_placer);
+                    mesh_group_settings, rich_interface_placer, placement);
                 throw_on_cancel();
             }
         }
     });
 
+    for (RichInterfacePlacer::Placement &placement : placements)
+        rich_interface_placer.commit(std::move(placement));
     const PrintObjectConfig &object_config = print_object.config();
     if (plan_slope_contacts && !object_config.support_critical_regions_only.value &&
         !(object_config.bridge_no_support.value && object_config.max_bridge_length.value > 0)) {
@@ -1986,9 +2025,11 @@ static void generate_initial_areas(
             }
             if (model_idx < painted_blockers->size())
                 append(keepout, (*painted_blockers)[model_idx]);
+            RichInterfacePlacer::Placement continuation;
             for (const ExPolygon &patch : diff_ex(intersection_ex(missing, model.lslices), keepout))
                 place_model_contact({patch}, model.lslices, keepout, i, connect_length,
-                    mesh_group_settings, rich_interface_placer, continuations[i]);
+                    mesh_group_settings, rich_interface_placer, continuation, continuations[i]);
+            rich_interface_placer.commit(std::move(continuation));
             throw_on_cancel();
         }
         for (size_t i = 0; i < continuations.size(); ++i)

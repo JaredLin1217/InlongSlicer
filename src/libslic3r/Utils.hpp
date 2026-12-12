@@ -1,6 +1,13 @@
 #ifndef slic3r_Utils_hpp_
 #define slic3r_Utils_hpp_
 
+#include <cstddef>
+#include <boost/algorithm/string/split.hpp>
+#include <boost/algorithm/string/classification.hpp>
+#include <boost/algorithm/string/predicate.hpp>
+#include <cstdint>
+#include <cstdio>
+#include <ctime>
 #include <algorithm>
 #include <iomanip>
 #include <initializer_list>
@@ -14,10 +21,8 @@
 #include <string_view>
 
 #include <boost/system/error_code.hpp>
-#include <boost/algorithm/string.hpp>
+#include <boost/filesystem/directory.hpp>
 #include <boost/filesystem/path.hpp>
-#include <boost/date_time.hpp>
-#include "boost/date_time/posix_time/ptime.hpp"
 
 #include <openssl/md5.h>
 
@@ -730,20 +735,22 @@ inline std::string get_bbl_monitor_time_dhm(float time_in_secs)
     return buffer;
 }
 
-inline std::string get_bbl_monitor_end_time_dhm(float time_in_secs)
+// Clock time as "HH:MM" (24 h) or "hh:MM AM/PM" (12 h).
+inline std::string format_clock_time(int hour, int minute, bool use_12h_format)
 {
-    if (time_in_secs == 0.0f)
-        return {};
-
-    std::stringstream stream;
-    boost::posix_time::ptime now = boost::posix_time::second_clock::local_time();
-    auto endTime = now + boost::posix_time::seconds(static_cast<int>(time_in_secs));
-    auto facet = new boost::posix_time::time_facet("%H:%M");//%Y-%m-%d %H:%M:%S
-    stream.imbue(std::locale(std::locale::classic(), facet));
-    stream << endTime;
-
+    std::ostringstream stream;
+    stream << std::setfill('0') << std::setw(2) << (use_12h_format ? (hour % 12 == 0 ? 12 : hour % 12) : hour)
+           << ':' << std::setw(2) << minute;
+    if (use_12h_format)
+        stream << (hour >= 12 ? " PM" : " AM");
     return stream.str();
 }
+
+// The time of day a print ends (24 h, or 12 h when `use_12h_format`), followed by "+N" when that is N days
+// after `now`, e.g. "14:30 +1".
+std::string get_bbl_monitor_end_time_dhm(float time_in_secs, bool use_12h_format, std::time_t now);
+
+std::string get_bbl_monitor_end_time_dhm(float time_in_secs, bool use_12h_format = false);
 
 inline std::string get_bbl_remain_time_dhms(float time_in_secs)
 {

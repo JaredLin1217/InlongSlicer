@@ -403,6 +403,22 @@ public:
     virtual FilamentSyncMode get_filament_sync_mode() const { return FilamentSyncMode::none; }
 
     /**
+     * Whether a LAN send must prove the access code with a dummy upload before the real one.
+     * Bambu printers only answer over FTP and need the probe; agents that upload over HTTP
+     * validate the credentials on the real transfer, so the probe would just leave a stray
+     * "verify_job" file on the printer.
+     */
+    virtual bool requires_upload_check() const { return true; }
+
+    /**
+     * Whether a send dialog must ask the printer for status before waiting for it.
+     * Pull-mode printers publish nothing until asked, and MachineObject::is_info_ready()
+     * counts those pushes, so a dialog that waits first times out on a healthy printer.
+     * Only integrations known to behave that way opt in.
+     */
+    virtual bool needs_status_pull_before_ready() const { return false; }
+
+    /**
      * Refresh filament info from the printer synchronously.
      * Should only be called when get_filament_sync_mode() returns FilamentSyncMode::pull.
      * Populates the MachineObject's DevFilaSystem with fetched filament data.
@@ -422,6 +438,19 @@ public:
      */
     virtual std::string to_inlong_filament_id(const std::string& printer_filament_id) const { return printer_filament_id; }
     virtual std::string from_inlong_filament_id(const std::string& inlong_filament_id) const { return inlong_filament_id; }
+
+    /**
+     * Get the current camera stream URL for this agent's active machine.
+     * Only meaningful when get_camera_stream_mode() returns an HTTP, HTTPS, or RTSP mode.
+     */
+
+    /**
+     * Get the web interface URL of the printer with the given device id, for opening its own page.
+     *
+     * Returns a URL for the given printer, or an empty string when no web interface is available.
+     * The default returns an empty string.
+     */
+    virtual std::string get_printer_web_url(const std::string& dev_id) const { (void) dev_id; return {}; }
 };
 
 } // namespace Slic3r

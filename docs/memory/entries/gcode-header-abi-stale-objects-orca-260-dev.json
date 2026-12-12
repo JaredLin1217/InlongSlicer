@@ -1,0 +1,49 @@
+{
+  "schema_version": "agents-knowledge/v5",
+  "id": "gcode-header-abi-stale-objects-orca-260-dev",
+  "key": "gcode-header-abi-stale-objects",
+  "type": "lesson",
+  "conclusion": "After a GCode class layout change, recompile every affected translation unit. Print::export_gcode allocates both GCode and BeltGCode. A stale Print.cpp.obj can allocate the wrong object size. For an export crash, inspect the header dependencies of Print.cpp.obj and the linked Release library before tracing support generation.",
+  "scope": "windows-ninja-gcode-incremental-build",
+  "modules": [
+    "GCode",
+    "Print"
+  ],
+  "tags": [
+    "build",
+    "abi",
+    "ninja",
+    "incremental-build",
+    "crash-diagnosis"
+  ],
+  "files": [
+    "src/libslic3r/GCode.hpp",
+    "src/libslic3r/Print.cpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "sha256": "cb9027eb87be98b06ea6fcd6017fdf5ce1963881262187a326763697344e4445",
+      "locator": "Print::export_gcode constructs BeltGCode on line 4344 and GCode on line 4346.",
+      "commit": "InlongSlicer merge with OrcaSlicer 2.6.0-dev, Print.cpp blob 9a5c03cbf686eb9c420498bcc5917da70a0fc2e4",
+      "path": "src/libslic3r/Print.cpp"
+    }
+  ],
+  "verified_utc": "2026-12-12T04:22:46.1267461+00:00",
+  "verification": {
+    "method": "Reviewed both exporter construction branches and inspected the Release Ninja dependency list for Print.cpp.obj after rebuilding the application.",
+    "summary": "The factory instantiates BeltGCode or GCode according to belt_printer. Ninja marks Print.cpp.obj valid and tracks both GCode.hpp and BeltGCode.hpp. The SC12060 project completed G-code export.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": null
+  },
+  "status": "active",
+  "supersedes": [
+    "gcode-header-abi-stale-objects-20261212"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

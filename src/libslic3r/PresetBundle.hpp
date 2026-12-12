@@ -443,8 +443,9 @@ public:
     void reset_default_nozzle_volume_type();
 
     std::vector<int> get_used_tpu_filaments(const std::vector<int> &used_filaments);
-    // Orca: update selected filament and print
-    void           update_selections(AppConfig &config);
+    // Inlong: update selected filament and print. keep_project_filaments keeps the project's filaments
+    // and their colors instead of the printer's remembered ones.
+    void           update_selections(AppConfig &config, bool keep_project_filaments = false);
     void set_calibrate_printer(std::string name);
 
     std::vector<std::vector<DynamicPrintConfig>> get_extruder_filament_info() const;
@@ -455,10 +456,13 @@ public:
     // printer, minus the alias shadowing exclusions the Inlong filament library records in
     // Preset::m_excluded_from.
     std::vector<Preset *> get_filament_presets_for_machine(const std::string &printer_type,
-                                                             const std::string &nozzle_diameter_str,
-                                                             bool               include_user_presets);
-    // Return the filament preset's variant slot for a machine extruder/nozzle.
-    // A filament without a matching variant uses slot zero.
+                                                           const std::string &nozzle_diameter_str,
+                                                           bool               include_user_presets);
+    // Inlong: the same filaments for one printer preset, which the profile library export
+    // (ProfileLibrary.hpp) applies to every system printer preset.
+    std::vector<Preset *> get_filament_presets_for_printer(const Preset &printer, bool include_user_presets);
+    // Inlong: the variant index of a filament preset's per-variant options on extruder extruder_id of a printer
+    // preset, with the nozzle volume type the machine reports; 0 when the filament has no such variant.
     static int            get_filament_variant_index(const DynamicPrintConfig &filament_config,
                                                      const DynamicPrintConfig &printer_config,
                                                      int                       extruder_id,
@@ -656,6 +660,9 @@ public:
     // based on the user configuration.
     // If the "vendor" section is missing, enable all models and variants of the particular vendor.
     void                        load_installed_printers(const AppConfig &config);
+    // Set the is_visible flag for filaments from the user configuration's filaments section,
+    // first adding there the default filaments of each installed printer that no installed filament fits.
+    void                        load_installed_filaments(AppConfig &config);
 
     const std::string&          get_preset_name_by_alias(const Preset::Type& preset_type, const std::string& alias) const;
 
@@ -772,9 +779,8 @@ private:
     // Update renamed_from and alias maps of system profiles.
     void 						update_system_maps();
 
-    // Set the is_visible flag for filaments and sla materials,
-    // apply defaults based on enabled printers when no filaments/materials are installed.
-    void                        load_installed_filaments(AppConfig &config);
+    // Set the is_visible flag for sla materials,
+    // apply defaults based on enabled printers when no materials are installed.
     void                        load_installed_sla_materials(AppConfig &config);
 
     // Load print, filament & printer presets from a config. If it is an external config, then the name is extracted from the external path.

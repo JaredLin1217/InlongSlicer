@@ -2959,6 +2959,14 @@
    "filament_type": "PLA",
    "filament_vendor": "Snapmaker"
   },
+  "OFLUYr3L": {
+   "filaments": [
+    "InlongFilamentLibrary/PrintaLot Sensaflex"
+   ],
+   "name": "PrintaLot Sensaflex",
+   "filament_type": "TPS",
+   "filament_vendor": "PrintaLot"
+  },
   "OFLXvuMr": {
    "filaments": [
     "Elegoo/Elegoo Rapid PETG",
@@ -3905,6 +3913,14 @@
    "name": "Snapmaker J1 PLA",
    "filament_type": "PLA",
    "filament_vendor": "Snapmaker"
+  },
+  "OFSeRnb0": {
+   "filaments": [
+    "InlongFilamentLibrary/PrintaLot PLA Flex"
+   ],
+   "name": "PrintaLot PLA Flex",
+   "filament_type": "PLA Flex",
+   "filament_vendor": "PrintaLot"
   },
   "OFSqIcJC": {
    "filaments": [
@@ -8202,6 +8218,14 @@
    "filament_type": "ABS",
    "filament_vendor": "Snapmaker"
   },
+  "OFy3aUNk": {
+   "filaments": [
+    "InlongFilamentLibrary/PrintaLot PETG-CF"
+   ],
+   "name": "PrintaLot PETG-CF",
+   "filament_type": "PETG-CF",
+   "filament_vendor": "PrintaLot"
+  },
   "OFy3sW6j": {
    "filaments": [
     "WonderMaker/WonderMaker ASA"
@@ -8402,6 +8426,14 @@
    "name": "Arena PLA Sparkle",
    "filament_type": "PLA",
    "filament_vendor": "Inlong Arena"
+  },
+  "OFz3Hw6X": {
+   "filaments": [
+    "InlongFilamentLibrary/PrintaLot PP"
+   ],
+   "name": "PrintaLot PP",
+   "filament_type": "PP",
+   "filament_vendor": "PrintaLot"
   },
   "OFz5oHgf": {
    "filaments": [
