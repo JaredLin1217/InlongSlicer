@@ -3631,6 +3631,7 @@ struct OrganicInterfaceBearingPlane {
         bool rooted = true;
         const Road *edge_foundation = nullptr;
         const Road *shared_wall = nullptr;
+        const Road *infill_foundation = nullptr;
         double foundation_z = 0.;
         size_t footprint_key = 0;
         mutable std::optional<Polyline> centerline;
@@ -4240,14 +4241,14 @@ static double organic_interface_bearing_reach(const ExtrusionPath &path)
 }
 
 
-// A wall may be the only foundation of a different branch at its edge.
+// A stroke may be the only foundation of a different branch at its edge.
 // Keep that plane in the independent-height schedule even when a matching
 // copy of the wall exists directly above. Key by the original seam because
 // fitting a landing may replace the extrusion object.
 using OrganicTakeoff = std::tuple<coord_t, coord_t, coord_t>;
 struct OrganicJunctions {
     std::set<OrganicTakeoff> edges;
-    std::set<OrganicTakeoff> branches;
+    std::map<OrganicTakeoff, std::vector<OrganicTakeoff>> children;
     std::set<OrganicTakeoff> contacts;
 };
 static auto organic_junction(double z, const ExtrusionPath &path)
@@ -4726,7 +4727,7 @@ static void combine_organic_trunk_paths(SupportLayerPtrs &layers, const std::vec
         }
     });
 
-    // Check exact shell identity before considering alternate arc fits.
+    // Check exact path identity before considering alternate arc fits.
     const auto same_wall = [](const ExtrusionPath &a, const ExtrusionPath &b) {
         const auto &arcs = a.polyline.fitting_result, &other = b.polyline.fitting_result;
         if (a.polyline.points != b.polyline.points || arcs.size() != other.size())
@@ -4740,50 +4741,70 @@ static void combine_organic_trunk_paths(SupportLayerPtrs &layers, const std::vec
         }
         return true;
     };
-    // Each infill stroke above a wall must still land on an independent
-    // lower stroke when the two copies of the wall become a taller bead.
-    // A witness is a point on a real deposited line, never a bounding box.
-    const auto supported_fill = [&](const Island &upper, const Island &lower) {
+    // A fixed outline can have a different rectilinear phase on each
+    // side of a fork. Only test children that actually used this wall.
+    // A retained internal stroke may carry that child even midway along a
+    // long segment, far from either endpoint.
+    const auto supported_fill = [&](const Island &upper, const Island &lower, const ExtrusionPath &wall) {
+        const auto key = organic_junction(emitted_z(layers[lower.plane]->print_z), wall);
+        const auto load = junctions.children.find(key);
+        if (load == junctions.children.end())
+            return false;
         const auto &base = layers[lower.plane]->support_fills.entities;
         const auto &top = layers[upper.plane]->support_fills.entities;
-        const double reach2 = sqr(0.75 * flow.scaled_width());
-        bool found = false;
-        for (size_t idx : upper.entities) {
-            if (dynamic_cast<const TreeSupport3D::OrganicSupportWallPath *>(top[idx]))
-                continue;
-            const auto *fill = dynamic_cast<const ExtrusionPath *>(top[idx]);
+        using Intervals = TreeSupport3D::OrganicSupportRoadIntervals;
+        using Road = OrganicInterfaceBearingPlane::Road;
+        std::vector<Road> infill;
+        infill.reserve(lower.entities.size());
+        for (size_t idx : lower.entities) {
+            const auto *path = dynamic_cast<const ExtrusionPath *>(base[idx]);
+            if (path && !dynamic_cast<const TreeSupport3D::OrganicSupportWallPath *>(path))
+                infill.emplace_back(*path);
+        }
+        if (infill.empty())
+            return false;
+        for (const auto &child : load->second) {
+            const ExtrusionPath *fill = nullptr;
+            for (size_t idx : upper.entities) {
+                const auto *other = dynamic_cast<const ExtrusionPath *>(top[idx]);
+                if (other && !dynamic_cast<const TreeSupport3D::OrganicSupportWallPath *>(other) &&
+                    organic_junction(emitted_z(layers[upper.plane]->print_z), *other) == child) {
+                    if (fill)
+                        return false;
+                    fill = other;
+                }
+            }
             if (!fill || std::abs(layers[upper.plane]->print_z - fill->height - layers[lower.plane]->print_z) > EPSILON)
                 return false;
-            found = true;
+            const BoundingBox window = support_path_bounds(*fill);
             const Polyline line = TreeSupport3D::organic_support_deposited_polyline(fill->polyline);
-            const bool anchored = std::any_of(lower.entities.begin(), lower.entities.end(), [&](size_t j) {
-                const auto *other = dynamic_cast<const ExtrusionPath *>(base[j]);
-                if (!other || dynamic_cast<const TreeSupport3D::OrganicSupportWallPath *>(other))
-                    return false;
-                const Polyline under = TreeSupport3D::organic_support_deposited_polyline(other->polyline);
-                for (const Point &p : line.points)
-                    for (size_t r = 1; r < under.points.size(); ++r)
-                        if (Line::distance_to_squared(p, under.points[r - 1], under.points[r]) < reach2)
-                            return true;
+            boost::container::small_vector<Intervals::DepositedRoad, 8> roads;
+            for (const Road &road : infill)
+                if (road.bounds.overlap(window))
+                    roads.push_back({road.line().points, road.edge_index(), road.bounds, 0.75 * flow.scaled_width()});
+            if (roads.empty())
                 return false;
-            });
-            if (!anchored)
+            const auto bearing = Intervals::clip_to_deposited_roads(line, roads);
+            if (bearing && std::none_of(bearing->begin(), bearing->end(),
+                    [&](const Polyline &part) { return part.length() >= 0.25 * flow.scaled_width(); }))
                 return false;
         }
-        return found;
+        return true;
     };
-    // The mesh of branches and the infill do not have to share one
-    // schedule. Collapse the common shell up to each load-bearing takeoff,
-    // leaving the internal strokes and the roof at their own original Z.
-    struct Shell {
+    // At a fork, schedule repeated strokes independently. Matching an
+    // internal line does not imply the whole island can change height.
+    struct BranchStroke {
         Island *owner;
         size_t entity;
         ExtrusionPath *path;
         double top;
         bool pinned;
         bool side_load;
+        bool is_wall;
     };
-    std::map<std::pair<coord_t, coord_t>, std::vector<Shell>> shells;
+    // Process ribs before walls. A subsequent wall load may only use
+    // a stroke that survived the independent rib schedule.
+    std::map<std::tuple<bool, coord_t, coord_t>, std::vector<BranchStroke>> columns;
     for (size_t i = 1; i < count; ++i) {
         if (object.print()->canceled())
             throw CanceledException();
@@ -4793,30 +4814,37 @@ static void combine_organic_trunk_paths(SupportLayerPtrs &layers, const std::vec
             if (part.output_z != layer.print_z)
                 continue;
             for (size_t idx : part.entities) {
-                auto *wall = dynamic_cast<TreeSupport3D::OrganicSupportWallPath *>(source[idx]);
-                if (!wall)
+                auto *stroke = dynamic_cast<ExtrusionPath *>(source[idx]);
+                if (!stroke)
                     continue;
-                const Point start = wall->first_point();
-                const auto key = organic_junction(emitted_z(layer.print_z), *wall);
-                shells[{start.x(), start.y()}].push_back({&part, idx, wall, layer.print_z,
-                    junctions.edges.count(key) != 0 || junctions.contacts.count(key) != 0,
-                    junctions.branches.count(key) != 0});
+                const bool is_wall = dynamic_cast<TreeSupport3D::OrganicSupportWallPath *>(stroke) != nullptr;
+                if (!is_wall && (!part.eligible || stroke->height >= max_height - min_height + EPSILON))
+                    continue;
+                const Point start = stroke->first_point(), end = stroke->last_point();
+                const auto key = organic_junction(emitted_z(layer.print_z), *stroke);
+                const Point anchor = is_wall || start.x() < end.x() || (start.x() == end.x() && start.y() <= end.y()) ? start : end;
+                columns[{is_wall, anchor.x(), anchor.y()}].push_back({&part, idx, stroke, layer.print_z,
+                    junctions.contacts.count(key) != 0, junctions.children.count(key) != 0, is_wall});
             }
         }
     }
 
-    // A repeated shared wall may have different segment breaks and arc
+    // Repeated strokes may have different segment breaks and arc
     // fits. Test the complete centreline in both directions, never just the
     // seam or a few sample points. Keep the original clearance constraints.
     const double precision = std::min(0.02, object.print()->config().resolution.value);
-    const auto shared_wall = [&](const Shell &a, const Shell &b) {
+    const auto same_footprint = [&](const BranchStroke &a, const BranchStroke &b) {
         if (same_wall(*a.path, *b.path))
             return true;
         const Island &base = *a.owner, &cap = *b.owner;
-        if (precision <= 0. || !base.eligible || !cap.eligible || base.fixed_outline || cap.fixed_outline)
+        if (precision <= 0. || !base.eligible || !cap.eligible)
             return false;
-        const double reach = scale_(precision);
-        if (std::any_of(base.edge_limits.begin(), base.edge_limits.end(), [&](double limit) { return limit < reach; }))
+        // A hole or a landing can lock the entire island even though this
+        // particular stroke has not moved. Compare it independently,
+        // allowing only the error of the two arc fits on a shared boundary.
+        const bool stationary = base.fixed_outline || cap.fixed_outline;
+        const double reach = scale_(stationary ? precision : std::min(0.2 * flow.width(), 2. * precision));
+        if (!stationary && std::any_of(base.edge_limits.begin(), base.edge_limits.end(), [&](double limit) { return limit < reach; }))
             return false;
         using Intervals = TreeSupport3D::OrganicSupportRoadIntervals;
         const Polyline lower = TreeSupport3D::organic_support_deposited_polyline(a.path->polyline);
@@ -4834,38 +4862,56 @@ static void combine_organic_trunk_paths(SupportLayerPtrs &layers, const std::vec
         return covers(lower, low, upper) && covers(upper, high, lower);
     };
 
+    const auto may_combine = [&](const BranchStroke &base, const BranchStroke &next) {
+        if (!base.side_load)
+            return true;
+        if (base.is_wall)
+            return supported_fill(*next.owner, *base.owner, *base.path);
+        // An infill path that supports anything outside this continuation
+        // must finish at its original height.
+        const auto &loads = junctions.children.at(organic_junction(emitted_z(base.top), *base.path));
+        return loads.size() == 1 && loads.front() == organic_junction(emitted_z(next.top), *next.path);
+    };
+
     // Choose the fewest passes between takeoffs, preferring balanced
     // heights when several partitions use the same number of passes.
     // A transition must cover every original slab, with no accumulated
     // drift, and must not span any other branch's required landing plane.
+    // Within a run the branch's restart and travel cost is shared by
+    // every candidate. For the same number of starts, prefer the shorter
+    // deposited route, then the more balanced layer heights.
     struct Cost {
         size_t passes;
+        double length;
         double imbalance;
         size_t first;
     };
     std::vector<Cost> plan;
-    for (auto &[seam, chain] : shells) {
+    for (auto &[anchor, chain] : columns) {
         if (chain.size() < 2)
             continue;
         if (object.print()->canceled())
             throw CanceledException();
         plan.resize(chain.size() + 1);
-        plan[0] = {0, 0., 0};
+        plan[0] = {0, 0., 0., 0};
         for (size_t n = 1; n <= chain.size(); ++n) {
-            const Shell &cap = chain[n - 1];
+            const BranchStroke &cap = chain[n - 1];
             Cost &best = plan[n];
-            best = {plan[n - 1].passes + 1, plan[n - 1].imbalance + sqr(max_height - cap.path->height), n - 1};
+            const double length = cap.path->length();
+            best = {plan[n - 1].passes + 1, plan[n - 1].length + length,
+                plan[n - 1].imbalance + sqr(max_height - cap.path->height), n - 1};
             for (size_t k = n - 1; k > 0; --k) {
-                const Shell &base = chain[k - 1];
+                const BranchStroke &base = chain[k - 1];
                 const double bottom = base.top - base.path->height;
                 if (base.pinned || std::abs(chain[k].top - chain[k].path->height - base.top) > EPSILON ||
-                    cap.top - bottom > max_height + EPSILON || !shared_wall(base, cap) ||
-                    (base.side_load && !supported_fill(*chain[k].owner, *base.owner)))
+                    cap.top - bottom > max_height + EPSILON || !same_footprint(base, cap) ||
+                    !may_combine(base, chain[k]))
                     break;
                 if (!fits(bottom, cap.top))
                     continue;
-                const Cost next{plan[k - 1].passes + 1, plan[k - 1].imbalance + sqr(max_height - (cap.top - bottom)), k - 1};
-                if (next.passes < best.passes || (next.passes == best.passes && next.imbalance < best.imbalance))
+                const Cost next{plan[k - 1].passes + 1, plan[k - 1].length + length,
+                    plan[k - 1].imbalance + sqr(max_height - (cap.top - bottom)), k - 1};
+                if (std::tie(next.passes, next.length, next.imbalance) < std::tie(best.passes, best.length, best.imbalance))
                     best = next;
             }
         }
@@ -4873,13 +4919,13 @@ static void combine_organic_trunk_paths(SupportLayerPtrs &layers, const std::vec
             const size_t first = plan[n].first;
             if (first + 1 == n)
                 continue;
-            Shell &cap = chain[n - 1];
+            BranchStroke &cap = chain[n - 1];
             const double bottom = chain[first].top - chain[first].path->height;
             const Flow combined = flow.with_height(float(cap.top - bottom));
             cap.path->height = combined.height();
             cap.path->mm3_per_mm = combined.mm3_per_mm();
             for (size_t k = first; k + 1 < n; ++k) {
-                const Shell &base = chain[k];
+                const BranchStroke &base = chain[k];
                 auto &lower = layers[base.owner->plane]->support_fills.entities;
                 delete lower[base.entity];
                 lower[base.entity] = nullptr;
@@ -4890,8 +4936,8 @@ static void combine_organic_trunk_paths(SupportLayerPtrs &layers, const std::vec
         }
     }
 
-    // Move whole sections with their travel geometry. Independently
-    // combined stationary walls leave the infill at its original height.
+    // Move whole sections with their travel geometry. An independently
+    // scheduled stroke stays on its original upper plane.
     std::map<double, SupportLayer *> destinations;
     for (SupportLayer *layer : layers)
         destinations.emplace(layer->print_z, layer);
@@ -5069,6 +5115,11 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
                                 return false;
                             }
                             road.shared_wall = nullptr;
+                            if (junctions && other.path->role() == erSupportMaterial &&
+                                !dynamic_cast<const TreeSupport3D::OrganicSupportWallPath *>(other.path)) {
+                                road.infill_foundation = &other;
+                                road.foundation_z = floor->z;
+                            }
                             return true;
                         }
                     }
@@ -5136,7 +5187,7 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
                         const double guard = std::min(0.25 * radius, scale_(0.004));
                         lower_roads.push_back({other.line().points, other.edge_index(), other.bounds, radius - guard});
                         carriers.push_back(&other);
-                        if (junctions && dynamic_cast<const TreeSupport3D::OrganicSupportWallPath *>(other.path)) {
+                        if (junctions && other.path->role() == erSupportMaterial) {
                             // A large roof can surround many independent
                             // trunks. A bounding-box hit does not imply load.
                             const std::array<Intervals::DepositedRoad, 1> wall{lower_roads.back()};
@@ -5300,12 +5351,20 @@ static void publish_organic_support_layers(SupportLayerPtrs &layers,
             for (Road &road : plane.roads) {
                 if (!road.rooted && road.path->role() == erSupportMaterial)
                     unsupported.insert(road.path);
+                if (road.infill_foundation) {
+                    junctions->children[organic_junction(road.foundation_z, *road.infill_foundation->path)].push_back(
+                        organic_junction(plane.z, *road.path));
+                    road.infill_foundation = nullptr;
+                }
                 if (road.shared_wall) {
-                    junctions->branches.insert(organic_junction(road.foundation_z, *road.shared_wall->path));
+                    junctions->children[organic_junction(road.foundation_z, *road.shared_wall->path)].push_back(
+                        organic_junction(plane.z, *road.path));
                     road.shared_wall = nullptr;
                 }
                 if (road.edge_foundation) {
-                    junctions->edges.insert(organic_junction(road.foundation_z, *road.edge_foundation->path));
+                    const auto key = organic_junction(road.foundation_z, *road.edge_foundation->path);
+                    junctions->edges.insert(key);
+                    junctions->children[key].push_back(organic_junction(plane.z, *road.path));
                     road.edge_foundation = nullptr;
                 }
             }

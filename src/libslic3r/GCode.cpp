@@ -9574,6 +9574,81 @@ std::string GCode::extrude_infill(const Print &print, const std::vector<ObjectBy
     return gcode;
 }
 
+// The global chain optimizer treats a closed wall as a single point.
+// Its fitted arc junctions are also valid starts. Charge for both travel
+// legs, in particular when a seam change can avoid a whole lift cycle.
+template<class Clearance>
+static void place_organic_wall_seams(std::vector<const ExtrusionEntity *> &paths,
+    std::vector<std::unique_ptr<ExtrusionEntity>> &owned, const Clearance &printed, const Point &start,
+    const Vec2d &offset, double z, double overlap, double retract_at, double lift_cost, double speed, double accel)
+{
+    if (overlap <= 0. || speed <= 0. || accel <= 0.)
+        return;
+    const auto travel = [&](const Point &from, const Point &to) {
+        const double d = unscale<double>((to - from).cast<double>().norm());
+        const double ramp = std::min(speed / accel, std::sqrt(d / accel));
+        return 2. * ramp + std::max(0., d - accel * ramp * ramp) / speed + (d >= retract_at ? lift_cost : 0.);
+    };
+    using Wall = TreeSupport3D::OrganicSupportWallPath;
+    // Keep the exit to the next collection or layer unchanged.
+    for (size_t i = 0; i + 1 < paths.size(); ++i) {
+        const auto *wall = dynamic_cast<const Wall *>(paths[i]);
+        if (!wall || wall->z_contoured || wall->role() != erSupportMaterial || wall->width <= 0. ||
+            overlap > 0.5 * wall->width)
+            continue;
+        const Polyline3 &line = wall->polyline;
+        const auto &pts = line.points;
+        // Only a complete, unmodified circuit followed by its configured
+        // overlap is eligible. Open walls, landings and clipped ends stay put.
+        if (pts.size() < 5 || line.fitting_result.empty() ||
+            std::abs(unscale<double>((pts.back() - pts.front()).cast<double>().norm()) - overlap) > 0.002)
+            continue;
+        const auto seam = std::find(pts.begin() + 1, pts.end(), pts.front());
+        if (seam == pts.end() || seam - pts.begin() < 3 ||
+            std::any_of(seam + 1, pts.end(), [&](const auto &p) {
+                return (p - pts.front()).cast<double>().norm() > scale_(overlap + 0.002);
+            }))
+            continue;
+        const Point previous = i ? paths[i - 1]->last_point() : start;
+        const auto cost = [&](const Point &in, const Point &out) {
+            return travel(previous, in) + travel(out, paths[i + 1]->first_point());
+        };
+        double best = cost(wall->first_point(), wall->last_point());
+        const size_t end = size_t(seam - pts.begin());
+        size_t cut = 0;
+        for (const auto &fit : line.fitting_result) {
+            const size_t k = fit.start_point_index;
+            if (k == 0 || k >= end)
+                continue;
+            const Point at = pts[k].to_point();
+            const double score = cost(at, at);
+            if (score + 0.001 < best && printed.bears_start(unscale(at) + offset, z - wall->height, wall->width)) {
+                cut = k;
+                best = score;
+            }
+        }
+        if (cut == 0)
+            continue;
+        Polyline3 loop, tail, first, last;
+        if (!line.split_at_index(end, &loop, &tail) || !loop.split_at_index(cut, &first, &last) ||
+            last.last_point() != first.first_point() || last.first_point() != first.last_point())
+            continue;
+        last.append(first);
+        auto moved = std::make_unique<Wall>(*wall);
+        moved->polyline = std::move(last);
+        ExtrusionPaths extension;
+        ExtrusionLoop(*moved).clip_end(-scale_(overlap), &extension);
+        if (extension.size() != 2 || !extension.back().polyline.is_valid())
+            continue;
+        moved->polyline.append(extension.back().polyline);
+        if (std::abs(moved->length() - wall->length()) > scale_(0.002) ||
+            cost(moved->first_point(), moved->last_point()) + 0.001 >= cost(wall->first_point(), wall->last_point()))
+            continue;
+        paths[i] = moved.get();
+        owned.emplace_back(std::move(moved));
+    }
+}
+
 std::string GCode::extrude_support(const ExtrusionEntityCollection &support_fills, const ExtrusionRole support_extrusion_role)
 {
     static constexpr const char* support_label            = "support material";
@@ -9625,6 +9700,16 @@ std::string GCode::extrude_support(const ExtrusionEntityCollection &support_fill
         //ORCA: Respect no_sort to preserve support base outline->fill order.
         if (!support_fills.no_sort)
             chain_and_reorder_extrusion_entities(extrusions, m_last_pos.to_point(), reversed);
+        if (!support_fills.no_sort && m_organic_travel_clearance && m_writer.filament() &&
+            is_tree(m_config.support_type) && m_config.support_style == smsTreeOrganic && m_layer_index > 0 &&
+            !m_config.belt_printer.value && !m_writer.has_axis_remap()) {
+            const double overlap = -m_config.tree_support_wall_seam_gap.get_abs_value(EXTRUDER_CONFIG(nozzle_diameter));
+            const double z_speed = m_config.machine_max_speed_z.get_at(0);
+            const double lift_cost = z_speed > 0. ? 2. * FILAMENT_CONFIG(z_hop) / z_speed : 0.;
+            place_organic_wall_seams(extrusions, reversed, *m_organic_travel_clearance, m_last_pos.to_point(),
+                m_origin - EXTRUDER_CONFIG(extruder_offset), m_nominal_z, overlap, FILAMENT_CONFIG(retraction_minimum_travel),
+                lift_cost, NOZZLE_CONFIG(travel_speed), NOZZLE_CONFIG(travel_acceleration));
+        }
 
         for (const ExtrusionEntity *ee : extrusions) {
             ExtrusionRole role = ee->role();
@@ -10158,6 +10243,35 @@ public:
                 start = stop;
             }
         }
+    }
+
+    // A new start needs an actual bead directly below it. The cell index
+    // already contains the swept segments of earlier independent planes.
+    bool bears_start(const Vec2d &point, double bottom, double width) const
+    {
+        if (!m_planar)
+            return false;
+        for (auto it = m_planes.rbegin(); it != m_planes.rend() && it->z >= bottom - 0.001; ++it) {
+            if (it->z > bottom + 0.001)
+                continue;
+            bool found = false;
+            visit_cells(point, point, 0., [&](uint64_t key) {
+                const auto cell = it->cells.find(key);
+                if (cell == it->cells.end())
+                    return;
+                for (const Road &road : cell->second) {
+                    const Vec2d v = road.b - road.a;
+                    const double t = v.squaredNorm() > 0. ? std::clamp((point - road.a).dot(v) / v.squaredNorm(), 0., 1.) : 0.;
+                    if ((point - road.a - t * v).norm() + 0.015 < std::min(road.radius, 0.5 * width)) {
+                        found = true;
+                        break;
+                    }
+                }
+            });
+            if (found)
+                return true;
+        }
+        return false;
     }
 
     double clear_run(const Vec3d &from, const Vec2d &to, double z, double height, double nozzle) const
@@ -11915,9 +12029,12 @@ std::string GCode::travel_to(const Point& point, ExtrusionRole role, std::string
                         m_need_change_layer_lift_z = false;
                     } else if (i == travel.size() - 1 && (z != DBL_MAX || !layer_z_first)) {
                         double approach = 0., z_limit = 0.;
+                        const auto organic_road = [](ExtrusionRole r) {
+                            return r == erSupportMaterial || r == erSupportMaterialInterface;
+                        };
                         if (m_organic_travel_clearance && lift_pending && !stay_lifted && !m_need_change_layer_lift_z &&
                             !exclusion_volume_travel_rerouted && travel.size() == 2 && z == DBL_MAX && m_layer_index > 0 &&
-                            role == erSupportMaterial && m_last_extrusion_role == erSupportMaterial &&
+                            organic_road(role) && organic_road(m_last_extrusion_role) &&
                             lift_type == LiftType::SlopeLift && m_support_position_valid && m_belt_travel_target &&
                             m_writer.is_current_position_clear() && m_writer.filament() &&
                             ZHopType(FILAMENT_CONFIG(z_hop_types)) == ZHopType::zhtAuto) {
