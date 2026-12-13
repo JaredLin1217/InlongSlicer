@@ -4085,8 +4085,8 @@ static void place_organic_support_slabs(
     // Reuse the same clearance masks for selecting the contact Z and
     // for clipping the physical slabs that intersect each model layer.
     struct ModelClearance {
-        std::array<std::once_flag, 4> ready;
-        std::array<Polygons, 4> masks;
+        std::array<std::once_flag, 6> ready;
+        std::array<Polygons, 6> masks;
     };
     std::vector<ModelClearance> clearance(object.layer_count());
     // Account for roads whose center is inset by half the spacing and for
@@ -4099,7 +4099,13 @@ static void place_organic_support_slabs(
     auto model_mask = [&](size_t idx, size_t kind) -> const Polygons & {
         auto &entry = clearance[idx];
         std::call_once(entry.ready[kind], [&] {
-            const coordf_t xy = kind == 0 ? 0. : idx == 0 ? params.gap_xy_first_layer :
+            // A reinforced carrier may grow towards the model by the
+            // bearing allowance. Leave room for the deposited bead, even
+            // across a height split just outside the object's slab.
+            const double reserve = road_margin + organic_bearing_fraction * interface_flow.width();
+            const coordf_t xy = kind == 0 ? 0. : kind == 4 ? reserve :
+                idx == 0 ? params.gap_xy_first_layer :
+                kind == 5 ? std::min<coordf_t>(tip_xy_gap, params.gap_xy) + reserve :
                 kind == 2 ? tip_xy_gap : kind == 3 ? wall_clearance : ordinary_clearance;
             const ExPolygons &outline = object.get_layer(idx)->lslices;
             entry.masks[kind] = xy <= EPSILON ? to_polygons(outline) :
@@ -4477,16 +4483,28 @@ static void place_organic_support_slabs(
                 if (polys.empty())
                     return;
                 const auto &layers = object.layers();
-                auto it = std::upper_bound(layers.begin(), layers.end(), bottom_z + EPSILON,
+                // A layer boundary can fall inside the clearance band even
+                // when the two deposited volumes are on different Z planes.
+                const double below = independent ? sp.gap_object_support : 0.;
+                const double above = independent ? std::min<double>(tip_z_gap, sp.gap_support_object) : 0.;
+                auto it = std::upper_bound(layers.begin(), layers.end(), bottom_z - below + EPSILON,
                     [](coordf_t z, const Layer *layer) { return z < layer->print_z; });
-                for (; it != layers.end() && (*it)->bottom_z() < slab.print_z - EPSILON && !polys.empty(); ++it)
-                    polys = diff_clipped(polys, model_mask(size_t(it - layers.begin()), kind));
+                for (; it != layers.end() && (*it)->bottom_z() < slab.print_z + above - EPSILON && !polys.empty(); ++it) {
+                    const bool side = (*it)->print_z > bottom_z + EPSILON && (*it)->bottom_z() < slab.print_z - EPSILON;
+                    const Polygons &mask = model_mask(size_t(it - layers.begin()), side ? kind : 4);
+                    if ((side && kind < 4) || !intersection_clipped(polys, mask).empty())
+                        polys = diff_clipped(polys, mask);
+                }
             };
             for (size_t group = 0; group < groups.size(); ++group) {
-                if (group == Body && is_approx(slab.print_z, source_grid[slot].print_z) &&
+                // Base expansion already trims the plate footprint to the
+                // first layer gap. Insetting the original seed here as well
+                // can strand the shallow contact rows directly above it.
+                if (group == Body && (!independent || slab.bottom_z <= EPSILON) &&
+                    is_approx(slab.print_z, source_grid[slot].print_z) &&
                     is_approx(slab.bottom_z, source_grid[slot].bottom_z))
                     continue;
-                clip_model(sections[group], group == Body ? 0 : 1, group == Bottom ? out.foot_bottom : slab.bottom_z);
+                clip_model(sections[group], group == Body ? (independent ? 5 : 0) : 1, group == Bottom ? out.foot_bottom : slab.bottom_z);
             }
             clip_model(out.tips, 2, slab.bottom_z);
             clip_model(out.wall_caps, 3, slab.bottom_z);
@@ -4618,6 +4636,166 @@ static std::optional<BoundingBox> rectangular_support_bed_interior(const Polygon
     if (!bounds.defined || std::abs(bed.area()) != bounds.area())
         return {};
     return bounds.inflated(-4 * SCALED_EPSILON);
+}
+
+// A small detached model island can fall between the last rows of an
+// otherwise printable roof. Grow a single contact row from the deposited
+// interface below it, using the actual support heights and the object's gap.
+static void seat_organic_model_islands(PrintObject &object, const TreeSupport &tree, const SupportParameters &params)
+{
+    const SlicingParameters &sp = object.slicing_parameters();
+    auto &layers = object.support_layers();
+    if (!params.independent_top_contact_layer_height || !params.organic_independent_layer_height ||
+        !is_auto(object.config().support_type.value) || layers.empty() || sp.raft_layers() ||
+        std::abs(sp.belt_floor_shear_factor) > EPSILON || !params.has_top_contacts)
+        return;
+    const Flow &flow = params.support_material_interface_flow;
+    const coord_t width = flow.scaled_width();
+    const coord_t guard = scaled<coord_t>(0.008);
+    const auto &blockers = tree.contact_blockers();
+    const auto before_z = [](const Layer *layer, double z) { return layer->print_z < z; };
+    const auto &model = object.layers();
+    bool inserted = false;
+    for (size_t i = 1; i < model.size(); ++i) {
+        if (object.print()->canceled())
+            throw CanceledException();
+        const Layer &layer = *model[i];
+        const double top = layer.bottom_z() - sp.gap_support_object;
+        if (top < sp.first_print_layer_height + sp.min_layer_height - EPSILON)
+            continue;
+        // A sharp tip of the sliced polygon can extend past the actual
+        // corner of a narrow perimeter. Use its swept, printable footprint.
+        std::vector<Polygons> starts;
+        for (const LayerRegion *region : layer.regions())
+            for_each_extrusion_path(region->perimeters, [&](const ExtrusionPath &path) {
+                if (!is_external_perimeter(path.role()) || path.width <= 0 || path.z_contoured ||
+                    !path.polyline.is_valid() || path.is_force_no_extrusion() ||
+                    (path.first_point() - path.last_point()).cast<double>().squaredNorm() > sqr(0.25 * width))
+                    return;
+                const Polyline outline = organic_support_deposited_polyline(path.polyline);
+                if (outline.points.size() >= 2 && get_extents(outline.points).size().maxCoeff() <= 4 * width)
+                    starts.emplace_back(offset(outline, float(0.5 * scale_(path.width)), jtRound, scale_(0.001), etOpenRound));
+            });
+        for (const Polygons &island : starts) {
+            const BoundingBox box = get_extents(island);
+            if (!box.defined)
+                continue;
+            // Only reach from an existing interface. An intentionally bare
+            // overhang or an unsupported cavity must not seed a new tree.
+            const BoundingBox window = box.inflated(2 * width + scaled<coord_t>(params.gap_xy));
+            // A polygon retained by slicing can be too narrow to produce
+            // a single bead. Such a remnant cannot carry the next perimeter.
+            const auto model_roads = [&](const Layer &slice) {
+                Polygons roads;
+                const auto project = [&](const ExtrusionPath &p) {
+                    if (p.is_force_no_extrusion() || p.width <= 0. || !p.polyline.is_valid()) return;
+                    const Polyline line = organic_support_deposited_polyline(p.polyline);
+                    if (line.points.size() >= 2 && get_extents(line.points).overlap(window))
+                        append(roads, offset(line, float(0.5 * scale_(p.width)), jtRound, scale_(0.001), etOpenRound));
+                };
+                for (const LayerRegion *region : slice.regions()) {
+                    for_each_extrusion_path(region->perimeters, project);
+                    for_each_extrusion_path(region->fills, project);
+                }
+                return union_(roads);
+            };
+            if (!intersection_clipped(island, model_roads(*model[i - 1])).empty())
+                continue;
+            auto first = std::lower_bound(layers.begin(), layers.end(), top - sp.max_suport_layer_height - EPSILON, before_z);
+            std::map<double, Polygons, std::greater<double>> seats;
+            Polygons occupied;
+            bool supported = false;
+            for (auto it = first; it != layers.end() && (*it)->print_z < layer.print_z - EPSILON; ++it) {
+                const double z = (*it)->print_z;
+                for_each_extrusion_path((*it)->support_fills, [&](const ExtrusionPath &p) {
+                    if (supported || p.z_contoured || p.width <= 0 || !is_support(p.role()) ||
+                        z - p.height >= top - EPSILON)
+                        return;
+                    const Polyline line = organic_support_deposited_polyline(p.polyline);
+                    if (line.points.size() < 2 || !get_extents(line.points).overlap(window))
+                        return;
+                    const double r = 0.5 * scale_(p.width);
+                    if (z >= top - EPSILON) {
+                        const Polygons swept = offset(line, float(r), jtRound, scale_(0.001), etOpenRound);
+                        if (!intersection_clipped(swept, island).empty())
+                            supported = true;
+                    } else if (p.role() == erSupportMaterialInterface && top - z >= sp.min_layer_height - EPSILON) {
+                        const float reach = float(r + (0.5 - organic_bearing_fraction) * width - guard);
+                        append(seats[z], offset(line, reach, jtRound, scale_(0.001), etOpenRound));
+                    }
+                });
+                if (supported) break;
+            }
+            if (supported || seats.empty())
+                continue;
+
+            for (auto &[bottom, seat] : seats) {
+                // A cap at a new independent height must avoid *every* bead
+                // whose vertical interval intersects it, not just its peers.
+                occupied.clear();
+                for (auto it = first; it != layers.end() && (*it)->print_z < top + sp.max_suport_layer_height; ++it) {
+                    const double z = (*it)->print_z;
+                    if (z <= bottom + EPSILON) continue;
+                    for_each_extrusion_path((*it)->support_fills, [&](const ExtrusionPath &p) {
+                        if (z - p.height >= top - EPSILON || p.width <= 0.f) return;
+                        const Polyline line = organic_support_deposited_polyline(p.polyline);
+                        if (line.points.size() >= 2 && get_extents(line.points).overlap(window)) {
+                            const double pitch = is_approx(z, top) && p.role() == erSupportMaterialInterface ?
+                                0.5 * (width + scale_(p.width)) - std::max(0., double(width) - scale_(params.top_contact_spacing)) :
+                                0.5 * (width + scale_(p.width));
+                            append(occupied, offset(line, float(pitch + guard),
+                                jtRound, scale_(0.001), etOpenRound));
+                        }
+                    });
+                }
+                Polygons excluded = support_exclusion_areas_for_layers(object, {{bottom, top}}, true).front();
+                if (i < blockers.size()) append(excluded, blockers[i]);
+                if (!excluded.empty()) append(occupied, offset(union_(excluded), 0.5f * width + guard));
+                for (size_t n = i; n-- > 0 && model[n]->print_z > bottom - sp.gap_object_support + EPSILON; ) {
+                    const double clearance = model[n]->print_z > bottom + EPSILON ? params.gap_xy : 0.;
+                    append(occupied, offset(model_roads(*model[n]), float(0.5 * width + scale_(clearance) + guard)));
+                }
+                const Polygons domain = diff(intersection(union_(seat), offset(island, float((0.5 - organic_bearing_fraction) * width - guard))), union_(occupied));
+                Polyline row;
+                double longest = 0.;
+                for (const ExPolygon &part : union_ex(domain)) {
+                    // Choose one continuous chord within the bearing domain.
+                    const BoundingBox b = get_extents(part);
+                    for (int axis : {0, 1})
+                        for (int k = 1; k < 8; ++k) {
+                            Point from = b.min, to = b.max;
+                            from[axis] = to[axis] = b.min[axis] + b.size()[axis] * k / 8;
+                            if (from == to) continue;
+                            for (Polyline &line : intersection_pl(Polylines{Polyline{Points{from, to}}}, part))
+                                if (const double length = line.length(); length > longest) {
+                                    row = std::move(line);
+                                    longest = length;
+                                }
+                        }
+                }
+                if (longest < 0.5 * width) continue;
+                const Flow cap = flow.with_height(float(top - bottom));
+                auto path = std::make_unique<ExtrusionPath>(erSupportMaterialInterface, cap.mm3_per_mm(), cap.width(), cap.height());
+                const Polygons bead = offset(row, float(0.5 * width), jtRound, scale_(0.001), etOpenRound);
+                path->polyline = Polyline3(std::move(row));
+                path->overhang_degree = organic_support_template_marker;
+                auto dst = std::lower_bound(layers.begin(), layers.end(), top - EPSILON, before_z);
+                if (dst == layers.end() || (*dst)->print_z > top + EPSILON) {
+                    const size_t id = size_t(dst - layers.begin());
+                    dst = object.insert_support_layer(dst, id, (*first)->interface_id(), top - bottom, top, -1.);
+                    inserted = true;
+                }
+                (*dst)->height = std::min((*dst)->height, top - bottom);
+                (*dst)->support_islands = union_ex((*dst)->support_islands, bead);
+                (*dst)->support_fills.entities.push_back(path.get());
+                path.release();
+                break;
+            }
+        }
+    }
+    if (inserted)
+        for (size_t i = 0; i < layers.size(); ++i)
+            layers[i]->set_id(i);
 }
 
 static void generate_support_areas(Print &print, TreeSupport* tree_support, const BuildVolume &build_volume, const std::vector<size_t> &print_object_ids, std::function<void()> throw_on_cancel)
@@ -4902,6 +5080,8 @@ static void generate_support_areas(Print &print, TreeSupport* tree_support, cons
         print.set_status(69, _L("Generating support"));
         generate_support_toolpaths(print_object.support_layers(), print_object.config(), support_params, print_object.slicing_parameters(),
             raft_layers, bottom_contacts, top_contacts, intermediate_layers, interface_layers, base_interface_layers);
+        if (has_support)
+            seat_organic_model_islands(print_object, *tree_support, support_params);
 
         auto t_end = std::chrono::high_resolution_clock::now();
         BOOST_LOG_TRIVIAL(info) << "Total time of organic tree support: " << 0.001 * std::chrono::duration_cast<std::chrono::microseconds>(t_end - t_start).count() << " ms";

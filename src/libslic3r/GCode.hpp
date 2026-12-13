@@ -799,6 +799,8 @@ protected:
     RetractWhenCrossingPerimeters       m_retract_when_crossing_perimeters;
     class SupportTravelCache;
     std::shared_ptr<SupportTravelCache> m_support_travel_cache;
+    class OrganicTravelClearance;
+    std::shared_ptr<OrganicTravelClearance> m_organic_travel_clearance;
     TimelapsePosPicker                  m_timelapse_pos_picker;
     bool                                m_timelapse_uses_pos{ false };
     bool                                m_timelapse_uses_clear_to_x0{ false };

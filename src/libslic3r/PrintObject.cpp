@@ -840,6 +840,110 @@ void PrintObject::prepare_infill()
     this->set_done(posPrepareInfill);
 }
 
+// The solid/sparse boundary can leave a single short extrusion entirely
+// between sparse rows. Test the generated strokes, since a dense surface
+// nearby does not guarantee that there is an actual strand underneath.
+static void anchor_isolated_solid_rows(Layer &layer)
+{
+    const Layer *below = layer.lower_layer;
+    if (!below || layer.object()->config().thick_internal_bridges.value)
+        return;
+    for (LayerRegion *region : layer.regions()) {
+        const auto &config = region->region().config();
+        if (config.sparse_infill_density.value <= 0. || config.sparse_infill_density.value >= 100. ||
+            region->fills.empty())
+            continue;
+        const Flow bridge = region->bridging_flow(frSolidInfill, false);
+        const coord_t width = bridge.scaled_width();
+        const auto collect = [&](auto &&self, ExtrusionEntityCollection &group, std::vector<ExtrusionPath *> &out) -> void {
+            for (auto *entity : group.entities) {
+                if (auto *child = dynamic_cast<ExtrusionEntityCollection *>(entity))
+                    self(self, *child, out);
+                else if (auto *p = dynamic_cast<ExtrusionPath *>(entity);
+                         p && p->role() == erSolidInfill && p->polyline.points.size() == 2 &&
+                         !p->z_contoured && !p->is_force_no_extrusion() && p->length() <= 3 * width)
+                    out.push_back(p);
+            }
+        };
+        std::vector<ExtrusionPath *> rows;
+        collect(collect, region->fills, rows);
+        if (rows.empty()) continue;
+
+        // Keep the original fill region. A row spanning two adjacent lines
+        // keeps its flow. A longer span anchored on the layer below instead
+        // starts on that anchor and uses the configured internal bridge flow.
+        for (ExtrusionPath *row : rows) {
+            const Point a = row->first_point(), b = row->last_point();
+            const Vec2d delta = (b - a).cast<double>();
+            const double length = delta.norm();
+            if (length < 0.5 * width) continue;
+            const Vec2d dir = delta / length;
+            const coord_t search = 6 * width;
+            const BoundingBox window = BoundingBox(a.cwiseMin(b), a.cwiseMax(b)).inflated(search + width);
+            const double radius = 0.5 * scale_(row->width);
+            bool seated = false;
+            Polygons lower, adjacent;
+            auto inspect = [&](const ExtrusionPath &path, bool same) {
+                if (seated || &path == row || path.z_contoured || path.is_force_no_extrusion() ||
+                    path.width <= 0.f || !path.polyline.is_valid()) return;
+                const double r = 0.5 * scale_(path.width);
+                const auto &points = path.polyline.points;
+                for (size_t j = 1; j < points.size(); ++j) {
+                    const Point p = points[j-1].to_point(), q = points[j].to_point();
+                    if (p == q || !window.overlap(BoundingBox(p.cwiseMin(q), p.cwiseMax(q)))) continue;
+                    const double reach = r + radius;
+                    Point hit;
+                    if (std::min({Line::distance_to_squared(p, a, b), Line::distance_to_squared(q, a, b),
+                                  Line::distance_to_squared(a, p, q), Line::distance_to_squared(b, p, q)}) <= sqr(reach) ||
+                        Line(a, b).intersection(Line(p, q), &hit)) {
+                        seated = true;
+                        return;
+                    }
+                    if (same && !is_infill(path.role())) continue;
+                    append(same ? adjacent : lower, offset(Polyline{Points{p, q}},
+                        float(r + (same ? 0.85 * radius : 0.25 * width)), jtRound, scale_(0.001), etOpenRound));
+                }
+            };
+            for (const Layer *slice : {below, static_cast<const Layer *>(&layer)}) {
+                for (const LayerRegion *other : slice->regions()) {
+                    auto visit = [&](const ExtrusionPath &p) { inspect(p, slice == &layer); };
+                    for_each_extrusion_path(other->perimeters, visit);
+                    for_each_extrusion_path(other->fills, visit);
+                    if (seated) break;
+                }
+                if (seated) break;
+            }
+            if (seated || lower.empty()) continue;
+            const Point extension = (dir * double(search)).cast<coord_t>();
+            const Polyline scan(Points{a - extension, b + extension});
+            double left = -search, right = length + search;
+            bool from_lower = false, to_lower = false;
+            for (bool base : {true, false}) {
+                for (const Polyline &span : intersection_pl(Polylines{scan}, union_(base ? lower : adjacent))) {
+                    for (const Point &p : span.points) {
+                        const double t = (p - a).cast<double>().dot(dir);
+                        if (t < 0 && t > left) { left = t; from_lower = base; }
+                        if (t > length && t < right) { right = t; to_lower = base; }
+                    }
+                }
+            }
+            if (left <= -search || right >= length + search)
+                continue;
+            Point start = a + (left * dir).cast<coord_t>(), end = a + (right * dir).cast<coord_t>();
+            if (!from_lower && to_lower) std::swap(start, end);
+            Polyline link(Points{start, end});
+            if (!diff(offset(link, float(from_lower || to_lower ? 0.5 * width : radius), jtRound, scale_(0.001), etOpenRound),
+                      to_polygons(region->fill_expolygons)).empty())
+                continue;
+            if (from_lower || to_lower) {
+                *row = ExtrusionPath(erInternalBridgeInfill, bridge.mm3_per_mm(), bridge.width(), bridge.height());
+                row->set_reverse();
+            }
+            row->polyline = Polyline3(std::move(link));
+        }
+    }
+}
+
 void PrintObject::infill()
 {
     // prerequisites
@@ -860,6 +964,11 @@ void PrintObject::infill()
         );
         m_print->throw_if_canceled();
         BOOST_LOG_TRIVIAL(debug) << "Filling layers in parallel - end";
+        // Process in build order so a bridge may rely on the preceding layer.
+        for (Layer *layer : m_layers) {
+            m_print->throw_if_canceled();
+            anchor_isolated_solid_rows(*layer);
+        }
         /*  we could free memory now, but this would make this step not idempotent
         ### $_->fill_surfaces->clear for map @{$_->regions}, @{$object->layers};
         */

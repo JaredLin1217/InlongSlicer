@@ -977,7 +977,8 @@ std::string GCodeWriter::eager_lift(const LiftType type) {
     return lift_move;
 }
 
-std::string GCodeWriter::travel_to_xyz(const Vec3d &point, const std::string &comment, bool force_z)
+std::string GCodeWriter::travel_to_xyz(const Vec3d &point, const std::string &comment, bool force_z,
+                                      double clear_approach, double max_z_speed)
 {
     // FIXME: This function was not being used when travel_speed_z was separated (bd6badf).
     // Calculation of feedrate was not updated accordingly. If you want to use
@@ -1044,6 +1045,45 @@ std::string GCodeWriter::travel_to_xyz(const Vec3d &point, const std::string &co
                 //  /       to make the z list early to avoid to hit some warping place when travel is long.
                 Vec2d temp = delta_no_z.normalized() * delta(2) / tan(this->filament()->travel_slope());
                 Vec3d slope_top_point = Vec3d(temp(0), temp(1), delta(2)) + source;
+                // Only a direct hop with a proven clear landing can descend in
+                // motion. Keep the configured launch, a full-height plateau and
+                // a return slope no steeper than the departure.
+                if (clear_approach > 0. && max_z_speed > 0. && !force_z && !has_axis_remap() &&
+                    std::abs(point.z() - source.z()) < EPSILON && m_lifted > EPSILON) {
+                    const double run = std::min(clear_approach, delta_no_z.norm() - temp.norm() - 1.002);
+                    if (run >= std::max(temp.norm(), delta.z()) + 0.002) {
+                        Vec3d descent = target;
+                        descent.head<2>() -= delta_no_z.normalized() * run;
+                        const double configured_z = config.travel_speed_z.get_at(m_cached_extruder_idx);
+                        if (configured_z > 0.)
+                            max_z_speed = std::min(max_z_speed, configured_z);
+                        const auto rounded = [&](Vec3d p) {
+                            for (int axis = 0; axis < 3; ++axis)
+                                p[axis] = GCodeFormatter::quantize_xyz(p[axis], high_precision());
+                            return p;
+                        };
+                        Vec3d previous = rounded(source);
+                        const auto emit_leg = [&](const Vec3d &end) {
+                            const Vec3d next = rounded(end);
+                            const Vec3d leg = next - previous;
+                            double speed = travel_speed;
+                            if (std::abs(leg.z()) > EPSILON)
+                                speed = std::min(speed, max_z_speed * leg.norm() / std::abs(leg.z()));
+                            GCodeG1Formatter g(high_precision());
+                            g.emit_xyz(end);
+                            g.emit_f(std::floor(speed * 60000.) * 0.001);
+                            g.emit_comment(GCodeWriter::full_gcode_comment, comment);
+                            g.append_to(slop_move);
+                            previous = next;
+                        };
+                        emit_leg(slope_top_point);
+                        emit_leg(descent);
+                        emit_leg(Vec3d(target.x(), target.y(), point.z()));
+                        m_pos = point;
+                        m_lifted = 0.;
+                        return slop_move;
+                    }
+                }
                 GCodeG1Formatter w0(config.high_precision_gcode.value);
                 // A slope lift is a straight (linear) diagonal move, so remapping its
                 // endpoint is exact. Route the destination through apply_axis_remap()

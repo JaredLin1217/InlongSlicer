@@ -1,0 +1,97 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "organic-independent-trunk-print-time",
+  "key": "organic-interface-bearing-20-percent",
+  "type": "fact",
+  "conclusion": "For bearing alone preserve the roof centerlines and reinforce rooted carriers underneath. At the upper road Z minus its printed height, require half the sum of the actual widths minus centerline distance to reach 20 percent of upper width. Count brim and model floor contacts separately. When adjacent organic tip footprints arrive from different samples, join nearby roofs within the same output slab and clearance class before the model masks and body reservation. Keep the original contours and exclude blocked additions. For a shared edge between two printable contact and interface walls, bound the overlap by the configured wall overlap and the flow spacing. Evaluate emitted bead components separately from uninterrupted extrusions and from vertical bearing. A contact that touches the model over only part of a ledge still needs support under its projecting segment. For independent organic layers, keep the original model gap and footprint, find a blocker-free model floor, and grow the pier from that floor. Inset hollow wall centres only once. Patterned supports and interface walls already inset their footprint. When a stranded organic root outlives its normal model landing search, retain the landing region before steering toward a thicker trunk that is linked to the plate. Reroute only if the complete section fits through the allowed space and the step respects the branch angle. A junction on another trunk is not a model floor. Cutting a long drop off at the usual propagation limit alone can leave a floating start. When reducing print time for independent organic supports, complete contact planning, arc fitting and landing reinforcement before combining isolated vertical trunk sections. Splitting the whole job at an independent contact can repeat a remote trunk without any change to its outline. Changing the source slabs before reachability is resolved can remove short contact paths even if all remaining paths are supported. Compare the original and final interfaces in both directions as well as checking the lower layer. Update the flow at the combined height and remove the retired island from travel planning.",
+  "scope": "native-organic-support",
+  "modules": [
+    "Support",
+    "GCode"
+  ],
+  "tags": [
+    "organic",
+    "interface",
+    "continuity",
+    "branch",
+    "print-time",
+    "independent-height"
+  ],
+  "files": [
+    "src/libslic3r/Support/TreeSupport3D.cpp",
+    "src/libslic3r/Support/TreeSupport.cpp",
+    "src/libslic3r/Support/TreeSupport.hpp",
+    "src/libslic3r/Support/SupportCommon.cpp",
+    "src/libslic3r/Support/OrganicSupportPathBearing.hpp",
+    "src/libslic3r/Support/SupportCommon.hpp",
+    "src/libslic3r/Support/OrganicSupportRoadIntervals.hpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport3D.cpp",
+      "sha256": "bb75d3d530eb285a3397098ffbfb1b3d7e179271bfb276f93cf0e4ac714dd81d",
+      "commit": "Local product changes based on 64944f8bcd8a698c690b6e8e718e350521244486",
+      "locator": "draw_organic_branch_sections"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport.cpp",
+      "sha256": "579c80ae2974c4268ced211a205c28f37a19b3942749022fe9e97bcd9949c199",
+      "commit": "Local product changes based on 64944f8bcd8a698c690b6e8e718e350521244486",
+      "locator": "TreeSupport::detect_overhangs"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport.hpp",
+      "sha256": "e88cbfdf45a2077e34a5d884ef3255f78c63d1916d4b4f6f0c714a84c2ed8cd6",
+      "commit": "Local product changes based on 64944f8bcd8a698c690b6e8e718e350521244486",
+      "locator": "contact_blockers"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/SupportCommon.cpp",
+      "sha256": "8b138e925408823dfbdbcdb0fa3d5e1c519d64053be9721c45ae46faf234f84f",
+      "commit": "Local product changes based on 64944f8bcd8a698c690b6e8e718e350521244486",
+      "locator": "combine_organic_trunk_paths"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/OrganicSupportPathBearing.hpp",
+      "sha256": "6ff3dd628fb2e489e734a274aa0d46edc083a7dccd38608667ec04d70e307322",
+      "commit": "Local product changes based on 64944f8bcd8a698c690b6e8e718e350521244486",
+      "locator": "organic_bearing_fraction"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/SupportCommon.hpp",
+      "sha256": "f425463538bc3e930a57db01f7bd6b1125a8b5ca49880a5385d9812aa0346b8d",
+      "commit": "Local product changes based on 64944f8bcd8a698c690b6e8e718e350521244486",
+      "locator": "fill_support_interface_with_walls"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/OrganicSupportRoadIntervals.hpp",
+      "sha256": "f546a36e7d1aabbc86a749eab44a857f517c650b5ec3ad2b21b6757fa450e289",
+      "commit": "Local product changes based on 64944f8bcd8a698c690b6e8e718e350521244486",
+      "locator": "clip_to_deposited_roads"
+    }
+  ],
+  "verified_utc": "2026-12-13T10:40:10.979521+00:00",
+  "verification": {
+    "method": "Built the Release GUI target, sliced the same project with both organic builds and a normal auto control. Checked effective settings, swept interface centerlines in both directions, physical Z bearing, individual coplanar overlap components and two additional regression models.",
+    "summary": "SC12060 normal-mode G-code print estimate fell from 825778 to 733289 seconds versus 793577 for normal support. All 48394 interface chains across 1719 Z planes retained coverage within 0.003 mm and met the 20 percent bearing rule. No trunk and interface overlap component exceeded 0.1 square mm. The slot and X2 comparisons added no failing interface heights. X2 has pre-existing shortfalls. No hardware timing measurement was made.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-13T10:40:10.979521+00:00"
+  },
+  "status": "active",
+  "supersedes": [
+    "organic-stranded-root-junctions"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

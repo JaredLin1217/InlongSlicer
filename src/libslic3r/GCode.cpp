@@ -33,6 +33,8 @@
 #include "I18N.hpp"
 #include "IMEXHelpers.hpp"
 #include "GCode.hpp"
+#include <deque>
+#include <unordered_map>
 #include "Support/OrganicSupportPathGeometry.hpp"
 #include "Support/OrganicSupportPolygonClipIndex.hpp"
 #include <cstdio>
@@ -2960,6 +2962,7 @@ void GCode::do_export(Print* print, const char* path, GCodeProcessorResult* resu
     // BBS
     m_curr_print = print;
     m_support_travel_cache.reset();
+    m_organic_travel_clearance.reset();
     warp_prevention_adapter().reset_print();
     m_overhang_layers_cache.valid = false;
     m_skirt_group_done.clear();
@@ -9376,6 +9379,143 @@ std::string GCode::extrude_perimeters(const Print &print, const std::vector<Obje
 }
 
 // Chain the paths hierarchically by a greedy algorithm to minimize a travel distance.
+// A small infill stroke can fit entirely between the sparse rows below
+// it. The proximity sort may then select that stroke before its only
+// neighbour. Move it just behind a connected neighbour, without splitting
+// continuous variable-width strokes or reordering a fixed sequence.
+static void order_infill_anchors(const Layer &layer, std::vector<const ExtrusionEntity *> &order,
+                                 const std::vector<bool> &fixed)
+{
+    struct Stroke {
+        size_t from, to;
+        bool pending;
+    };
+    std::vector<Stroke> strokes;
+    bool any = false;
+    for (size_t i = 0; i < order.size();) {
+        size_t end = i + 1;
+        while (end < order.size() && order[end - 1]->last_point() == order[end]->first_point())
+            ++end;
+        bool candidate = true;
+        for (size_t j = i; j < end; ++j) {
+            const auto role = order[j]->role();
+            if (fixed[j] || (role != erSolidInfill && role != erInternalInfill)) {
+                candidate = false;
+                break;
+            }
+        }
+        if (candidate) {
+            double length = 0., width = 0.;
+            for (size_t j = i; j < end; ++j)
+                for_each_extrusion_path(*order[j], [&](const ExtrusionPath &p) {
+                    if (p.z_contoured || p.is_force_no_extrusion())
+                        candidate = false;
+                    length += p.length();
+                    width = std::max(width, double(scale_(p.width)));
+                });
+            candidate &= length > 0. && length <= 12 * width;
+        }
+        any |= candidate;
+        strokes.push_back({i, end, candidate});
+        i = end;
+    }
+    if (!any)
+        return;
+
+    struct Segment {
+        Point a, b;
+        double radius;
+        BoundingBox box;
+    };
+    std::vector<Segment> lines;
+    const auto add = [&](const ExtrusionPath &path) {
+        if (path.z_contoured || path.is_force_no_extrusion() || path.width <= 0.)
+            return;
+        const auto &pts = path.polyline.points;
+        for (size_t j = 1; j < pts.size(); ++j) {
+            const Point p = pts[j - 1].to_point(), q = pts[j].to_point();
+            if (p != q) {
+                const double r = 0.5 * scale_(path.width);
+                lines.push_back({p, q, r, BoundingBox(p.cwiseMin(q), p.cwiseMax(q)).inflated(coord_t(r))});
+            }
+        }
+    };
+    for (const LayerRegion *region : layer.lower_layer->regions()) {
+        for_each_extrusion_path(region->perimeters, add);
+        for_each_extrusion_path(region->fills, add);
+    }
+    const size_t base = lines.size();
+    std::vector<size_t> first;
+    for (const Stroke &s : strokes) {
+        first.push_back(lines.size());
+        for (size_t j = s.from; j < s.to; ++j)
+            for_each_extrusion_path(*order[j], add);
+    }
+    first.push_back(lines.size());
+    const auto touches = [&](size_t i, size_t begin, size_t end) {
+        for (size_t a = first[i]; a < first[i + 1]; ++a) {
+            const Segment &p = lines[a];
+            for (size_t j = begin; j < end; ++j) {
+                const Segment &q = lines[j];
+                if (!p.box.overlap(q.box)) continue;
+                const double r2 = sqr(p.radius + q.radius - scale_(0.002));
+                Point hit;
+                if (Line::distance_to_squared(p.a, q.a, q.b) < r2 || Line::distance_to_squared(p.b, q.a, q.b) < r2 ||
+                    Line::distance_to_squared(q.a, p.a, p.b) < r2 || Line::distance_to_squared(q.b, p.a, p.b) < r2 ||
+                    Line(p.a, p.b).intersection(Line(q.a, q.b), &hit))
+                    return true;
+            }
+        }
+        return false;
+    };
+    // Each dependency points to a row that is already anchored. Cyclic
+    // groups without a witness retain their input order.
+    std::vector<std::vector<size_t>> followers(strokes.size());
+    bool changed = false;
+    for (size_t i = 0; i < strokes.size(); ++i) {
+        if (!strokes[i].pending) continue;
+        if (touches(i, 0, base)) {
+            strokes[i].pending = false;
+            continue;
+        }
+        for (size_t j = 0; j < i; ++j)
+            if (!strokes[j].pending && touches(i, first[j], first[j+1])) {
+                strokes[i].pending = false;
+                break;
+            }
+    }
+    for (size_t i = strokes.size(); i-- > 0;) {
+        if (!strokes[i].pending) continue;
+        for (size_t j = i + 1; j < strokes.size(); ++j) {
+            if (!strokes[j].pending && touches(i, first[j], first[j+1])) {
+                followers[j].push_back(i);
+                strokes[i].pending = false;
+                changed = true;
+                break;
+            }
+        }
+    }
+    if (!changed) return;
+    std::vector<bool> deferred(strokes.size(), false);
+    for (const auto &next : followers)
+        for (size_t j : next)
+            deferred[j] = true;
+    std::vector<const ExtrusionEntity *> sorted;
+    sorted.reserve(order.size());
+    std::vector<size_t> stack;
+    for (size_t i = 0; i < strokes.size(); ++i) {
+        if (deferred[i]) continue;
+        stack.push_back(i);
+        while (!stack.empty()) {
+            const size_t j = stack.back();
+            stack.pop_back();
+            sorted.insert(sorted.end(), order.begin() + strokes[j].from, order.begin() + strokes[j].to);
+            stack.insert(stack.end(), followers[j].begin(), followers[j].end());
+        }
+    }
+    order.swap(sorted);
+}
+
 std::string GCode::extrude_infill(const Print &print, const std::vector<ObjectByExtruder::Island::Region> &by_region, bool ironing)
 {
     std::string                                   gcode;
@@ -9393,24 +9533,41 @@ std::string GCode::extrude_infill(const Print &print, const std::vector<ObjectBy
                 m_config.apply(print.get_print_region(&region - &by_region.front()).config());
                 reversed.clear();
                 chain_and_reorder_extrusion_entities(extrusions, m_last_pos.to_point(), reversed);
-                // The reversed copies are in chain order.
+                // Keep copies alive until all rows in this island have been
+                // scheduled, including anchors from another fill collection.
                 auto next_reversed = reversed.begin();
-                // Variable-width infill is exported as individual paths. Keep
-                // volume across adjacent widths only while the road continues.
-                double infill_carry = 0.;
+                std::vector<ExtrusionEntityCollection> copies;
+                std::vector<const ExtrusionEntity *> order;
+                std::vector<bool> fixed;
+                copies.reserve(extrusions.size());
                 for (const ExtrusionEntity *fill : extrusions) {
                     ExtrusionEntity *own_copy = next_reversed != reversed.end() && next_reversed->get() == fill ? (next_reversed++)->get() : nullptr;
-                    auto *eec = dynamic_cast<const ExtrusionEntityCollection*>(fill);
-                    if (eec) {
-                        // A reversed copy is owned here and can be moved from.
-                        ExtrusionEntityCollection chained = own_copy ? std::move(static_cast<ExtrusionEntityCollection&>(*own_copy)) : ExtrusionEntityCollection(*eec);
+                    if (auto *eec = dynamic_cast<const ExtrusionEntityCollection*>(fill)) {
+                        if (own_copy)
+                            copies.emplace_back(std::move(static_cast<ExtrusionEntityCollection &>(*own_copy)));
+                        else
+                            copies.emplace_back(*eec);
+                        auto &chained = copies.back();
                         if (!chained.no_sort)
-                            chain_and_reorder_extrusion_entities(chained.entities, m_last_pos.to_point());
-                        for (ExtrusionEntity *ee : chained.entities)
-                            gcode += this->extrude_entity(*ee, extrusion_name, -1., {}, nullptr, &infill_carry);
-                    } else
-                        gcode += this->extrude_entity(*fill, extrusion_name, -1., {}, nullptr, &infill_carry);
+                            chain_and_reorder_extrusion_entities(chained.entities, order.empty() ? m_last_pos.to_point() : order.back()->last_point());
+                        order.insert(order.end(), chained.entities.begin(), chained.entities.end());
+                        // An unsupported internal monotonic row may wait
+                        // for an anchor. Keep its direction and the order of
+                        // all other rows. Surface patterns remain fixed.
+                        for (const ExtrusionEntity *child : chained.entities)
+                            fixed.push_back(chained.no_sort && !(child->role() == erSolidInfill &&
+                                m_config.internal_solid_infill_pattern.value == ipMonotonicLine));
+                    } else {
+                        order.push_back(fill);
+                        fixed.push_back(false);
+                    }
                 }
+                if (!ironing && m_layer && m_layer->lower_layer && order.size() > 1 &&
+                    m_config.sparse_infill_density.value > 0. && m_config.sparse_infill_density.value < 100.)
+                    order_infill_anchors(*m_layer, order, fixed);
+                double infill_carry = 0.;
+                for (const ExtrusionEntity *fill : order)
+                    gcode += this->extrude_entity(*fill, extrusion_name, -1., {}, nullptr, &infill_carry);
                 flush_infill_carry(m_writer, gcode, infill_carry);
             }
         }
@@ -9912,6 +10069,128 @@ ExtrusionPaths GCode::belt_cut_at_band_edges(const ExtrusionPath &path, std::vec
     return pieces;
 }
 
+// One export, one nozzle, one coordinate frame. Index only the still
+// relevant, already deposited roads. Planned islands include future paths
+// and miss both infill and neighbouring independent-height support layers.
+class GCode::OrganicTravelClearance
+{
+    struct Road { Vec2d a, b; double radius; };
+    struct Plane {
+        double z;
+        std::unordered_map<uint64_t, std::vector<Road>> cells;
+    };
+    std::deque<Plane> m_planes;
+    bool m_planar = true;
+
+    static constexpr double pitch = 4.;
+    template<class Visit>
+    static void visit_cells(const Vec2d &a, const Vec2d &b, double margin, Visit visit)
+    {
+        const Vec2d lo = a.cwiseMin(b), hi = a.cwiseMax(b);
+        const int x1 = int(std::floor((hi.x() + margin) / pitch));
+        const int y1 = int(std::floor((hi.y() + margin) / pitch));
+        for (int x = int(std::floor((lo.x() - margin) / pitch)); x <= x1; ++x)
+            for (int y = int(std::floor((lo.y() - margin) / pitch)); y <= y1; ++y)
+                visit((uint64_t(uint32_t(x)) << 32) | uint32_t(y));
+    }
+
+    // Intersect the backwards landing ray with the swept bead, including
+    // both end caps. A tangency also ends the available descent.
+    static void shorten(const Road &road, const Vec2d &end, const Vec2d &dir, double radius, double &run)
+    {
+        const double r = radius + road.radius;
+        const auto cap = [&](const Vec2d &p) {
+            const Vec2d v = p - end;
+            const double cross = v.x() * dir.y() - v.y() * dir.x();
+            const double d2 = r * r - cross * cross;
+            if (d2 >= 0.) {
+                const double t = v.dot(dir), half = std::sqrt(d2);
+                if (t + half >= 0.)
+                    run = std::min(run, std::max(0., t - half));
+            }
+        };
+        cap(road.a);
+        cap(road.b);
+        const Vec2d axis = road.b - road.a, normal(-axis.y(), axis.x());
+        const double length = axis.norm();
+        if (length < 1e-9)
+            return;
+        double lo = 0., hi = run;
+        const auto clip = [&](const Vec2d &v, double minimum, double maximum) {
+            const double s = (end - road.a).dot(v), d = dir.dot(v);
+            if (std::abs(d) < 1e-12)
+                return s >= minimum && s <= maximum;
+            const double a = (minimum - s) / d, b = (maximum - s) / d;
+            lo = std::max(lo, std::min(a, b));
+            hi = std::min(hi, std::max(a, b));
+            return lo <= hi;
+        };
+        if (clip(axis, 0., axis.squaredNorm()) && clip(normal, -r * length, r * length))
+            run = lo;
+    }
+
+public:
+    void deposit(const ExtrusionPath &path, const Vec2d &offset, double z, double nozzle, bool planar)
+    {
+        if (!m_planar)
+            return;
+        if (!planar || path.width <= 0. || (!m_planes.empty() && z < m_planes.back().z - EPSILON)) {
+            m_planar = false;
+            m_planes.clear();
+            return;
+        }
+        if (m_planes.empty() || z > m_planes.back().z + EPSILON) {
+            while (!m_planes.empty() && m_planes.front().z < z - nozzle)
+                m_planes.pop_front();
+            m_planes.push_back({z, {}});
+        }
+        auto &cells = m_planes.back().cells;
+        const Polyline line = TreeSupport3D::organic_support_deposited_polyline(path.polyline);
+        for (size_t i = 1; i < line.points.size(); ++i) {
+            const Vec2d a = unscale(line.points[i - 1]) + offset, b = unscale(line.points[i]) + offset;
+            // Bound the cost of a long diagonal by its length, not its box area.
+            const int pieces = std::max(1, int(std::ceil((b - a).norm() / pitch)));
+            Vec2d start = a;
+            for (int j = 1; j <= pieces; ++j) {
+                const Vec2d stop = a + (b - a) * (double(j) / pieces);
+                const Road road{start, stop, 0.5 * path.width};
+                visit_cells(start, stop, road.radius, [&](uint64_t cell) { cells[cell].push_back(road); });
+                start = stop;
+            }
+        }
+    }
+
+    double clear_run(const Vec3d &from, const Vec2d &to, double z, double height, double nozzle) const
+    {
+        if (!m_planar || m_planes.empty() || height <= 0. || height > nozzle ||
+            std::abs(from.z() - z) > EPSILON || std::abs(m_planes.back().z - z) > EPSILON)
+            return 0.;
+        const Vec2d back = from.head<2>() - to;
+        const double length = back.norm();
+        if (length <= 1.)
+            return 0.;
+        const Vec2d dir = back / length;
+        double run = std::min(length, 40. * nozzle);
+        const Vec2d limit = to + dir * run;
+        // Reserve a nozzle diameter after accounting for the extrusion
+        // width. Include arc tessellation and coordinate rounding error.
+        const double radius = nozzle + 0.015;
+        for (const Plane &plane : m_planes) {
+            if (plane.z <= z - std::max(nozzle / 3., height) + EPSILON)
+                continue;
+            visit_cells(to, limit, radius, [&](uint64_t cell) {
+                if (run <= 0.)
+                    return;
+                auto it = plane.cells.find(cell);
+                if (it != plane.cells.end())
+                    for (const Road &road : it->second)
+                        shorten(road, to, dir, radius, run);
+            });
+        }
+        return std::max(0., run - 0.02);
+    }
+};
+
 std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &path_description, double speed, double *infill_carry)
 {
     std::string gcode;
@@ -10237,10 +10516,78 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
     //        m_config.max_volumetric_speed.value / _mm3_per_mm
     //    );
     //}
+    const bool emit_lines_only = m_config.enable_arc_fitting.value == ArcFittingMode::Disabled ||
+        path.polyline.fitting_result.empty() || m_config.spiral_mode || m_spiral_vase_layer ||
+        sloped != nullptr || path.z_contoured || this->should_disable_arc_fitting();
     const double max_volumetric_speed = volumetric_speed_limit(path.role());
-    if (max_volumetric_speed > 0) {
-        // cap speed with max_volumetric_speed anyway (even if user is not using autospeed)
-        speed = std::min(speed, max_volumetric_speed / _mm3_per_mm);
+    if (max_volumetric_speed > 0 && _mm3_per_mm > 0.) {
+        double section = _mm3_per_mm;
+        if (is_infill(path.role()) || is_support(path.role())) {
+            // The formatted endpoints can shorten a nozzle-width run by
+            // one XY step on each axis. Its E delta can round up as well.
+            // Account for that volume when a wide infill line hits the
+            // filament limit; leave the requested extrusion unchanged.
+            const bool precise = m_writer.high_precision();
+            const double span = m_config.nozzle_diameter.get_at(nozzle);
+            const double shrink = std::sqrt(2.) * GCodeFormatter::pow_10_inv[GCodeFormatter::xyz_digits(precise)];
+            const double area = m_writer.filament()->filament_crossection();
+            const double e_step = GCodeFormatter::pow_10_inv[GCodeFormatter::e_digits(precise)];
+            const double extra = area * e_step;
+            if (is_infill(path.role()) && span > shrink)
+                section = (section * span + extra) / (span - shrink);
+
+            // A short G1 can still exceed the limit after rounding. Limit
+            // its extrusion piece before emitting the speed and cooling
+            // markers. Do not change E or split a fitted arc into chords.
+            if (!sloped && !path.z_contoured && !path.is_force_no_extrusion() &&
+                !m_config.belt_printer.value && !m_writer.has_axis_remap() && speed > 0.) {
+                const auto &points = path.polyline.points;
+                const bool support = is_support(path.role());
+                const bool rounded_relative = m_writer.config.use_relative_e_distances && !precise;
+                const Vec2d offset = m_writer.get_xy_offset().cast<double>();
+                const auto rounded = [&](const Point &p) -> Vec2d {
+                    const Vec2d xy = this->point_to_gcode(p) - offset;
+                    return {GCodeFormatter::quantize_xyz(xy.x(), precise), GCodeFormatter::quantize_xyz(xy.y(), precise)};
+                };
+                double carry = support ? m_support_pending_e : infill_carry ? *infill_carry : 0.;
+                auto check_lines = [&](size_t first, size_t last) {
+                    for (size_t i = first; i < last; ++i) {
+                        const Point a = points[i].to_point(), b = points[i + 1].to_point();
+                        const double length = Line(a, b).length() * SCALING_FACTOR;
+                        if (length < EPSILON) continue;
+                        const double e = e_per_mm * length + std::exchange(carry, 0.);
+                        // Even worst-case rounding cannot exceed the limit.
+                        if (speed * (e * area + extra) <= max_volumetric_speed * (length - shrink))
+                            continue;
+                        const double distance = (rounded(b) - rounded(a)).norm();
+                        if (distance < EPSILON) {
+                            if (support || infill_carry) carry = e;
+                            continue;
+                        }
+                        const double emitted = rounded_relative ? GCodeFormatter::quantize_e(e, precise) :
+                            std::ceil(e / e_step) * e_step;
+                        if (emitted > 0.)
+                            section = std::max(section, emitted * area / distance);
+                    }
+                };
+                if (emit_lines_only) {
+                    if (points.size() > 1) check_lines(0, points.size() - 1);
+                } else {
+                    for (const PathFittingData &part : path.polyline.fitting_result)
+                        if (part.path_type == EMovePathType::Linear_move)
+                            check_lines(part.start_point_index, part.end_point_index);
+                        else
+                            carry = 0.;
+                }
+            }
+        }
+        double limit = max_volumetric_speed / section;
+        if (section > _mm3_per_mm && limit <= speed) {
+            // Keep the rounded feed rate at or below the calculated limit.
+            constexpr double scale = 60. * GCodeFormatter::pow_10[GCodeFormatter::F_EXPORT_DIGITS];
+            limit = std::floor(limit * scale) / scale;
+        }
+        speed = std::min(speed, limit);
     }
     // INLONG: resonance avoidance on short external perimeters
 {
@@ -10763,7 +11110,7 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
             }
             // BBS: use G1 if not enable arc fitting or has no arc fitting result or in spiral_mode mode or we are doing sloped extrusion
             // Attention: G2 and G3 is not supported in spiral_mode mode
-            if (m_config.enable_arc_fitting.value == ArcFittingMode::Disabled || path.polyline.fitting_result.empty() || m_config.spiral_mode || m_spiral_vase_layer || sloped != nullptr || path.z_contoured || this->should_disable_arc_fitting()) {
+            if (emit_lines_only) {
                 double path_length = 0.;
                 double total_length = sloped == nullptr ? 0. : path.polyline.length() * SCALING_FACTOR;
                 double saved_z      = m_writer.get_position().z();
@@ -11211,6 +11558,17 @@ std::string GCode::_extrude_piece(const ExtrusionPath &path, const std::string &
     // layer's G92/HEIGHT tags. It must never migrate to the next layer.
     if (is_support(path.role()) && is_tree(this->config().support_type) && this->config().support_style == smsTreeOrganic)
         flush_support_pending_e(gcode);
+    if (m_print && is_tree(m_config.support_type) && m_config.support_style == smsTreeOrganic &&
+        !m_config.belt_printer.value && !m_writer.has_axis_remap() && !m_farthest_point_timelapse.enabled &&
+        m_config.nozzle_diameter.size() == 1 && m_config.filament_type.size() == 1 &&
+        m_print->objects().size() == 1 && m_print->objects().front()->instances().size() == 1 &&
+        m_writer.filament() && !m_config.enable_prime_tower.value &&
+        ZHopType(FILAMENT_CONFIG(z_hop_types)) == ZHopType::zhtAuto) {
+        if (!m_organic_travel_clearance)
+            m_organic_travel_clearance = std::make_shared<OrganicTravelClearance>();
+        m_organic_travel_clearance->deposit(path, m_origin - EXTRUDER_CONFIG(extruder_offset),
+            m_nominal_z, EXTRUDER_CONFIG(nozzle_diameter), !sloped && !path.z_contoured);
+    }
     this->set_last_pos(path.last_point());
     return gcode;
 }
@@ -11556,7 +11914,19 @@ std::string GCode::travel_to(const Point& point, ExtrusionRole role, std::string
                         gcode += m_writer.travel_to_xyz(Vec3d(dest2d.x(), dest2d.y(), m_nominal_z), comment, m_need_change_layer_lift_z);
                         m_need_change_layer_lift_z = false;
                     } else if (i == travel.size() - 1 && (z != DBL_MAX || !layer_z_first)) {
-                        gcode += m_writer.travel_to_xyz(Vec3d(dest2d.x(), dest2d.y(), target_z), comment, m_need_change_layer_lift_z);
+                        double approach = 0., z_limit = 0.;
+                        if (m_organic_travel_clearance && lift_pending && !stay_lifted && !m_need_change_layer_lift_z &&
+                            !exclusion_volume_travel_rerouted && travel.size() == 2 && z == DBL_MAX && m_layer_index > 0 &&
+                            role == erSupportMaterial && m_last_extrusion_role == erSupportMaterial &&
+                            lift_type == LiftType::SlopeLift && m_support_position_valid && m_belt_travel_target &&
+                            m_writer.is_current_position_clear() && m_writer.filament() &&
+                            ZHopType(FILAMENT_CONFIG(z_hop_types)) == ZHopType::zhtAuto) {
+                            z_limit = m_print->config().machine_max_speed_z.get_at(0);
+                            approach = m_organic_travel_clearance->clear_run(m_writer.get_position(), dest2d,
+                                target_z, m_belt_travel_target->height, EXTRUDER_CONFIG(nozzle_diameter));
+                        }
+                        gcode += m_writer.travel_to_xyz(Vec3d(dest2d.x(), dest2d.y(), target_z), comment,
+                            m_need_change_layer_lift_z, approach, z_limit);
                         m_need_change_layer_lift_z = false;
                     } else {
                         gcode += m_writer.travel_to_xy(dest2d, comment);

@@ -96,7 +96,9 @@ public:
     // Inlong NOTE: the returned speed is mm/minute
     double      get_current_speed() const { return m_current_speed;}
     std::string travel_to_xy(const Vec2d &point, const std::string &comment = std::string());
-    std::string travel_to_xyz(const Vec3d &point, const std::string &comment = std::string(), bool force_z = false);
+    // A positive clear_approach allows the final part of a slope hop to descend along the travel line.
+    std::string travel_to_xyz(const Vec3d &point, const std::string &comment = std::string(), bool force_z = false,
+                              double clear_approach = 0., double max_z_speed = 0.);
     // Physical Z range which travel_to_xyz() will emit without mutating writer state.
     // This includes an existing lift or a pending lazy lift.
     std::pair<double, double> planned_travel_z(const Vec3d &point, bool force_z = false) const;
