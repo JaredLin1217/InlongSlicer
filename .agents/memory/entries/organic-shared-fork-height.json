@@ -1,0 +1,138 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "organic-shared-fork-height",
+  "key": "organic-interface-bearing-20-percent",
+  "type": "fact",
+  "conclusion": "Keep organic roof coverage and at least 20 percent bearing on rooted material at actual deposition height. Plan fork heights in the resolved forest before tessellation. Use the smallest motion budget of every incoming arm, including radial growth. Preserve model seats and blockers and limit the return to each anchor from below. Keep support fills, wall junction scheduling and travel clearance independent of the new fork locations. Compare independent connected cross sections at common Z, model instructions by role, bidirectional interface footprints and continuity of projected contact. Large arc centers need signed 64 bit coordinates at micrometre scale.",
+  "scope": "native-organic-support",
+  "modules": [
+    "Support",
+    "GCode"
+  ],
+  "tags": [
+    "organic",
+    "interface",
+    "continuity",
+    "branch",
+    "print-time",
+    "independent-height",
+    "trunk-schedule"
+  ],
+  "files": [
+    "src/libslic3r/Support/TreeSupport3D.cpp",
+    "src/libslic3r/Support/TreeSupport.cpp",
+    "src/libslic3r/Support/TreeSupport.hpp",
+    "src/libslic3r/Support/SupportCommon.cpp",
+    "src/libslic3r/Support/OrganicSupportPathBearing.hpp",
+    "src/libslic3r/Support/SupportCommon.hpp",
+    "src/libslic3r/Support/OrganicSupportRoadIntervals.hpp",
+    "src/libslic3r/GCode.cpp",
+    "src/libslic3r/PrintObject.cpp",
+    "src/libslic3r/GCode.hpp",
+    "src/libslic3r/GCodeWriter.cpp",
+    "src/libslic3r/GCodeWriter.hpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport3D.cpp",
+      "sha256": "547e055aec055fa0c73e9fa9d11c3f95f553deace05eb541b2d4ff69051d63c3",
+      "commit": "Local product changes based on 6e90734b625e7d975dc228a84760eb425edc8b94",
+      "locator": "raise_organic_forks"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport.cpp",
+      "sha256": "579c80ae2974c4268ced211a205c28f37a19b3942749022fe9e97bcd9949c199",
+      "commit": "Local product changes based on 6e90734b625e7d975dc228a84760eb425edc8b94",
+      "locator": "TreeSupport::detect_overhangs"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport.hpp",
+      "sha256": "e88cbfdf45a2077e34a5d884ef3255f78c63d1916d4b4f6f0c714a84c2ed8cd6",
+      "commit": "Local product changes based on 6e90734b625e7d975dc228a84760eb425edc8b94",
+      "locator": "contact_blockers"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/SupportCommon.cpp",
+      "sha256": "6a2ac7e6db523356037d1370d9d0e5075b0c7deb5f596525fe7fe61c470afbb4",
+      "commit": "Local product changes based on 6e90734b625e7d975dc228a84760eb425edc8b94",
+      "locator": "struct BranchStroke"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/OrganicSupportPathBearing.hpp",
+      "sha256": "6ff3dd628fb2e489e734a274aa0d46edc083a7dccd38608667ec04d70e307322",
+      "commit": "Local product changes based on 6e90734b625e7d975dc228a84760eb425edc8b94",
+      "locator": "organic_bearing_fraction"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/SupportCommon.hpp",
+      "sha256": "f425463538bc3e930a57db01f7bd6b1125a8b5ca49880a5385d9812aa0346b8d",
+      "commit": "Local product changes based on 6e90734b625e7d975dc228a84760eb425edc8b94",
+      "locator": "fill_support_interface_with_walls"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/OrganicSupportRoadIntervals.hpp",
+      "sha256": "f546a36e7d1aabbc86a749eab44a857f517c650b5ec3ad2b21b6757fa450e289",
+      "commit": "Local product changes based on 6e90734b625e7d975dc228a84760eb425edc8b94",
+      "locator": "clip_to_deposited_roads"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/GCode.cpp",
+      "sha256": "b890d84a4f47256e2223ca4af89e112ca72babf1627e9067e5b2c0795a8f0e1d",
+      "commit": "Local product changes based on 6e90734b625e7d975dc228a84760eb425edc8b94",
+      "locator": "place_organic_wall_seams"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PrintObject.cpp",
+      "sha256": "ee1bf831a4084db136688084232639344340e2ae12c8cd4b16ce6a4329b1ac97",
+      "commit": "Local product changes based on 6e90734b625e7d975dc228a84760eb425edc8b94",
+      "locator": "anchor_isolated_solid_rows"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/GCode.hpp",
+      "sha256": "0dcb710b8a0551f7ac65ef84e96df4c6de9e8e7e54ef33c817f36b873aa0b434",
+      "commit": "Local product changes based on 6e90734b625e7d975dc228a84760eb425edc8b94",
+      "locator": "OrganicTravelClearance"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/GCodeWriter.cpp",
+      "sha256": "6793160aed1072f7dd578232839962cdace6a41111a98e33478cc0e58a8fa9c3",
+      "commit": "Local product changes based on 6e90734b625e7d975dc228a84760eb425edc8b94",
+      "locator": "clear_approach"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/GCodeWriter.hpp",
+      "sha256": "6f56e3b4e8db61684a2f53a631d36c20bf3e5b7046969b85642e1ae8313830eb",
+      "commit": "Local product changes based on 6e90734b625e7d975dc228a84760eb425edc8b94",
+      "locator": "clear_approach"
+    }
+  ],
+  "verified_utc": "2026-12-13T23:19:28.814362Z",
+  "verification": {
+    "method": "Rebuilt the standard Windows Release, sliced the unchanged SC12060 E145 _2 document using its normal data directory and compared the result with the prior export from that same input. Replayed both with GCodeProcessor and audited emitted geometry, settings, speed, flow, support connectivity at deposition, clearances and per-plane overlap.",
+    "summary": "Same 794 settings, 3714 total layers, 1721 interface heights and 48399 interface paths. The interface toolpath was refitted. No uncovered original centreline, split or missing projected contact interval, interface under 20 percent bearing or disconnected path. Maximum change at a projected interval 0.009601 mm. Independent trunk section sum 189104 to 161819 at a 0.25 mm sampling pitch. Peak aggregate coplanar trunk to interface overlap 0.082859 square mm. 97805 descents checked. Processor time changed from 524286.459 s to 504111.326 s. The timing applies to this E145 file only. No hardware print.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-13T23:19:28.814362Z"
+  },
+  "status": "active",
+  "supersedes": [
+    "organic-fork-load-scheduling"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

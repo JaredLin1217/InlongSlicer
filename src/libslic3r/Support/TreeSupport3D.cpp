@@ -3546,12 +3546,170 @@ static std::pair<int, int> discretize_circle(const Vec3f &center, const Vec3f &n
     return { begin, int(pts.size()) };
 }
 
+// A fork may move up only as far as *all* of its incoming limbs allow.
+// Keep the established XY corridors, tip positions, model seats and feet.
+// Lifting a fork replaces parallel lengths of its arms by one shared stem.
+using ForkLifts = std::unordered_map<const SupportElement *, double>;
+
+static ForkLifts raise_organic_forks(
+    const PrintObject &object, const TreeSupport &support, const TreeSupportSettings &cfg,
+    const SupportParameters &params, const SupportGeneratorLayersPtr &caps, const SupportGeneratorLayersPtr &interfaces,
+    const std::vector<std::pair<SupportElement *, int>> &nodes, const std::vector<size_t> &offsets,
+    const std::vector<bool> &rooted, const std::function<void()> &cancel)
+{
+    ForkLifts result;
+    if (nodes.empty() || !cfg.raft_layers.empty() || cfg.maximum_move_distance <= cfg.maximum_move_distance_slow ||
+        cfg.maximum_move_distance_slow <= 0 || cfg.layer_height <= 0 || cfg.support_line_width <= 0)
+        return result;
+
+    const auto &sp = object.slicing_parameters();
+    const double pitch = unscaled<double>(cfg.layer_height);
+    // Both limits are in internal XY units per mm of vertical drop.
+    const double slope = cfg.maximum_move_distance / pitch;
+    const double taper = cfg.branch_radius_increase_per_layer / pitch;
+    const double stretch = double(cfg.maximum_move_distance_slow) / cfg.maximum_move_distance;
+    const auto &model = object.layers();
+    // Do not treat ordinal indices of adaptive layers as physical heights.
+    for (size_t i = 0; i < model.size(); ++i)
+        if (std::abs(model[i]->print_z - layer_z(sp, cfg, i)) > EPSILON)
+            return result;
+
+    // Index occupied XY cells by height. Cover every touched boundary
+    // cell, then fill each row by parity. Do not connect distant edges of
+    // a concave part across an open corridor.
+    const double cell = std::max({ double(cfg.branch_radius), 2. * cfg.support_line_width, 0.5 * double(cfg.xy_distance) });
+    const auto bin = [cell](double x) { return int(std::floor(x / cell)); };
+    struct Range { LayerIndex first, last; };
+    std::unordered_map<Point, std::vector<Range>, PointHash> occupied;
+    const auto mark = [&](const Polygon &poly, LayerIndex layer) {
+        if (poly.empty())
+            return;
+        const BoundingBox box = get_extents(poly);
+        const int first = bin(box.min.y());
+        std::vector<std::vector<double>> crossings(size_t(bin(box.max.y()) - first + 1));
+        const auto span = [&](int y, double left, double right) {
+            for (int x = bin(left); x <= bin(right); ++x) {
+                auto &column = occupied[Point(x, y)];
+                if (column.empty() || column.back().last + 1 < layer)
+                    column.push_back({layer, layer});
+                else
+                    column.back().last = layer;
+            }
+        };
+        Point a = poly.points.back();
+        for (const Point &b : poly.points) {
+            const Point &lo = a.y() < b.y() ? a : b, &hi = a.y() < b.y() ? b : a;
+            const double dx = double(hi.x()) - lo.x(), dy = double(hi.y()) - lo.y();
+            const auto x_at = [&](double y) { return lo.x() + dx * ((y - lo.y()) / dy); };
+            double x = lo.x();
+            for (int y = bin(lo.y()); y <= bin(hi.y()); ++y) {
+                const double end = (y + 1.) * cell < hi.y() ? x_at((y + 1.) * cell) : hi.x();
+                span(y, std::min(x, end), std::max(x, end));
+                const double mid = (y + .5) * cell;
+                if (lo.y() <= mid && mid < hi.y())
+                    crossings[size_t(y - first)].push_back(x_at(mid));
+                x = end;
+            }
+            a = b;
+        }
+        for (size_t j = 0; j < crossings.size(); ++j) {
+            auto &row = crossings[j];
+            std::sort(row.begin(), row.end());
+            for (size_t k = 1; k < row.size(); k += 2)
+                span(first + int(j), row[k - 1], row[k]);
+        }
+    };
+    const auto &blockers = support.contact_blockers();
+    for (size_t i = 0; i < std::max(model.size(), offsets.size() - 1); ++i) {
+        cancel();
+        if (i < model.size())
+            for (const ExPolygon &p : model[i]->lslices)
+                mark(p.contour, LayerIndex(i));
+        if (i < blockers.size())
+            for (const Polygon &p : blockers[i])
+                mark(p, LayerIndex(i));
+        for (const auto *group : {&caps, &interfaces})
+            if (i < group->size() && (*group)[i])
+                for (const Polygon &p : (*group)[i]->polygons)
+                    mark(p, LayerIndex(i));
+    }
+
+    // Reserve a bead on either side of a joint and a full interface
+    // stack above and below the entire branch envelope.
+    const double collar = double(cfg.xy_distance) + 2. * cfg.support_line_width;
+    const double pad = std::max(sp.gap_object_support, sp.gap_support_object) +
+        (2 + std::max(params.num_top_interface_layers, params.num_bottom_interface_layers)) * pitch;
+    std::vector<double> lift(nodes.size());
+    std::vector<double> z(offsets.size() - 1);
+    for (size_t i = 0; i < z.size(); ++i)
+        z[i] = layer_z(sp, cfg, LayerIndex(i));
+
+    // Propagate the available vertical distance from each tip towards the
+    // plate. No segment can use more than its actual lateral headroom.
+    for (size_t i = z.size(); i-- > 1;) {
+        cancel();
+        for (size_t j = offsets[i]; j < offsets[i + 1]; ++j) {
+            const SupportElement &node = *nodes[j].first;
+            const auto &state = node.state;
+            if (!rooted[j] || node.parents.empty() || state.clipped_profile || state.use_min_xy_dist ||
+                state.distance_to_top <= cfg.tip_layers || state.has_pending_roof_recovery())
+                continue;
+            const coord_t radius = support_element_radius(cfg, node);
+            if (radius < cfg.branch_radius)
+                continue;
+            double room = std::min(z[i] - z.front(), z.back() - z[i]);
+            for (int32_t parent : node.parents) {
+                const size_t k = offsets[i + 1] + parent;
+                const SupportElement &arm = *nodes[k].first;
+                const double reach = (state.result_on_layer - arm.state.result_on_layer).cast<double>().norm();
+                const double growth = std::max(0., double(radius) - support_element_radius(cfg, arm));
+                const double height = z[i + 1] - z[i];
+                // Lifting the fork also reduces radial growth. Charge for
+                // both effects, retaining at least half the original pitch.
+                const double spare = (height * slope + growth - reach) / (slope + taper);
+                room = std::min(room, lift[k] + std::clamp(spare, 0., height * 0.5));
+            }
+            if (room <= EPSILON)
+                continue;
+            const double dz = unscaled<double>(radius) + pad;
+            const double width = radius + collar;
+            const Point &p = state.result_on_layer;
+            const LayerIndex lowest = layer_idx_floor(sp, cfg, z[i] - dz);
+            for (int y = bin(p.y() - width); y <= bin(p.y() + width) && room > EPSILON; ++y)
+                for (int x = bin(p.x() - width); x <= bin(p.x() + width) && room > EPSILON; ++x) {
+                    const auto it = occupied.find(Point(x, y));
+                    if (it == occupied.end())
+                        continue;
+                    const auto &levels = it->second;
+                    const auto above = std::lower_bound(levels.begin(), levels.end(), lowest,
+                        [](const Range &r, LayerIndex lo) { return r.last < lo; });
+                    if (above != levels.end())
+                        room = std::min(room, layer_z(sp, cfg, above->first) - dz - z[i]);
+                }
+            lift[j] = std::max(0., room);
+        }
+    }
+    // Limit expansion towards each fixed anchor on the return pass.
+    // A shared node gets one physical position for every incident tube.
+    for (size_t i = 1; i < z.size(); ++i) {
+        cancel();
+        for (size_t j = offsets[i]; j < offsets[i + 1]; ++j) {
+            if (lift[j] <= EPSILON || nodes[j].second < 0)
+                continue;
+            const size_t below = offsets[i - 1] + nodes[j].second;
+            lift[j] = std::min(lift[j], lift[below] + (z[i] - z[i - 1]) * stretch);
+            result.emplace(nodes[j].first, lift[j]);
+        }
+    }
+    return result;
+}
+
 // Returns Z span of the generated mesh.
 static std::pair<float, float> extrude_branch(
     const std::vector<const SupportElement*>&path,
     const TreeSupportSettings               &config,
     const SlicingParameters                 &slicing_params,
-    const std::vector<SupportElements>      &move_bounds,
+    const ForkLifts                         &lifts,
     bool                                     has_root,
     indexed_triangle_set                    &result)
 {
@@ -3564,17 +3722,33 @@ static std::pair<float, float> extrude_branch(
     std::pair<int, int> prev_strip;
     float zmin = 0;
     float zmax = 0;
+    const auto lift = [&](const SupportElement &node) {
+        const auto it = lifts.find(&node);
+        return it == lifts.end() ? 0. : it->second;
+    };
+    const auto position = [&](const SupportElement &node) {
+        return to_3d(unscaled<double>(node.state.result_on_layer), layer_z(slicing_params, config, node.state.layer_idx) + lift(node));
+    };
+    const auto tube_radius = [&](const SupportElement &node) {
+        const coord_t radius = support_element_radius(config, node);
+        const double rise = lift(node);
+        if (rise <= 0.)
+            return unscaled<float>(radius);
+        // Radius growth depends on the physical drop from the tip.
+        return unscaled<float>(coord_t(std::max(double(config.branch_radius),
+            radius - rise * config.branch_radius_increase_per_layer / slicing_params.layer_height)));
+    };
 
     for (size_t ipath = 1; ipath < path.size(); ++ ipath) {
         const SupportElement &prev    = *path[ipath - 1];
         const SupportElement &current = *path[ipath];
         assert(prev.state.layer_idx + 1 == current.state.layer_idx);
-        p1 = to_3d(unscaled<double>(prev   .state.result_on_layer), layer_z(slicing_params, config, prev   .state.layer_idx));
-        p2 = to_3d(unscaled<double>(current.state.result_on_layer), layer_z(slicing_params, config, current.state.layer_idx));
+        p1 = position(prev);
+        p2 = position(current);
         v1 = (p2 - p1).normalized();
         if (ipath == 1) {
             nprev = v1;
-            float radius     = unscaled<float>(support_element_radius(config, prev));
+            float radius     = tube_radius(prev);
             if (has_root && prev.state.layer_idx == 0) {
                 // Orca: Buildplate roots need a flat foot. A rounded cap can extend far
                 // below the bed and make the first layer slice cut unrelated trunk geometry.
@@ -3612,7 +3786,7 @@ static std::pair<float, float> extrude_branch(
             // End of the tube.
             ncurrent = v1;
             // Extrude the top half sphere.
-            float radius = unscaled<float>(support_element_radius(config, current));
+            float radius = tube_radius(current);
             float angle_step = 2. * acos(1. - eps / radius);
             auto  nsteps = int(ceil(M_PI / (2. * angle_step)));
             angle_step = M_PI / (2. * nsteps);
@@ -3633,10 +3807,10 @@ static std::pair<float, float> extrude_branch(
         } else {
             const SupportElement &next = *path[ipath + 1];
             assert(current.state.layer_idx + 1 == next.state.layer_idx);
-            p3 = to_3d(unscaled<double>(next.state.result_on_layer), layer_z(slicing_params, config, next.state.layer_idx));
+            p3 = position(next);
             v2 = (p3 - p2).normalized();
             ncurrent = (v1 + v2).normalized();
-            float radius = unscaled<float>(support_element_radius(config, current));
+            float radius = tube_radius(current);
             std::pair<int, int> strip = discretize_circle(p2.cast<float>(), ncurrent.cast<float>(), radius, eps, result.vertices);
             triangulate_strip(result, prev_strip.first, prev_strip.second, strip.first, strip.second);
             prev_strip = strip;
@@ -5310,6 +5484,11 @@ static void draw_organic_branch_sections(
 
     organic_smooth_branches_avoid_collisions(print_object, volumes, config, move_bounds, elements_with_link_down, linear_data_layers, throw_on_cancel);
 
+    const ForkLifts lifts = volumes.m_belt_floor.empty() ?
+        raise_organic_forks(print_object, tree_support, config, interface_placer.support_parameters, top_contacts,
+            interface_placer.top_interfaces_mutable(), elements_with_link_down, linear_data_layers, reaches_plate, throw_on_cancel) :
+        ForkLifts{};
+
     // Reduce memory footprint. After this point only finalize_interface_and_support_areas() will use volumes and from that only collisions with zero radius will be used.
     volumes.clear_all_but_object_collision();
 
@@ -5596,7 +5775,7 @@ static void draw_organic_branch_sections(
                     const Branch &branch = batch.branches[branch_id];
                     // Triangulate the tube.
                     partial_mesh.clear();
-                    std::pair<float, float> zspan = extrude_branch(branch.path, config, slicing_params, move_bounds, branch.has_root, partial_mesh);
+                    std::pair<float, float> zspan = extrude_branch(branch.path, config, slicing_params, lifts, branch.has_root, partial_mesh);
                     LayerIndex layer_begin = branch.has_root ?
                         branch.path.front()->state.layer_idx :
                         std::min(branch.path.front()->state.layer_idx, layer_idx_ceil(slicing_params, config, zspan.first));

@@ -65,6 +65,7 @@
 #include <clipper2/clipper.h>
 #include <Eigen/Geometry>
 #include <algorithm>
+#include <numeric>
 #include <cctype>
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/filesystem/operations.hpp>
@@ -9378,7 +9379,204 @@ std::string GCode::extrude_perimeters(const Print &print, const std::vector<Obje
     return gcode;
 }
 
-// Chain the paths hierarchically by a greedy algorithm to minimize a travel distance.
+namespace {
+// Rank proposed links with the machine's triangular/trapezoidal travel
+// profile. Only the normal travel writer may decide to retract or lift.
+struct LinkTime {
+    double speed, accel, retract_at, lift_cost;
+    ExtrusionRole previous = erNone;
+    RetractWhenCrossingPerimeters *regions = nullptr;
+    const Layer *layer = nullptr;
+
+    // Short tree moves still retract at a body/interface transition. This
+    // must agree with _extrude_piece, otherwise shortening the transfer
+    // can cost an extra hop instead of saving one.
+    double link(const Point &from, ExtrusionRole before, const Point &to, ExtrusionRole after) const
+    {
+        return (*this)(from, to, before != after && is_support(before) && is_support(after));
+    }
+
+    // Query the writer's existing internal-island index only for a
+    // promising exchange or a reversible stroke, not for every candidate.
+    double exact(const Point &from, const Point &to) const
+    {
+        double time = (*this)(from, to);
+        if (regions && from != to && (to - from).cast<double>().norm() >= scale_(retract_at) &&
+            regions->travel_inside_internal_regions(*layer, Polyline(from, to)))
+            time -= lift_cost;
+        return time;
+    }
+
+    double operator()(const Point &from, const Point &to, bool role_change = false) const
+    {
+        const double d = unscale<double>((to - from).cast<double>().norm());
+        const double ramp = std::min(speed / accel, std::sqrt(d / accel));
+        return 2. * ramp + std::max(0., d - accel * ramp * ramp) / speed + (role_change || d >= retract_at ? lift_cost : 0.);
+    }
+};
+
+// A block is either a whole ordered sweep or one independently sortable
+// extrusion. Never separate consecutive sections of one continuous stroke.
+struct PrintBlock {
+    size_t begin, end;
+    Point in, out;
+    BoundingBox box;
+    bool movable;
+};
+
+static void route_blocks(std::vector<const ExtrusionEntity *> &paths, const std::vector<size_t> &ends,
+                         const Point &start, const LinkTime &travel, const std::vector<bool> *fixed = nullptr)
+{
+    if (ends.size() < 3 || travel.speed <= 0. || travel.accel <= 0.)
+        return;
+    std::vector<PrintBlock> blocks;
+    blocks.reserve(ends.size());
+    size_t begin = 0;
+    for (size_t end : ends) {
+        // The writer chooses a loop entry from the preceding exit. Keep
+        // this pair together even when that entry has yet to be resolved.
+        if (end < paths.size() && (paths[end]->is_loop() || paths[end - 1]->last_point() == paths[end]->first_point()))
+            continue;
+        PrintBlock block{begin, end, paths[begin]->first_point(), paths[end - 1]->last_point(), {}, true};
+        for (size_t i = begin; i < end; ++i) {
+            if (fixed && (*fixed)[i]) {
+                block.movable = false;
+                break;
+            }
+            for_each_extrusion_path(*paths[i], [&](const ExtrusionPath &p) {
+                const auto role = p.role();
+                const bool sortable = fixed ? role == erInternalInfill || role == erSolidInfill || role == erGapFill
+                                            : role == erSupportMaterial || role == erSupportMaterialInterface;
+                if (!sortable ||
+                    p.z_contoured || p.is_force_no_extrusion() || p.width <= 0. || !p.polyline.is_valid()) {
+                    block.movable = false;
+                    return;
+                }
+                BoundingBox box;
+                if (p.polyline.fitting_result.empty()) {
+                    for (const auto &pt : p.polyline.points)
+                        box.merge(pt.to_point());
+                } else
+                    box.merge(TreeSupport3D::organic_support_deposited_polyline(p.polyline).points);
+                // Include the swept bead and the arc tessellation tolerance.
+                box.offset(scale_(0.5 * p.width + 0.02));
+                block.box.merge(box);
+            });
+        }
+        block.movable &= block.box.defined && !paths[begin]->is_loop();
+        blocks.emplace_back(std::move(block));
+        begin = end;
+    }
+
+    // Exchange adjacent runs A,B -> B,A. The three boundary links are
+    // the only links that change. A dependent pair must keep its order.
+    // Bound the search independently of the size of a support forest.
+    // from is a block boundary (zero denotes the incoming nozzle).
+    const auto link = [&](size_t from, size_t to, bool exact = false) {
+        const PrintBlock &b = blocks[to];
+        if (exact)
+            return travel.exact(from ? blocks[from - 1].out : start, b.in);
+        const ExtrusionRole dest = paths[b.begin]->role();
+        if (from == 0)
+            return travel.link(start, travel.previous, b.in, dest);
+        const PrintBlock &a = blocks[from - 1];
+        return travel.link(a.out, paths[a.end - 1]->role(), b.in, dest);
+    };
+    bool changed = false;
+    constexpr size_t window = 24;
+    for (size_t i = 0; i + 2 < blocks.size(); ++i) {
+        if (!blocks[i].movable)
+            continue;
+        double saving = 0.001;
+        size_t mid = i, stop = i;
+        BoundingBox left;
+        // Either side of the exchange may be a complete group of
+        // neighbouring islands. A frozen block ends the search in both directions.
+        const size_t limit = std::min(i + window, blocks.size() - 1);
+        for (size_t j = i + 1; j < limit; ++j) {
+            if (!blocks[j - 1].movable)
+                break;
+            left.merge(blocks[j - 1].box);
+            const double delta = link(i, i) + link(j, j) - link(i, j);
+            for (size_t k = j; k < limit; ++k) {
+                if (!blocks[k].movable || left.overlap(blocks[k].box))
+                    break;
+                double gain = delta + link(k + 1, k + 1) - link(k + 1, i) - link(j, k + 1);
+                if (travel.regions && gain > saving)
+                    gain = link(i, i, true) + link(j, j, true) + link(k + 1, k + 1, true)
+                         - link(i, j, true) - link(k + 1, i, true) - link(j, k + 1, true);
+                if (gain > saving) {
+                    saving = gain;
+                    mid = j;
+                    stop = k + 1;
+                }
+            }
+        }
+        if (mid != i) {
+            std::rotate(blocks.begin() + i, blocks.begin() + mid, blocks.begin() + stop);
+            changed = true;
+        }
+    }
+    if (changed) {
+        std::vector<const ExtrusionEntity *> ordered;
+        ordered.reserve(paths.size());
+        for (const auto &b : blocks)
+            ordered.insert(ordered.end(), paths.begin() + b.begin, paths.begin() + b.end);
+        paths.swap(ordered);
+    }
+}
+
+// Pick directions jointly. A cheap approach to a zigzag can otherwise
+// leave the nozzle at the wrong end for the next stroke. Preserve anchors,
+// the exit to the next island and any explicitly ordered fill.
+template<class Clearance>
+static void orient_zigzags(std::vector<const ExtrusionEntity *> &paths, const std::vector<bool> &fixed,
+                           std::vector<std::unique_ptr<ExtrusionEntity>> &owned, const Clearance &printed,
+                           const Point &start, const Vec2d &offset, double z, const LinkTime &travel)
+{
+    if (paths.size() < 2 || travel.speed <= 0. || travel.accel <= 0.)
+        return;
+    struct Step {
+        double time[2];
+        unsigned parent[2];
+    };
+    std::vector<Step> steps(paths.size());
+    Point prev[] = {start, start};
+    const double infinity = std::numeric_limits<double>::infinity();
+    double cost[] = {0., infinity};
+    for (size_t i = 0; i < paths.size(); ++i) {
+        const Point a = paths[i]->first_point(), b = paths[i]->last_point();
+        const auto *p = dynamic_cast<const ExtrusionPath *>(paths[i]);
+        const bool reverse = i + 1 < paths.size() && !fixed[i] && p && p->role() == erInternalInfill &&
+            p->can_reverse() && !p->z_contoured && !p->is_force_no_extrusion() && a != b &&
+            a != prev[0] && b != paths[i + 1]->first_point() && !paths[i + 1]->is_loop() &&
+            printed.bears_start(unscale(b) + offset, z - p->height, p->width);
+        Step &step = steps[i];
+        step.time[1] = infinity;
+        for (unsigned dir = 0; dir <= unsigned(reverse); ++dir) {
+            const Point &in = dir ? b : a;
+            const double forward = cost[0] + (reverse || cost[1] != infinity ? travel.exact(prev[0], in) : 0.);
+            const double backward = cost[1] == infinity ? infinity : cost[1] + travel.exact(prev[1], in);
+            step.parent[dir] = backward < forward;
+            step.time[dir] = std::min(forward, backward) + (dir ? 0.001 : 0.);
+        }
+        prev[0] = b;
+        prev[1] = a;
+        cost[0] = step.time[0];
+        cost[1] = step.time[1];
+    }
+    unsigned dir = 0;
+    for (size_t i = paths.size(); i-- > 0;) {
+        if (dir) {
+            owned.emplace_back(paths[i]->clone());
+            owned.back()->reverse();
+            paths[i] = owned.back().get();
+        }
+        dir = steps[i].parent[dir];
+    }
+}
+} // namespace
+
 // A small infill stroke can fit entirely between the sparse rows below
 // it. The proximity sort may then select that stroke before its only
 // neighbour. Move it just behind a connected neighbour, without splitting
@@ -9539,6 +9737,7 @@ std::string GCode::extrude_infill(const Print &print, const std::vector<ObjectBy
                 std::vector<ExtrusionEntityCollection> copies;
                 std::vector<const ExtrusionEntity *> order;
                 std::vector<bool> fixed;
+                std::vector<size_t> ends;
                 copies.reserve(extrusions.size());
                 for (const ExtrusionEntity *fill : extrusions) {
                     ExtrusionEntity *own_copy = next_reversed != reversed.end() && next_reversed->get() == fill ? (next_reversed++)->get() : nullptr;
@@ -9554,17 +9753,35 @@ std::string GCode::extrude_infill(const Print &print, const std::vector<ObjectBy
                         // An unsupported internal monotonic row may wait
                         // for an anchor. Keep its direction and the order of
                         // all other rows. Surface patterns remain fixed.
-                        for (const ExtrusionEntity *child : chained.entities)
+                        for (const ExtrusionEntity *child : chained.entities) {
                             fixed.push_back(chained.no_sort && !(child->role() == erSolidInfill &&
                                 m_config.internal_solid_infill_pattern.value == ipMonotonicLine));
+                            if (!chained.no_sort)
+                                ends.push_back(fixed.size());
+                        }
+                        if (chained.no_sort && !chained.entities.empty())
+                            ends.push_back(order.size());
                     } else {
                         order.push_back(fill);
                         fixed.push_back(false);
+                        ends.push_back(order.size());
                     }
                 }
                 if (!ironing && m_layer && m_layer->lower_layer && order.size() > 1 &&
-                    m_config.sparse_infill_density.value > 0. && m_config.sparse_infill_density.value < 100.)
+                    m_config.sparse_infill_density.value > 0. && m_config.sparse_infill_density.value < 100.) {
+                    if (m_writer.filament() && !m_config.belt_printer.value && !m_writer.has_axis_remap()) {
+                        const double vz = m_config.machine_max_speed_z.get_at(0);
+                        const LinkTime cost{double(NOZZLE_CONFIG(travel_speed)), double(NOZZLE_CONFIG(travel_acceleration)),
+                            double(FILAMENT_CONFIG(retraction_minimum_travel)),
+                            vz > 0. ? 2. * FILAMENT_CONFIG(z_hop) / vz : 0., erNone,
+                            m_config.reduce_infill_retraction ? &m_retract_when_crossing_perimeters : nullptr, m_layer};
+                        route_blocks(order, ends, m_last_pos.to_point(), cost, &fixed);
+                        if (m_config.sparse_infill_pattern.value == ipZigZag && m_organic_travel_clearance)
+                            orient_zigzags(order, fixed, reversed, *m_organic_travel_clearance, m_last_pos.to_point(),
+                                m_origin - EXTRUDER_CONFIG(extruder_offset), m_nominal_z, cost);
+                    }
                     order_infill_anchors(*m_layer, order, fixed);
+                }
                 double infill_carry = 0.;
                 for (const ExtrusionEntity *fill : order)
                     gcode += this->extrude_entity(*fill, extrusion_name, -1., {}, nullptr, &infill_carry);
@@ -9574,21 +9791,163 @@ std::string GCode::extrude_infill(const Print &print, const std::vector<ObjectBy
     return gcode;
 }
 
+// Find the least costly connected sequence of starts for an entire run of
+// interface paths. A transition is always travel. Keep every contact bead,
+// including arcs and short returns, and only restart on deposited material.
+template<class Clearance>
+static void place_interface_starts(std::vector<const ExtrusionEntity *> &paths,
+    std::vector<std::unique_ptr<ExtrusionEntity>> &owned, const Clearance &printed, const Point &start,
+    const Vec2d &offset, double z, const LinkTime &travel)
+{
+    if (travel.speed <= 0. || travel.accel <= 0.)
+        return;
+    struct Entry {
+        Point in, out;
+        size_t cut;
+        double cost;
+        size_t parent;
+    };
+    const auto row = [&](size_t i) -> const ExtrusionPath * {
+        const auto *p = dynamic_cast<const ExtrusionPath *>(paths[i]);
+        return p && p->role() == erSupportMaterialInterface && !p->z_contoured && !p->is_force_no_extrusion() &&
+            p->height > 0. && p->width > 0. && p->polyline.is_valid() ? p : nullptr;
+    };
+    std::vector<Entry> states;
+    for (size_t first = 0; first < paths.size();) {
+        if (!row(first)) {
+            ++first;
+            continue;
+        }
+        const Point from = first ? paths[first - 1]->last_point() : start;
+        ExtrusionRole before = first ? paths[first - 1]->role() : travel.previous;
+        states.clear();
+        states.push_back({from, from, 0, 0., 0});
+        Point incoming = from;
+        size_t begin = 0, end = first;
+        for (; end < paths.size(); ++end) {
+            const ExtrusionPath *p = row(end);
+            if (!p)
+                break;
+            const Polyline3 &line = p->polyline;
+            const size_t limit = states.size();
+            // Keep a fixed direction for fitted open curves. The arc
+            // centre is exported relative to its start, so reversing one
+            // can change the quantized contact even at identical endpoints.
+            const bool open = line.points.front() != line.points.back();
+            const bool anchored = end + 1 == paths.size() || incoming == p->first_point() ||
+                                  paths[end + 1]->first_point() == p->last_point();
+            const auto direct = [&](const Point &in, const Point &out) {
+                if (anchored)
+                    return 0.;
+                return travel.link(incoming, before, in, p->role()) +
+                       travel.link(out, p->role(), paths[end + 1]->first_point(), paths[end + 1]->role());
+            };
+            size_t preferred = limit;
+            double best = direct(p->first_point(), p->last_point());
+            const auto append = [&](Point in, Point out, size_t cut) {
+                if (cut && !printed.bears_start(unscale(in) + offset, z - p->height, p->width))
+                    return;
+                const double score = direct(in, out);
+                if (score + 0.001 < best) {
+                    preferred = states.size();
+                    best = score;
+                }
+                Entry next{in, out, cut, std::numeric_limits<double>::max(), 0};
+                for (size_t k = begin; k < limit; ++k) {
+                    if (states[k].cost >= next.cost)
+                        continue;
+                    const double t = states[k].cost + travel.link(states[k].out, before, in, p->role());
+                    if (t < next.cost) {
+                        next.cost = t;
+                        next.parent = k;
+                    }
+                }
+                states.push_back(next);
+            };
+            append(p->first_point(), p->last_point(), 0);
+            if (open) {
+                if (!anchored && p->can_reverse())
+                    append(p->last_point(), p->first_point(), 1);
+            } else if (!anchored && p->length() >= scale_(p->width)) {
+                const auto seam = [&](size_t k) {
+                    if (k && k + 1 < line.points.size()) {
+                        const Point at = line.points[k].to_point();
+                        append(at, at, k);
+                    }
+                };
+                if (line.fitting_result.empty()) {
+                    for (size_t k = 1; k + 1 < line.points.size(); ++k)
+                        seam(k);
+                } else {
+                    for (const auto &fit : line.fitting_result)
+                        seam(fit.start_point_index);
+                }
+            }
+            incoming = states[preferred].out;
+            // Never move a rounding-only closure to the middle of a run.
+            // At three decimals such a move may have zero extrusion.
+            const auto short_edge = [](const auto &a, const auto &b) {
+                return (a.to_point() - b.to_point()).template cast<double>().squaredNorm() <= sqr(double(scale_(0.002)));
+            };
+            if ((open && !line.fitting_result.empty()) ||
+                (!open && (short_edge(line.points.front(), line.points[1]) ||
+                           short_edge(line.points.back(), line.points[line.points.size() - 2])))) {
+                states[limit] = states[preferred];
+                states.resize(limit + 1);
+            }
+            begin = limit;
+            before = p->role();
+        }
+        size_t choice = begin;
+        if (end < paths.size()) {
+            const auto score = [&](size_t k) {
+                return states[k].cost + travel.link(states[k].out, before, paths[end]->first_point(), paths[end]->role());
+            };
+            for (size_t k = begin + 1; k < states.size(); ++k)
+                if (score(k) < score(choice))
+                    choice = k;
+        } else {
+            for (size_t k = begin + 1; k < states.size(); ++k)
+                if (states[k].cost < states[choice].cost)
+                    choice = k;
+        }
+        for (size_t i = end; i > first;) {
+            const Entry &entry = states[choice];
+            choice = entry.parent;
+            const ExtrusionPath *p = row(--i);
+            if (!entry.cut)
+                continue;
+            const Polyline3 &line = p->polyline;
+            std::unique_ptr<ExtrusionEntity> moved(p->clone());
+            if (line.points.front() != line.points.back()) {
+                moved->reverse();
+            } else {
+                Polyline3 head, tail;
+                if (!line.split_at_index(entry.cut, &head, &tail) || tail.last_point() != head.first_point() ||
+                    tail.first_point() != head.last_point())
+                    continue;
+                tail.append(head);
+                if (tail.points.size() != line.points.size() || tail.fitting_result.size() != line.fitting_result.size())
+                    continue;
+                static_cast<ExtrusionPath &>(*moved).polyline = std::move(tail);
+            }
+            paths[i] = moved.get();
+            owned.emplace_back(std::move(moved));
+        }
+        first = end;
+    }
+}
+
 // The global chain optimizer treats a closed wall as a single point.
 // Its fitted arc junctions are also valid starts. Charge for both travel
 // legs, in particular when a seam change can avoid a whole lift cycle.
 template<class Clearance>
 static void place_organic_wall_seams(std::vector<const ExtrusionEntity *> &paths,
     std::vector<std::unique_ptr<ExtrusionEntity>> &owned, const Clearance &printed, const Point &start,
-    const Vec2d &offset, double z, double overlap, double retract_at, double lift_cost, double speed, double accel)
+    const Vec2d &offset, double z, double overlap, const LinkTime &travel)
 {
-    if (overlap <= 0. || speed <= 0. || accel <= 0.)
+    if (overlap <= 0. || travel.speed <= 0. || travel.accel <= 0.)
         return;
-    const auto travel = [&](const Point &from, const Point &to) {
-        const double d = unscale<double>((to - from).cast<double>().norm());
-        const double ramp = std::min(speed / accel, std::sqrt(d / accel));
-        return 2. * ramp + std::max(0., d - accel * ramp * ramp) / speed + (d >= retract_at ? lift_cost : 0.);
-    };
     using Wall = TreeSupport3D::OrganicSupportWallPath;
     // Keep the exit to the next collection or layer unchanged.
     for (size_t i = 0; i + 1 < paths.size(); ++i) {
@@ -9705,10 +10064,23 @@ std::string GCode::extrude_support(const ExtrusionEntityCollection &support_fill
             !m_config.belt_printer.value && !m_writer.has_axis_remap()) {
             const double overlap = -m_config.tree_support_wall_seam_gap.get_abs_value(EXTRUDER_CONFIG(nozzle_diameter));
             const double z_speed = m_config.machine_max_speed_z.get_at(0);
+            const auto &filament = *m_writer.filament();
+            const double retract_time = filament.retraction_length() *
+                (1. / std::max(1, filament.retract_speed()) + 1. / std::max(1, filament.deretract_speed()));
             const double lift_cost = z_speed > 0. ? 2. * FILAMENT_CONFIG(z_hop) / z_speed : 0.;
-            place_organic_wall_seams(extrusions, reversed, *m_organic_travel_clearance, m_last_pos.to_point(),
-                m_origin - EXTRUDER_CONFIG(extruder_offset), m_nominal_z, overlap, FILAMENT_CONFIG(retraction_minimum_travel),
-                lift_cost, NOZZLE_CONFIG(travel_speed), NOZZLE_CONFIG(travel_acceleration));
+            LinkTime cost{double(NOZZLE_CONFIG(travel_speed)), double(NOZZLE_CONFIG(travel_acceleration)),
+                double(FILAMENT_CONFIG(retraction_minimum_travel)), lift_cost, m_last_extrusion_role};
+            const Vec2d offset = m_origin - EXTRUDER_CONFIG(extruder_offset);
+            const Point start = m_last_pos.to_point();
+            place_organic_wall_seams(extrusions, reversed, *m_organic_travel_clearance, start, offset, m_nominal_z, overlap, cost);
+            cost.lift_cost += retract_time;
+            std::vector<size_t> ends(extrusions.size());
+            std::iota(ends.begin(), ends.end(), size_t(1));
+            route_blocks(extrusions, ends, start, cost);
+            place_interface_starts(extrusions, reversed, *m_organic_travel_clearance, start, offset, m_nominal_z, cost);
+            // Rotating a circuit changes both incident links. Reconsider
+            // the neighbouring runs with the actual selected entries.
+            route_blocks(extrusions, ends, start, cost);
         }
 
         for (const ExtrusionEntity *ee : extrusions) {

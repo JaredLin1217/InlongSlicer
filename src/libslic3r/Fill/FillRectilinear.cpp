@@ -2960,6 +2960,58 @@ bool FillRectilinear::fill_surface_by_lines(const Surface *surface, const FillPa
     }
 #endif /* SLIC3R_DEBUG */
 
+    // In scan coordinates an internal zigzag return has two opposing
+    // vertical strokes one pitch apart. Replace the two abrupt turns by
+    // straight mitres. Keep free ends, contour anchors and any user
+    // smoothing intact. A curved return may include several edges.
+    if (params.pattern == ipZigZag && params.extrusion_role == erInternalInfill &&
+        params.smooth_factor == 0. && !params.full_infill() && !params.dont_connect() &&
+        !params.global_fill && params.multiline == 1) {
+        const double bead = scale_(this->spacing);
+        Points changed;
+        std::vector<unsigned char> returns;
+        for (size_t k = n_polylines_out_initial; k < polylines_out.size(); ++k) {
+            Points &pts = polylines_out[k].points;
+            if (pts.size() < 4)
+                continue;
+            returns.assign(pts.size(), 0);
+            size_t prev = 0;
+            for (size_t j = 1; j < pts.size(); ++j) {
+                if (pts[j - 1].x() != pts[j].x() || (pts[j].x() - x0) % line_spacing != 0)
+                    continue;
+                if (prev && j > prev + 1 && std::abs(pts[j].x() - pts[prev].x()) == line_spacing &&
+                    double(pts[prev].y() - pts[prev - 1].y()) * (pts[j].y() - pts[j - 1].y()) < 0.) {
+                    returns[prev] = returns[j - 1] = 1;
+                }
+                prev = j;
+            }
+            changed.clear();
+            changed.push_back(pts.front());
+            for (size_t j = 1; j + 1 < pts.size(); ++j) {
+                const Point &a = pts[j - 1], &b = pts[j], &c = pts[j + 1];
+                if (returns[j]) {
+                    const Vec2d u = (a - b).cast<double>(), v = (c - b).cast<double>();
+                    const double lu = u.norm(), lv = v.norm();
+                    // Keep the corner inside the original bead and retain
+                    // full-width straight landings on either side.
+                    if (std::min(lu, lv) >= 2. * bead && u.dot(v) > -0.5 * lu * lv) {
+                        const Point p = b + (u * (0.4 * bead / lu)).cast<coord_t>();
+                        const Point q = b + (v * (0.4 * bead / lv)).cast<coord_t>();
+                        if (p != q && poly_with_offset.polygons_src.contains(Line(p, q))) {
+                            changed.push_back(p);
+                            changed.push_back(q);
+                            continue;
+                        }
+                    }
+                }
+                changed.push_back(b);
+            }
+            changed.push_back(pts.back());
+            if (changed.size() > pts.size())
+                pts.swap(changed);
+        }
+    }
+
     // paths must be rotated back
     for (Polylines::iterator it = polylines_out.begin() + n_polylines_out_initial; it != polylines_out.end(); ++ it) {
         // No need to translate, the absolute position is irrelevant.
