@@ -6815,7 +6815,8 @@ int CLI::run(int argc, char **argv)
                             if (is_mixed_opt && components_opt && has_any_mixed_filament(is_mixed_opt->values)) {
                                 const auto &is_mixed   = is_mixed_opt->values;
                                 const auto &components = components_opt->values;
-                                const size_t num_physical = static_cast<size_t>(filament_count) - static_cast<size_t>(std::count(is_mixed.begin(), is_mixed.end(), true));
+                                const auto num_mixed = std::count(is_mixed.begin(), is_mixed.end(), static_cast<unsigned char>(true));
+                                const size_t num_physical = static_cast<size_t>(filament_count) - static_cast<size_t>(num_mixed);
                                 std::vector<std::string> physical_types(num_physical);
                                 for (size_t f_index = 0; f_index < num_physical; ++f_index) {
                                     std::string displayed_type;

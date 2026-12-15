@@ -4819,7 +4819,8 @@ size_t PresetBundle::num_mixed_filaments() const
     if (opt == nullptr)
         return 0;
     const size_t slot_count = project_config.option<ConfigOptionStrings>("filament_colour")->values.size();
-    return size_t(std::count(opt->values.begin(), opt->values.begin() + std::min(slot_count, opt->values.size()), true));
+    const auto end = opt->values.begin() + std::min(slot_count, opt->values.size());
+    return static_cast<size_t>(std::count(opt->values.begin(), end, static_cast<unsigned char>(true)));
 }
 
 // Colours describe actual slots; filament_presets can be shorter or longer than the per-slot arrays
