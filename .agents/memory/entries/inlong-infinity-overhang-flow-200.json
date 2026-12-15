@@ -1,0 +1,211 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "inlong-infinity-overhang-flow-200",
+  "key": "inlong-infinity-process-line-widths",
+  "type": "fact",
+  "conclusion": "For INLONG and _Infinity3DP the nine common processes specify tree_support_wall_seam_gap at -5% of support nozzle diameter. This adds extrusion past the start of an organic support wall. Keep model seam_gap at -2% and support_contact_wall_overlap at 20% of contact line width. Increase both vendor versions for resource updates. Release links to resources and Inlong Only ships a copy. Preserve user overrides. Keep nine line widths at 100%, set_other_flow_ratios enabled, overhang_flow_ratio at 2 and other visible wall and surface ratios at 1 in addition to material and process multipliers. This parameter scales Overhang wall extrusion separately from bridge and support paths. Resonance avoidance is enabled at 45 to 80 mm/s. Outer and inner wall speeds are 45 and 60 mm/s with accelerations 800 and 1500 mm/s². Travel requests 3500 mm/s² subject to device limits such as 3000 on SC12060. The 35% acceleration to deceleration setting yields 0.65 minimum cruise ratio on Klipper. Marlin uses M204.",
+  "scope": "bundled-process-profiles",
+  "modules": [
+    "PresetBundle",
+    "Profiles"
+  ],
+  "tags": [
+    "process",
+    "profile",
+    "machine",
+    "resonance",
+    "line-width",
+    "flow",
+    "support",
+    "seam"
+  ],
+  "files": [
+    "resources/profiles/INLONG.json",
+    "resources/profiles/INLONG/machine/SC12060_common.json",
+    "resources/profiles/INLONG/machine/Vulcan1200_common.json",
+    "resources/profiles/INLONG/machine/Vulcan600_common.json",
+    "resources/profiles/INLONG/process/process_common.json",
+    "resources/profiles/INLONG/process/sc_process_common.json",
+    "resources/profiles/_Infinity3DP.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX DUO common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X1 common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 DUO common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X3 common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X600HD common.json",
+    "resources/profiles/_Infinity3DP/process/IXBOX_DUO_common.json",
+    "resources/profiles/_Infinity3DP/process/IXBOX_common.json",
+    "resources/profiles/_Infinity3DP/process/X1_common.json",
+    "resources/profiles/_Infinity3DP/process/X2_DUO_common.json",
+    "resources/profiles/_Infinity3DP/process/X2_common.json",
+    "resources/profiles/_Infinity3DP/process/X3_common.json",
+    "resources/profiles/_Infinity3DP/process/X600HD_common.json"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG.json",
+      "sha256": "d2b0ad46d8448bbb9259dbd674adf10e3acd7566dce9822badf27a9be654748e",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "version"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/machine/SC12060_common.json",
+      "sha256": "af492bbcd5ca866049ce90ede9fcd884a999323784bad52c8e875d596bc5f5f5",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/machine/Vulcan1200_common.json",
+      "sha256": "80233939ba200df35e10a7bfdbebc069b5bc31701e6cde1d348b71a38640e64a",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/machine/Vulcan600_common.json",
+      "sha256": "b6cf95f2498de9e620d8596502a8ff394ea7cc901730a032159ee204918e77fd",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/process/process_common.json",
+      "sha256": "2ea54a63328b2173f16839545516b22eafdc44ffdb5372904891ff35994f5d06",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/process/sc_process_common.json",
+      "sha256": "a26c65c66afd2d7fe3f09bda53a48adcce4df91dac88fd881d0a0a320f5d0922",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP.json",
+      "sha256": "ee91ef74146ea688b86d0f25bc8d9069fa08edbc3c76c5fe174cfb9d1b564d95",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "version"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX DUO common.json",
+      "sha256": "a6c05f27d7b897898e69fd0acb030eb430d0c6db39e1cb98f078352fba0f1e58",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX common.json",
+      "sha256": "0d7189e0e1c429eb5385ccb8c5650c66c021d8c7c6268e8b591fcbd00b250f0b",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X1 common.json",
+      "sha256": "b916e30b1821b158227b2d8aa748951e959606492b1a8c4531e1bef636eb9726",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 DUO common.json",
+      "sha256": "1898f74dd5ac0d5474d636091a517649b9ca9aa59e3a944d2da83038ac2eb813",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 common.json",
+      "sha256": "c5cfdea8ebc94a5c6ae126ad859da649147ccb8272a57d98db2c949a78157069",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X3 common.json",
+      "sha256": "9622aa0f97931ba96bab29798964dda4d2c6b52c7db81ab847185c757a465196",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X600HD common.json",
+      "sha256": "bc3e94f83f8a668476c5cc91a3c023f5836c8ac18e33dc4ebc0950b197855fd9",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/IXBOX_DUO_common.json",
+      "sha256": "597c57bfbb25528b7b457594a0a52424c1451bf8e4bbf2e7f2caa7eddc307105",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/IXBOX_common.json",
+      "sha256": "99ec1e924fcabaf73302e8195ea730ba98bb0922a5cf0545bbccca3c1022a7fe",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X1_common.json",
+      "sha256": "6e264522c2596fd166e0957d688939b0583417f9b6988e36ec81c4618c46ea4f",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X2_DUO_common.json",
+      "sha256": "32375f36b2c9408ae1fddb93b92d22f3a39d21efc9cf827fa61e8736cfff4963",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X2_common.json",
+      "sha256": "5bfff4bfe681e50cf184653e9bbf56f50588bfe0793a4cab9bef1a24b030919b",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X3_common.json",
+      "sha256": "3a16907365d0d2f9781965ade236bd67a75e87111a05b6cc808be9b206231eb7",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X600HD_common.json",
+      "sha256": "8ed65d3bcefa55deba4433c904ae5271f1917b90a46e5d85dd0901c0fcf413fa",
+      "commit": "Working tree based on f61a6b31110f0deed68b57160c796b6f54ce9dd4",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    }
+  ],
+  "verified_utc": "2026-12-15T06:15:22.006381+00:00",
+  "verification": {
+    "method": "Validated profile format, versions and inheritance. Compared relative extrusion on moving G-code segments by feature, geometry and role for an overhang test part.",
+    "summary": "All 252 compatible pairs use 2 across 37 process presets and 63 printer variants. Compared 10 printer models with 0.4 mm nozzles at 1.1 and 2. The 90 overhang wall segments used about 81.82% more commanded filament. Geometry and other feature extrusion were unchanged. The Release and Inlong Only commands matched on all 10 cases. No hardware print was performed.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-15T06:15:22.006381+00:00"
+  },
+  "status": "active",
+  "supersedes": [
+    "inlong-infinity-overhang-flow"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}
