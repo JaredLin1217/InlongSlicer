@@ -213,8 +213,14 @@ class PresetBundle
             DynamicPrintConfig edited;
             DynamicPrintConfig saved;
         };
+        struct InactiveTool {
+            std::string name;
+            std::map<std::string, Draft> drafts;
+        };
         size_t active = size_t(-1);
         std::vector<std::map<std::string, Draft>> drafts;
+        // Only for tools hidden by a printer switch, never a manual slot removal.
+        std::map<size_t, InactiveTool> inactive_tools;
     };
 
 public:
@@ -641,6 +647,9 @@ public:
     // an optional "(modified)" suffix will be removed from the filament name.
     void                        set_filament_preset(size_t idx, const std::string &name);
     bool                        independent_filament_slots() const;
+    void                        remember_inactive_tool_filaments();
+    std::string                 filament_for_added_tool(size_t slot) const;
+    void                        restore_tool_filament_edits(size_t slot);
     bool                        edit_filament_slot(size_t slot, const std::string &name);
     const DynamicPrintConfig*   filament_config_for_slot(size_t slot) const;
     bool                        filament_slot_dirty(size_t slot) const;

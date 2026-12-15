@@ -1,0 +1,88 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "inlong-settings-zh-project-switch",
+  "key": "inlong-settings-zh-catalog-coverage",
+  "type": "fact",
+  "conclusion": "Use L for configuration metadata and _L in settings widgets so gettext_make_pot collects the strings. Keep AdaptivePAProcessor.cpp and GCodeProcessor.cpp in localization/i18n/list.txt. Check the print_config_def registry including composite labels, contexts and enum_labels. Keep machine values, material identifiers, formats and firmware tokens stable. Compile zh_TW and zh_CN catalogs with gettext_po_to_mo and sync Inlong Only separately because the Release resources junction points to the source but the package contains a copy. For bridge_wall_extra_overlap, include the additive meaning, zero default and geometric constraints in both catalogs.",
+  "scope": "InlongSlicer machine, filament and process localization",
+  "modules": [
+    "PrintConfig",
+    "Tab",
+    "localization"
+  ],
+  "tags": [
+    "i18n",
+    "gettext",
+    "zh-TW",
+    "zh-CN"
+  ],
+  "files": [
+    "src/libslic3r/PrintConfig.cpp",
+    "src/slic3r/GUI/Tab.cpp",
+    "localization/i18n/list.txt",
+    "localization/i18n/InlongSlicer.pot",
+    "localization/i18n/zh_TW/InlongSlicer_zh_TW.po",
+    "localization/i18n/zh_CN/InlongSlicer_zh_CN.po"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PrintConfig.cpp",
+      "sha256": "f5ff94cb7270aae667b991cecb97ef75c5af76b88b1750f93597fe92067daec2",
+      "commit": "Working tree based on d21c31da2e5b2d6c9aabf356a3f365ef10234c3f",
+      "locator": "bridge_wall_extra_overlap label and explanation"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Tab.cpp",
+      "sha256": "77f56477f4d22a9dfe8d0542d00cdc11485c36f17ec776584dc359cfb19da63a",
+      "commit": "Working tree based on d21c31da2e5b2d6c9aabf356a3f365ef10234c3f",
+      "locator": "Bridging order after bridge_density"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/list.txt",
+      "sha256": "71cba039ff1cea97cef96f3831c106abd6bc058dbf4d33014bf71e077a305800",
+      "commit": "Working tree based on d21c31da2e5b2d6c9aabf356a3f365ef10234c3f",
+      "locator": "Standard gettext input files"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/InlongSlicer.pot",
+      "sha256": "3f03087c0da694bb9f4d848c23f627e5f5a23b47dfb14ff34aff9daff3609637",
+      "commit": "Working tree based on d21c31da2e5b2d6c9aabf356a3f365ef10234c3f",
+      "locator": "Settings translation template"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/zh_TW/InlongSlicer_zh_TW.po",
+      "sha256": "3c9191bd571bc828931e4889bc603f7d1bccab6aaed0443e6b801fe91a839125",
+      "commit": "Working tree based on d21c31da2e5b2d6c9aabf356a3f365ef10234c3f",
+      "locator": "Traditional Chinese settings translations"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/zh_CN/InlongSlicer_zh_CN.po",
+      "sha256": "530b76f847ae99792455ce584f7375e5e0f7b0ed800e1dc687909ba193142520",
+      "commit": "Working tree based on d21c31da2e5b2d6c9aabf356a3f365ef10234c3f",
+      "locator": "Simplified Chinese settings translations"
+    }
+  ],
+  "verified_utc": "2026-12-15T14:30:57.4993684Z",
+  "verification": {
+    "method": "Compare localization calls in Tab.cpp against the pre-change commit. Verify the five unchanged catalog inputs, option order and compiled Simplified and Traditional Chinese bridge overlap strings in Release and Inlong Only.",
+    "summary": "The printer and filament changes preserved all 527 Tab.cpp calls. The other five source hashes and the option order match the prior record. Both compiled languages resolve the option and tooltip in each build.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-15T14:30:57.4994427Z"
+  },
+  "status": "active",
+  "supersedes": [
+    "inlong-settings-zh-filament-slots"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

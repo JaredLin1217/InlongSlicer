@@ -1,0 +1,102 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "inlong-filament-project-switch",
+  "key": "inlong-filament-slot-identity",
+  "type": "fact",
+  "conclusion": "For INLONG and Infinity3DP FFF printers, the slot owns the live filament editor. Inactive edits and their saved baselines are indexed by project slot and canonical material preset. Resolve a slot's settings through PresetBundle::filament_config_for_slot. A name-only find_preset can return the active edited copy for both tools. Both filament picks and settings tab changes must preserve the other slot. Save As binds the new preset to the edited slot. Project exports retain the deltas for the currently assigned materials, not inactive alternative materials. On startup and printer changes, restore_printer_filament_slots reads each slot for the active printer before sizing project arrays. When the per-printer list is missing or unusable, seed the configured default_filament_profile list instead of relying on generic material type matching. Keep valid saved lists even if their length differs from nozzle count. Respect material visibility. For open projects, keep compatible slot choices. PresetBundle::update_compatible can replace an incompatible filament before update_selections runs. Give the target printer slot default priority over alias/type scores for both the editor and other slots, subject to compatibility with the printer and print profile. Retain the original matcher if the default is unavailable. Temporarily hidden tools and edits belong to the current project. Restore them only if compatible when the tool returns, otherwise prefer the new tool default. Printer and nozzle variant selectors must share this policy.",
+  "scope": "InlongSlicer desktop material selection, project settings and FFF slicing for INLONG and Infinity3DP",
+  "modules": [
+    "PresetBundle",
+    "Plater",
+    "Tab",
+    "PresetComboBoxes",
+    "PresetTools"
+  ],
+  "tags": [
+    "filament",
+    "slot",
+    "draft",
+    "3mf",
+    "startup",
+    "defaults",
+    "compatibility",
+    "printer-switch"
+  ],
+  "files": [
+    "src/libslic3r/PresetBundle.cpp",
+    "src/libslic3r/PresetBundle.hpp",
+    "src/slic3r/GUI/GUI_App.cpp",
+    "src/slic3r/GUI/Mcp/Tools/PresetTools.cpp",
+    "src/slic3r/GUI/Plater.cpp",
+    "src/slic3r/GUI/PresetComboBoxes.cpp",
+    "src/slic3r/GUI/Tab.cpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PresetBundle.cpp",
+      "sha256": "be12becdf675710cb67870f2470ed9722f6fa3578ec5aebc40a59e1b5f4826dc",
+      "commit": "Working tree based on d21c31da2e5b2d6c9aabf356a3f365ef10234c3f",
+      "locator": "update_compatible, remember_inactive_tool_filaments, filament_for_added_tool, restore_tool_filament_edits, restore_printer_filament_slots, load_selections, update_selections, edit_filament_slot, set_filament_preset, full_fff_config, save_changes_for_preset"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PresetBundle.hpp",
+      "sha256": "8c3c4a517341b3d4ff7f4f36346b374f8bfeed533c563fc6d4d11cf105514895",
+      "commit": "Working tree based on d21c31da2e5b2d6c9aabf356a3f365ef10234c3f",
+      "locator": "FilamentEdits and Selection"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/GUI_App.cpp",
+      "sha256": "da6043db7b16ec4da783485f432d159d24a53b4603aa30144c0e71fca5548a52",
+      "commit": "Working tree based on d21c31da2e5b2d6c9aabf356a3f365ef10234c3f",
+      "locator": "is_soluble_filament and is_support_filament"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Mcp/Tools/PresetTools.cpp",
+      "sha256": "981edef013bad9a5a3935facd03b26f66c755373e0e5ec032e4bb7523bed05fc",
+      "commit": "Working tree based on d21c31da2e5b2d6c9aabf356a3f365ef10234c3f",
+      "locator": "resolve_target and edit_filament_slot"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Plater.cpp",
+      "sha256": "d0d28c3bc9df2bfc093ac5a74223063fb51547ffc1ea0792d4f98531753be3a4",
+      "commit": "Working tree based on d21c31da2e5b2d6c9aabf356a3f365ef10234c3f",
+      "locator": "switch_diameter_to, filament_preset_picked and Sidebar::update_presets"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/PresetComboBoxes.cpp",
+      "sha256": "d08db78b8730db27056dc5b197a85386df70c1eca467f21205cd4ad2d292f7d6",
+      "commit": "Working tree based on d21c31da2e5b2d6c9aabf356a3f365ef10234c3f",
+      "locator": "switch_to_tab and get_preset_name"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Tab.cpp",
+      "sha256": "77f56477f4d22a9dfe8d0542d00cdc11485c36f17ec776584dc359cfb19da63a",
+      "commit": "Working tree based on d21c31da2e5b2d6c9aabf356a3f365ef10234c3f",
+      "locator": "select_preset, on_value_change, create_preset_tab and save_preset"
+    }
+  ],
+  "verified_utc": "2026-12-15T14:30:57.4482063Z",
+  "verification": {
+    "method": "Replayed an existing 3MF in Release and Inlong Only through printer, nozzle and material changes. Checked the actual names and temperatures against the vendor presets. Exercised mixed slot compatibility and removed tools in the native library. Verified independent edits in 3MF and G-code.",
+    "summary": "The original project switched from PLA to CAST on Vulcan1200 and SC12060. Both fixed builds selected PET-CFGF. All 63 target presets passed the cross-brand project replay. ABS and PC survived a compatible dual to single to dual change. Both builds matched 99 factory slots. Passed 630 native replacement cases, 288 tool return cases and 8470 edit combinations. Software verification only.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-15T14:30:57.4517518Z"
+  },
+  "status": "active",
+  "supersedes": [
+    "inlong-filament-startup-defaults"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

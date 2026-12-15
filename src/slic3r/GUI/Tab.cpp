@@ -3073,9 +3073,11 @@ void Tab::on_value_change(const std::string& opt_key, const boost::any& value)
         // Both also refresh the print tab and export the selections, so nothing to do afterwards.
         size_t physical = bundle->num_physical_filaments();
         while (physical != num_extruder) {
-            if (physical < num_extruder)
-                sidebar.add_custom_filament(Plater::get_next_color_for_filament());
-            else
+            if (physical < num_extruder) {
+                sidebar.add_custom_filament(Plater::get_next_color_for_filament(), bundle->filament_for_added_tool(physical));
+                if (bundle->num_physical_filaments() > physical)
+                    bundle->restore_tool_filament_edits(physical);
+            } else
                 sidebar.delete_filament(physical - 1);   // physical > num_extruder >= 1
             const size_t updated = bundle->num_physical_filaments();
             if (updated == physical)
@@ -8426,6 +8428,8 @@ bool Tab::select_preset(
         // slot list. A project retaining compatible slots also retains their edits.
         if (printer_tab && !m_preset_bundle->independent_filament_slots())
             m_preset_bundle->reset_filament_edits();
+        else if (printer_tab && is_selected && keep_project_filaments)
+            m_preset_bundle->remember_inactive_tool_filaments();
         assert(m_presets->get_edited_preset().name == preset_name || ! is_selected);
         // Mark the print & filament enabled if they are compatible with the currently selected preset.
         // The following method should not discard changes of current print or filament presets on change of a printer profile,

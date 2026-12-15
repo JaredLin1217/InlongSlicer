@@ -9149,11 +9149,34 @@ void PresetBundle::update_compatible(PresetSelectCompatibleType select_other_pri
         for (size_t idx = 0; idx < prefered_filament_profiles.size(); ++idx) {
             BOOST_LOG_TRIVIAL(info) << boost::format("prefered filament嚗?%1%") % prefered_filament_profiles[idx];
         }
+        // The editor and the project slots must agree on a replacement. Only
+        // visible, compatible candidates reach the matcher. Keep the old
+        // alias/type ranking when the target printer's slot default is absent.
+        const std::string no_default;
+        const auto slot_default = [&](size_t slot) -> const std::string & {
+            if (prefered_filament_profiles.empty())
+                return no_default;
+            return prefered_filament_profiles[slot < prefered_filament_profiles.size() ? slot : 0];
+        };
+        const bool prefer_slot_default = is_inlong_machine_preset(printer_preset);
+        const auto replacement_match = [&](size_t slot, auto fallback) {
+            const auto *name = prefer_slot_default ? &slot_default(slot) : nullptr;
+            return [name, fallback](const Preset &candidate) {
+                if (!name || name->empty())
+                    return fallback(candidate);
+                constexpr int best = std::numeric_limits<int>::max();
+                if (!candidate.is_default && !candidate.is_external && candidate.name == *name)
+                    return best;
+                // An alias match would otherwise tie the exact printer default.
+                return std::min(fallback(candidate), best - 1);
+            };
+        };
+        const Preset *edited = filaments.get_selected_idx() == size_t(-1) ? nullptr : &filaments.get_edited_preset();
+        const size_t editor_slot = prefer_slot_default && edited ? edited_filament_slot() : 0;
         this->filaments.update_compatible(printer_preset_with_vendor_profile, &print_preset_with_vendor_profile, select_other_filament_if_incompatible,
-            PreferedFilamentsProfileMatch(this->filaments.get_selected_idx() == size_t(-1) ? nullptr : &this->filaments.get_edited_preset(), prefered_filament_profiles));
+            replacement_match(editor_slot, PreferedFilamentsProfileMatch(edited, prefered_filament_profiles)));
         if (select_other_filament_if_incompatible != PresetSelectCompatibleType::Never) {
             // Verify validity of the current filament presets.
-            const std::string prefered_filament_profile = prefered_filament_profiles.empty() ? std::string() : prefered_filament_profiles.front();
             if (this->filament_presets.size() == 1) {
                 // The compatible profile should have been already selected for the preset editor. Just use it.
             	if (select_other_filament_if_incompatible == PresetSelectCompatibleType::Always || filament_preset_was_compatible.front())
@@ -9162,11 +9185,9 @@ void PresetBundle::update_compatible(PresetSelectCompatibleType select_other_pri
                 for (size_t idx = 0; idx < this->filament_presets.size(); ++ idx) {
                     std::string &filament_name = this->filament_presets[idx];
                     Preset      *preset = this->filaments.find_preset(filament_name, false);
-                    if (preset == nullptr || (! preset->is_compatible && (select_other_filament_if_incompatible == PresetSelectCompatibleType::Always || filament_preset_was_compatible[idx])))
-                        // Pick a compatible profile. If there are prefered_filament_profiles, use them.
-                        filament_name = this->filaments.first_compatible(
-                            PreferedFilamentProfileMatch(preset,
-                                (idx < prefered_filament_profiles.size()) ? prefered_filament_profiles[idx] : prefered_filament_profile)).name;
+                    if (preset == nullptr || (! preset->is_compatible && (select_other_filament_if_incompatible == PresetSelectCompatibleType::Always || filament_preset_was_compatible[idx]))) {
+                        filament_name = this->filaments.first_compatible(replacement_match(idx, PreferedFilamentProfileMatch(preset, slot_default(idx)))).name;
+                    }
                 }
             }
         }
@@ -9225,6 +9246,61 @@ bool PresetBundle::independent_filament_slots() const
 {
     return !filament_presets.empty() && printers.get_edited_preset().printer_technology() == ptFFF &&
            is_inlong_machine_preset(printers.get_edited_preset());
+}
+
+void PresetBundle::remember_inactive_tool_filaments()
+{
+    // Capture the project slots before compatibility with the smaller printer
+    // can replace them. The sidebar will remove their active rows afterwards.
+    if (!independent_filament_slots() || printers.get_edited_preset().config.opt_bool("single_extruder_multi_material"))
+        return;
+    const size_t tools = get_printer_extruder_count();
+    const size_t count = num_physical_filaments();
+    for (size_t slot = tools; slot < count; ++slot) {
+        auto &tool = m_filament_edits.inactive_tools[slot];
+        tool.name = filament_presets[slot];
+        tool.drafts.clear();
+        if (slot < m_filament_edits.drafts.size())
+            tool.drafts = m_filament_edits.drafts[slot];
+        if (slot == edited_filament_slot() && (filaments.current_is_dirty() || filaments.saved_is_dirty()))
+            tool.drafts[tool.name] = {filaments.get_edited_preset().config, filaments.m_saved_preset.config};
+    }
+}
+
+std::string PresetBundle::filament_for_added_tool(size_t slot) const
+{
+    if (!independent_filament_slots())
+        return {};
+
+    // Called after the new printer and process have updated compatibility.
+    const auto usable = [this](const std::string &name) {
+        const Preset *preset = filaments.find_preset(name, false);
+        return preset && !preset->is_default && preset->is_visible && preset->is_compatible;
+    };
+    const auto it = m_filament_edits.inactive_tools.find(slot);
+    if (it != m_filament_edits.inactive_tools.end() && usable(it->second.name))
+        return it->second.name;
+
+    const auto *defaults = printers.get_edited_preset().config.option<ConfigOptionStrings>("default_filament_profile");
+    if (defaults && !defaults->values.empty()) {
+        const auto &name = defaults->values[slot < defaults->values.size() ? slot : 0];
+        if (usable(name))
+            return name;
+    }
+    return {};
+}
+
+void PresetBundle::restore_tool_filament_edits(size_t slot)
+{
+    auto it = m_filament_edits.inactive_tools.find(slot);
+    if (it == m_filament_edits.inactive_tools.end())
+        return;
+    if (slot < filament_presets.size() && filament_presets[slot] == it->second.name && !it->second.drafts.empty()) {
+        if (m_filament_edits.drafts.size() <= slot)
+            m_filament_edits.drafts.resize(slot + 1);
+        m_filament_edits.drafts[slot] = std::move(it->second.drafts);
+    }
+    m_filament_edits.inactive_tools.erase(it);
 }
 
 size_t PresetBundle::edited_filament_slot() const

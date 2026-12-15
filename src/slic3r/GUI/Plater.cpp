@@ -2019,7 +2019,9 @@ bool Sidebar::priv::switch_diameter_to(const wxString &diameter)
 
     const Preset &selected_printer = preset_bundle->printers.get_edited_preset();
     const auto &default_filament_profiles = selected_printer.config.option<ConfigOptionStrings>("default_filament_profile")->values;
-    if (!default_filament_profiles.empty() && !Sidebar::should_show_SEMM_buttons()) {
+    // For independent slots, select_preset already applied the same material
+    // policy as a printer change. Do not overwrite compatible project choices.
+    if (!preset_bundle->independent_filament_slots() && !default_filament_profiles.empty() && !Sidebar::should_show_SEMM_buttons()) {
         const int filament_count = std::max(1, preset_bundle->get_printer_extruder_count());
         preset_bundle->set_num_filaments(filament_count);
         for (size_t i = 0; i < preset_bundle->filament_presets.size(); ++i)
