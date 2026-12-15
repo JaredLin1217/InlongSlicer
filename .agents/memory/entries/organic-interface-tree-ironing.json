@@ -1,0 +1,145 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "organic-interface-tree-ironing",
+  "key": "organic-interface-bearing-20-percent",
+  "type": "fact",
+  "conclusion": "Keep full organic interface coverage and 20 percent bearing on rooted material at deposition. Preserve fork motion budgets, branch growth constraints, contact blockers and model seats. Route independent disjoint runs before emission. Preserve monotonic sweeps, anchor dependencies and the incoming path of each dynamically placed loop. Only choose new interface starts and reverse zigzags at actual lower deposits. Body and interface role switches require retraction even on short moves. Compare output by per-layer undirected segment multisets and contact projections with 64-bit arc centres. Inspect the actual deposition order separately. Match trunk sections at physical bottoms before coordinate quantization and compare full envelopes. Release a grazing contact only if the permanent interface already provides full strong bearing. Keep the direction of fitted curves and preserve tiny closures during joint start selection. Zigzag mitres must stay inside the fill with the original endpoint pairs. Wall overlap adjustment in the rectilinear generator belongs only to enabled external bridges. Leave sparse zigzag returns and support fills on the unmodified contour path. For slim tree supports and rafts, call generate_support_ironing only on exposed contact regions after filling the supported areas. Preserve the local interface wall count, gap handling and the scope of external bridge overlap.",
+  "scope": "native-organic-support",
+  "modules": [
+    "Support",
+    "GCode"
+  ],
+  "tags": [
+    "organic",
+    "interface",
+    "continuity",
+    "branch",
+    "print-time",
+    "independent-height",
+    "trunk-schedule"
+  ],
+  "files": [
+    "src/libslic3r/Support/TreeSupport3D.cpp",
+    "src/libslic3r/Support/TreeSupport.cpp",
+    "src/libslic3r/Support/TreeSupport.hpp",
+    "src/libslic3r/Support/SupportCommon.cpp",
+    "src/libslic3r/Support/OrganicSupportPathBearing.hpp",
+    "src/libslic3r/Support/SupportCommon.hpp",
+    "src/libslic3r/Support/OrganicSupportRoadIntervals.hpp",
+    "src/libslic3r/GCode.cpp",
+    "src/libslic3r/PrintObject.cpp",
+    "src/libslic3r/GCode.hpp",
+    "src/libslic3r/GCodeWriter.cpp",
+    "src/libslic3r/GCodeWriter.hpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport3D.cpp",
+      "sha256": "547e055aec055fa0c73e9fa9d11c3f95f553deace05eb541b2d4ff69051d63c3",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob bd26d3a82777b4ae8d4fd5727f950d3efb16e13f",
+      "locator": "raise_organic_forks"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport.cpp",
+      "sha256": "0b9edf72dbaabd60b11b5165117a38ca89a8158b3e2b88226ef01e3cb86bf611",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob 8b28fa02b27565990339e0d44aa9dba59c117058",
+      "locator": "TreeSupport::detect_overhangs and generate_toolpaths"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport.hpp",
+      "sha256": "e88cbfdf45a2077e34a5d884ef3255f78c63d1916d4b4f6f0c714a84c2ed8cd6",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob ec9133d0e21896fcae10fac9e20c5f30b6b11479",
+      "locator": "contact_blockers"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/SupportCommon.cpp",
+      "sha256": "e9be5352f324e317635b52fa5886441a64e3bf9db091f665861016333eb4db61",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob f4ad3cb2412156f8376b5dda4bcf6ce172e7fb25",
+      "locator": "BranchStroke, generate_support_ironing and fill_support_interface_with_walls"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/OrganicSupportPathBearing.hpp",
+      "sha256": "6ff3dd628fb2e489e734a274aa0d46edc083a7dccd38608667ec04d70e307322",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob f1462d9ec9a95ca1e98ab0a4e45e5faede2de642",
+      "locator": "organic_bearing_fraction"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/SupportCommon.hpp",
+      "sha256": "57b2c6fedba885736e069573b75472628bad498f28916600a890868e1e63c35c",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob 888aadd375ce2d4f434ff3df9dd7eeb6e26ddde0",
+      "locator": "fill_support_interface_with_walls"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/OrganicSupportRoadIntervals.hpp",
+      "sha256": "f546a36e7d1aabbc86a749eab44a857f517c650b5ec3ad2b21b6757fa450e289",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob e7e2633dce387005ffc9a1c80a740f3583675bb8",
+      "locator": "clip_to_deposited_roads"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/GCode.cpp",
+      "sha256": "67f705573c1fef95baeee00256b10cb9006818331618b65666c04866f77fc8c5",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob 37a120ccd4650e8eee54d416e26e1a6424088fd2",
+      "locator": "place_interface_starts"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PrintObject.cpp",
+      "sha256": "68b818a1d94bbe4d66381883bb02307bdcc3a45ae6ae42473fe4e76b238b88cc",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob 49e8ece0d84229e6ade1f3ec08b5378f9a88975c",
+      "locator": "anchor_isolated_solid_rows"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/GCode.hpp",
+      "sha256": "0dcb710b8a0551f7ac65ef84e96df4c6de9e8e7e54ef33c817f36b873aa0b434",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob 4601b4dc98055b5614a75608e4b3821500d438e5",
+      "locator": "OrganicTravelClearance"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/GCodeWriter.cpp",
+      "sha256": "4989acb470cae2ec867a57c7642e0b6605a3b38965db79dd16d915eaa7a9b505",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob 671c55e52531d9f95a697e5668ae3f91fa4fb7d2",
+      "locator": "clear_approach"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/GCodeWriter.hpp",
+      "sha256": "6f56e3b4e8db61684a2f53a631d36c20bf3e5b7046969b85642e1ae8313830eb",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob 14d97b40bb7e119b44c38c3d7bf2c719dbf7cb8f",
+      "locator": "clear_approach"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Fill/FillRectilinear.cpp",
+      "locator": "params.pattern == ipZigZag",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob d2da120f24035a745090a15089cb9dcc407c30a4",
+      "sha256": "1c4e0fbd6bc58cb80902a6be41303ca948c542e143bf046703be27b9d70add51"
+    }
+  ],
+  "verified_utc": "2026-12-15T20:32:36.1999256Z",
+  "verification": {
+    "method": "Reviewed the merged contact and raft branches, exercised clipped support inside rings, sliced the original organic and normal support projects and compared the external-bridge and slim-tree variants layer by layer.",
+    "summary": "The original organic case retained all 65 interface heights and the normal case retained all 10. The slim-tree variant produced support ironing. The preview processor read the exported toolpaths. These software checks do not measure physical bonding.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-15T20:32:36.1999392Z"
+  },
+  "status": "active",
+  "supersedes": [
+    "organic-returns-external-bridge-isolation"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

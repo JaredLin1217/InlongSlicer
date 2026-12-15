@@ -1,0 +1,88 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "inlong-settings-zh-multicolor",
+  "key": "inlong-settings-zh-catalog-coverage",
+  "type": "fact",
+  "conclusion": "Use L for configuration metadata and _L in settings widgets so gettext_make_pot collects the strings. Keep AdaptivePAProcessor.cpp and GCodeProcessor.cpp in localization/i18n/list.txt. Check the print_config_def registry including composite labels, contexts and enum_labels. Keep machine values, material identifiers, formats and firmware tokens stable. Compile zh_TW and zh_CN catalogs with gettext_po_to_mo and sync Inlong Only separately because the Release resources junction points to the source but the package contains a copy. For bridge_wall_extra_overlap, include the additive meaning, zero default and geometric constraints in both catalogs. After the Multicolor page move, collect the new group and single-filament message, the segmentation-depth help, and the Arachne isolated-wall exception. Include the separate CAD translation units in list.txt.",
+  "scope": "InlongSlicer machine, filament and process localization",
+  "modules": [
+    "PrintConfig",
+    "Tab",
+    "localization"
+  ],
+  "tags": [
+    "i18n",
+    "gettext",
+    "zh-TW",
+    "zh-CN"
+  ],
+  "files": [
+    "src/libslic3r/PrintConfig.cpp",
+    "src/slic3r/GUI/Tab.cpp",
+    "localization/i18n/list.txt",
+    "localization/i18n/InlongSlicer.pot",
+    "localization/i18n/zh_TW/InlongSlicer_zh_TW.po",
+    "localization/i18n/zh_CN/InlongSlicer_zh_CN.po"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PrintConfig.cpp",
+      "sha256": "070a8584100452a633b6c929e647f780886818412c6eade96a29748cc490ab84",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 23ae328e75, blob 783f05c61dc5e0b135d42a2fc2c82c06594d6fb9",
+      "locator": "bridge_wall_extra_overlap, mmu_segmented_region_max_width and minimum wall length help"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Tab.cpp",
+      "sha256": "46f0cd5374b0af0d092aa46192c906ef8437876ab3f30f8774a4456a6414d1ba",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 23ae328e75, blob 763fc56c807cb92eed2d13c8867221f99d82113c",
+      "locator": "TabPrint::build Multicolor and Bridging groups"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/list.txt",
+      "sha256": "339b0238f467214f27bcfa13fb8211d37dadec24f7ab54b271d4b755a78db054",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 23ae328e75, blob 5a3032b5fdb157537aff209dda2508db6c2a2be9",
+      "locator": "Standard gettext input files"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/InlongSlicer.pot",
+      "sha256": "c113fe8fb7fc967e27f25f9fa8436e38eb20a9602467e2e6afe88f201b60e6dd",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 23ae328e75, blob 72135c4202db3ec112a1701c56cc6431f6c242bc",
+      "locator": "Settings translation template"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/zh_TW/InlongSlicer_zh_TW.po",
+      "sha256": "cded5343ce474f5a9e4394be10aa7a4175df2e9f94e9fead3375c5ba04b04bbe",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 23ae328e75, blob 1cd0f0fa20125c93049ab4cca55604f9a49984ed",
+      "locator": "Traditional Chinese settings translations"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/zh_CN/InlongSlicer_zh_CN.po",
+      "sha256": "135a90062b980a8fd099e356477488d191087714ca618dfdbea05c4e09580810",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 23ae328e75, blob 4f884cdad413cfa22c242596b74a5a85d2a7a635",
+      "locator": "Simplified Chinese settings translations"
+    }
+  ],
+  "verified_utc": "2026-12-15T20:05:57.4082509Z",
+  "verification": {
+    "method": "Compared the added strings and settings with the source and ran msgfmt validation and gettext lookups in both Release catalogs. Checked the option groups for duplicate fields.",
+    "summary": "All 19 new or adjusted entries resolved in both languages. The existing additive bridge control and help remain translated. This check covered the local Release build.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-15T20:05:57.4279458Z"
+  },
+  "status": "active",
+  "supersedes": [
+    "inlong-settings-zh-project-switch"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

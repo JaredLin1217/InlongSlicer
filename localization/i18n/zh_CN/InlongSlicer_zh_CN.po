@@ -19674,8 +19674,8 @@ msgstr "强制在相邻材料/体积之间生成实心壳。适用于使用半�
 msgid "Maximum width of a segmented region"
 msgstr "分段区域的最大宽度"
 
-msgid "Maximum width of a segmented region. A value of 0 disables this feature."
-msgstr "分段区域的最大宽度。将其设置为零会禁用此功能。"
+msgid "How far the color painted on a side surface reaches into the model, measured from the outer surface. Set to 0 to let the color reach the middle of the model."
+msgstr "从模型外表面量起，侧面涂色向模型内部延伸的距离。设为 0 时，颜色会延伸到模型中心。"
 
 # AI Translated
 msgid "Interlocking depth of a segmented region"
@@ -22476,11 +22476,11 @@ msgstr "最短墙长度"
 
 # AI Translated
 msgid ""
-"Adjust this value to prevent short, unclosed walls from being printed, which could increase print time. The value is a multiple of the wall width. Higher values remove more and longer walls.\n"
+"Adjust this value to prevent short, unclosed walls from being printed, which could increase print time. The value is a multiple of the wall width. Higher values remove more and longer walls. A short wall that is all there is of an island, such as the tip of a spike, is always kept.\n"
 "\n"
 "NOTE: Bottom and top surfaces will not be affected by this value to prevent visual gaps on the outside of the model. Adjust 'One wall threshold' in the 'Walls and surfaces' settings below to adjust the sensitivity of what is considered a top-surface. 'One wall threshold' is only visible if this setting is set above the default value of 0.5, or if single-wall top surfaces is enabled."
 msgstr ""
-"调整这个值以略过短的、未闭合的墙，因为这些墙可能会增加打印耗时。该值是墙宽的倍数。设置较高的值将移除更多和更长的墙。\n"
+"调整这个值以略过短的、未闭合的墙，因为这些墙可能会增加打印耗时。该值是墙宽的倍数。设置较高的值将移除更多和更长的墙。如果某个独立区域只有一道短墙（例如尖刺的顶端），则始终保留该墙。\n"
 "\n"
 "请注意：底面和顶面将不受此值的影响，原因是防止模型外部出现可见缝隙。调整下方“墙和表面”设置中的“单层墙阈值”来调整判断顶面的灵敏度。只有当此设置高于默认值 0.5，或启用了“顶面单层墙”时，“单层墙阈值”才会显示。"
 
@@ -44719,3 +44719,54 @@ msgstr "没有可排列的对象。"
 
 msgid "Almost complete"
 msgstr "即将完成"
+
+msgid "Disable beam interlocking to edit the maximum width of a segmented region."
+msgstr "请先关闭互锁梁，再修改分段区域的最大宽度。"
+
+msgid "One layer mode"
+msgstr "单层模式"
+
+msgid "Show raw G-code"
+msgstr "显示原始 G-code"
+
+msgid "G-code window"
+msgstr "G-code 窗口"
+
+msgid "Unable to perform boolean operation on selected objects"
+msgstr "无法对所选对象执行布尔运算"
+
+msgid "The selected objects have no overlapping volume."
+msgstr "所选对象没有重叠的体积。"
+
+msgid "The selected parts have no overlapping volume."
+msgstr "所选零件没有重叠的体积。"
+
+msgid "The objects changed while the boolean operation was running. Nothing was applied."
+msgstr "对象在布尔运算期间发生变更，未应用运算结果。"
+
+msgid "The parts changed while the boolean operation was running. Nothing was applied."
+msgstr "零件在布尔运算期间发生变更，未应用运算结果。"
+
+msgid "Click objects in the 3D view to add or remove them."
+msgstr "在 3D 视图中点击对象即可添加或移除。"
+
+msgid "Click parts in the 3D view to add or remove them."
+msgstr "在 3D 视图中点击零件即可添加或移除。"
+
+msgid "The result replaces the first object and takes its settings."
+msgstr "运算结果会替换第一个对象并沿用其设置。"
+
+msgid "The result replaces the first part and takes its settings."
+msgstr "运算结果会替换第一个零件并沿用其设置。"
+
+msgid "Mesh Boolean needs an object of two parts or more, or two whole objects or more on one plate."
+msgstr "网格布尔运算需要一个包含至少两个零件的对象，或同一打印板上的至少两个完整对象。"
+
+msgid "Invalid upload path. Use a relative directory and a file name."
+msgstr "上传路径无效。请使用相对目录和文件名。"
+
+msgid "Multicolor"
+msgstr "多色"
+
+msgid "This setting requires more than one filament."
+msgstr "此设置需要至少两种耗材。"

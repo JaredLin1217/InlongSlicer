@@ -22,7 +22,7 @@
 #include <wx/notebook.h>
 
 class wxObject;
-
+class wxPanel;
 class Button;
 
 // custom message the ButtonsListCtrl sends to its parent (Notebook) to notify a selection change:
@@ -71,6 +71,7 @@ private:
     std::vector<wxString>           m_pageLabels; // INLONG
     std::vector<std::string>        m_pageIcons;  // upstream resource icon name per page, plugin pages empty
     wxWindow*                       m_overflow_button{nullptr}; // INLONG
+    wxPanel*                        m_bottom_border{nullptr};
 };
 
 class Notebook : public wxBookCtrlBase

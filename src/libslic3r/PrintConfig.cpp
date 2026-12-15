@@ -5674,7 +5674,8 @@ void PrintConfigDef::init_fff_params()
 
     def           = this->add("mmu_segmented_region_max_width", coFloat);
     def->label    = L("Maximum width of a segmented region");
-    def->tooltip  = L("Maximum width of a segmented region. A value of 0 disables this feature.");
+    def->tooltip  = L("How far the color painted on a side surface reaches into the model, measured from the outer surface. "
+                      "Set to 0 to let the color reach the middle of the model.");
     def->sidetext = L("mm");	// millimeters, CIS languages need translation
     def->min      = 0;
     def->category = L("Advanced");
@@ -9058,7 +9059,7 @@ void PrintConfigDef::init_fff_params()
     def->label = L("Mixed color sublayer");
     def->tooltip = L("Enable mixed color sublayer splitting. When enabled, layers containing mixed color "
                      "filaments will be split into sub-layers to achieve color mixing effects.");
-    def->category = L("Quality");
+    def->category = L("Multimaterial");
     def->mode = comSimple;
     def->set_default_value(new ConfigOptionBool(false));
 
@@ -9511,7 +9512,8 @@ void PrintConfigDef::init_fff_params()
     def->label = L("Minimum wall length");
     def->category = L("Quality");
     def->tooltip = L("Adjust this value to prevent short, unclosed walls from being printed, which could increase print time. "
-    "The value is a multiple of the wall width. Higher values remove more and longer walls.\n\n"
+    "The value is a multiple of the wall width. Higher values remove more and longer walls. "
+    "A short wall that is all there is of an island, such as the tip of a spike, is always kept.\n\n"
     "NOTE: Bottom and top surfaces will not be affected by this value to prevent visual gaps on the outside of the model. "
     "Adjust 'One wall threshold' in the 'Walls and surfaces' settings below to adjust the sensitivity of what is considered a top-surface. "
     "'One wall threshold' is only visible if this setting is set above the default value of 0.5, or if single-wall top surfaces is enabled.");
@@ -13489,10 +13491,13 @@ std::map<std::string, std::string> validate(const FullPrintConfig &cfg, bool und
             "skeleton_infill_line_width"};
         for (size_t i = 0; i < sizeof(widths) / sizeof(widths[i]); ++ i) {
             std::string key(widths[i]);
-            double abs_width = cfg.get_abs_value(key, max_nozzle_diameter);
-            double allowed_max = (key == "bridge_line_width") ? min_nozzle_diameter : MAX_LINE_WIDTH_MULTIPLIER * max_nozzle_diameter;
+            // Bridge percentages scale with each nozzle. Compare at the smallest
+            // nozzle so the width and its limit always refer to the same tool.
+            const bool   bridge      = key == "bridge_line_width";
+            const double abs_width   = cfg.get_abs_value(key, bridge ? min_nozzle_diameter : max_nozzle_diameter);
+            const double allowed_max = bridge ? min_nozzle_diameter : MAX_LINE_WIDTH_MULTIPLIER * max_nozzle_diameter;
             if (abs_width > allowed_max) {
-                if (key == "bridge_line_width")
+                if (bridge)
                     error_message.emplace(key, _u8L("Bridge line width must not exceed nozzle diameter: ") + std::to_string(abs_width));
                 else
                     error_message.emplace(key, _u8L("too large line width ") + std::to_string(abs_width));

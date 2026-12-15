@@ -1,0 +1,54 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "windows-occt-freetype-5b5680b1",
+  "key": "windows-occt-freetype-startup",
+  "type": "fact",
+  "conclusion": "Windows packages must follow the linked OpenCASCADE_WITH_FREETYPE flag. When enabled, TKService imports freetype.dll from the dependency prefix. Validate shell launches of Release and Inlong-only without developer PATH additions, which can hide a missing runtime and mask error 126.",
+  "scope": "windows-release-package",
+  "modules": [
+    "CMake",
+    "OCCT"
+  ],
+  "tags": [
+    "windows",
+    "startup",
+    "packaging"
+  ],
+  "files": [
+    "CMakeLists.txt",
+    "src/libslic3r/CMakeLists.txt"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "CMakeLists.txt",
+      "sha256": "1ef33683a50e5d0464917e6f6add30c5665825f48e86d765b56c469058c2c180",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob cebf51858aa3a25cd3e7d10ec7fa92e6fe9bebc5",
+      "locator": "inlongslicer_copy_dlls FreeType staging and installation"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/CMakeLists.txt",
+      "sha256": "d62e7cd2b3ddcb24f7979f55c272020d096fe62d2f74058a841ac872cdbb5d8b",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob b90cf55291d2991fc3627f15f84803913db8d9fd",
+      "locator": "OpenCASCADE_WITH_FREETYPE propagation to the parent directory"
+    }
+  ],
+  "verified_utc": "2026-12-15T20:32:32.8653370Z",
+  "verification": {
+    "result": "passed",
+    "method": "Reviewed OCCT_WITH_FREETYPE propagation and configure_file staging. Compared SHA-256 for the dependency prefix and Release, checked TKService imports, and ran the standard Release from its own directory without adding developer tools to PATH.",
+    "summary": "The TKService and FreeType DLLs matched the dependency prefix. TKService imports freetype.dll. Release started with an empty data_dir and completed its application replay. This run did not package Inlong-only.",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-15T20:32:32.8682965Z"
+  },
+  "status": "active",
+  "supersedes": [
+    "windows-occt-freetype-startup"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

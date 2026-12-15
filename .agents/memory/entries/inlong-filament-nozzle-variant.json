@@ -1,0 +1,102 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "inlong-filament-nozzle-variant",
+  "key": "inlong-filament-slot-identity",
+  "type": "fact",
+  "conclusion": "For INLONG and Infinity3DP FFF printers, the slot owns the live filament editor. Inactive edits and their saved baselines are indexed by project slot and canonical material preset. Resolve a slot's settings through PresetBundle::filament_config_for_slot. A name-only find_preset can return the active edited copy for both tools. Both filament picks and settings tab changes must preserve the other slot. Save As binds the new preset to the edited slot. Project exports retain the deltas for the currently assigned materials, not inactive alternative materials. On startup and printer changes, restore_printer_filament_slots reads each slot for the active printer before sizing project arrays. When the per-printer list is missing or unusable, seed the configured default_filament_profile list instead of relying on generic material type matching. Keep valid saved lists even if their length differs from nozzle count. Respect material visibility. For open projects, keep compatible slot choices. PresetBundle::update_compatible can replace an incompatible filament before update_selections runs. Give the target printer slot default priority over alias/type scores for both the editor and other slots, subject to compatibility with the printer and print profile. Retain the original matcher if the default is unavailable. Temporarily hidden tools and edits belong to the current project. Restore them only if compatible when the tool returns, otherwise prefer the new tool default. Printer and nozzle variant selectors must share this policy. Manual nozzle selections use get_printer_preset_of_variant. Device synchronization still uses get_similar_printer_preset. Both must preserve compatible slot choices. When previewing a sliced 3MF, keep the printer recorded in the file.",
+  "scope": "InlongSlicer desktop material selection, project settings and FFF slicing for INLONG and Infinity3DP",
+  "modules": [
+    "PresetBundle",
+    "Plater",
+    "Tab",
+    "PresetComboBoxes",
+    "PresetTools"
+  ],
+  "tags": [
+    "filament",
+    "slot",
+    "draft",
+    "3mf",
+    "startup",
+    "defaults",
+    "compatibility",
+    "printer-switch"
+  ],
+  "files": [
+    "src/libslic3r/PresetBundle.cpp",
+    "src/libslic3r/PresetBundle.hpp",
+    "src/slic3r/GUI/GUI_App.cpp",
+    "src/slic3r/GUI/Mcp/Tools/PresetTools.cpp",
+    "src/slic3r/GUI/Plater.cpp",
+    "src/slic3r/GUI/PresetComboBoxes.cpp",
+    "src/slic3r/GUI/Tab.cpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PresetBundle.cpp",
+      "sha256": "2c42b30420d0f79c035430e3fb7270790fbad6ad80e5aa3805f3e747e30d52a9",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob 4ecfc15414d662bd44d97364010f49966e6c9788",
+      "locator": "printer_preset_variant, get_printer_preset_of_variant, update_compatible, remember_inactive_tool_filaments, filament_for_added_tool, restore_tool_filament_edits, restore_printer_filament_slots, load_selections, update_selections, edit_filament_slot, set_filament_preset, full_fff_config, save_changes_for_preset"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PresetBundle.hpp",
+      "sha256": "b323740328ff1dfce587147470285459bf5a994fb2b0c0059dd3bba6d02ca8fe",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob 87c2f0cb5d1ddbd11801dd031da7057c6509243a",
+      "locator": "FilamentEdits and Selection"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/GUI_App.cpp",
+      "sha256": "da6043db7b16ec4da783485f432d159d24a53b4603aa30144c0e71fca5548a52",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob bb013709703b2fa684414138a670026c53170656",
+      "locator": "is_soluble_filament and is_support_filament"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Mcp/Tools/PresetTools.cpp",
+      "sha256": "af714376ffc090d406dc3327013a2d5615bb29e2bc3d95125900f81e77d45615",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob 886dbeafaac068fbd9d52bd4440e845f000ab829",
+      "locator": "resolve_target and edit_filament_slot"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Plater.cpp",
+      "sha256": "a16d346fb886e3c010d227099f4ccf17c518adda58de9974e09cb731d589975e",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob 5ef760c343c5c9ad06372ec533bbf188ca449df2",
+      "locator": "switch_diameter_to, filament_preset_picked and Sidebar::update_presets"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/PresetComboBoxes.cpp",
+      "sha256": "3558c2e50c0ca90667bd011c3ec5b927d0de79dc175ee208b7fa55dadcd90f9f",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob 170683f82dc0d8b2b74db83afa8fb4b5a2f5f793",
+      "locator": "switch_to_tab and get_preset_name"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Tab.cpp",
+      "sha256": "46f0cd5374b0af0d092aa46192c906ef8437876ab3f30f8774a4456a6414d1ba",
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 5b5680b18e, blob 763fc56c807cb92eed2d13c8867221f99d82113c",
+      "locator": "select_preset, on_value_change, create_preset_tab and save_preset"
+    }
+  ],
+  "verified_utc": "2026-12-15T20:34:14.0211949Z",
+  "verification": {
+    "method": "Compared native preset resolution and independent slot edits against the previous Release. Exercised machine selection, project open, variant changes, export and reopen with the Release application.",
+    "summary": "The 8470 combinations, 630 switch cases and 288 tool return cases matched the previous results. Application replay covered all 63 INLONG and Infinity3DP printer presets. The export and reopen cases retained 303 and 293 degree slot settings.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-15T20:34:14.0241428Z"
+  },
+  "status": "active",
+  "supersedes": [
+    "inlong-filament-project-switch"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

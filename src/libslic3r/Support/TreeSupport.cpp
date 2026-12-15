@@ -1672,6 +1672,8 @@ void TreeSupport::generate_toolpaths()
     }
     first_non_raft_base = offset_ex(first_non_raft_base, support_extrusion_width);
 
+    BoundingBox bbox_object(Point(-scale_(1.), -scale_(1.0)), Point(scale_(1.), scale_(1.)));
+
     // raft interfaces
     for (layer_nr = m_slicing_params.base_raft_layers;
          layer_nr < m_slicing_params.base_raft_layers + m_slicing_params.interface_raft_layers;
@@ -1690,8 +1692,10 @@ void TreeSupport::generate_toolpaths()
         filler_interface->angle = M_PI_2;  // interface should be perpendicular to base
         filler_interface->spacing = support_flow.spacing();
 
+        const bool top_raft_interface =
+            layer_nr + 1 == m_slicing_params.base_raft_layers + m_slicing_params.interface_raft_layers;
         FillParams fill_params;
-        fill_params.density              = raft_interface_density;
+        fill_params.density              = (m_support_params.ironing && top_raft_interface) ? m_support_params.raft_interface_density : raft_interface_density;
         fill_params.dont_adjust          = true;
         fill_params.fill_concentric_gaps = raft_base_fill_pattern == ipConcentric;
         if (fill_params.fill_concentric_gaps)
@@ -1710,6 +1714,14 @@ void TreeSupport::generate_toolpaths()
         ExPolygons layer_islands = raft_base_regions;
         expolygons_append(layer_islands, raft_interface_regions);
         ts_layer->support_islands = union_ex(layer_islands);
+
+        // Iron the raft top under the object, the surface the object sits on, like the organic support does.
+        if (m_support_params.ironing && top_raft_interface)
+            generate_support_ironing(ts_layer->support_fills.entities,
+                offset_ex(intersection_ex(raft_interface_regions, offset_ex(object_areas, scale_(object_config.raft_first_layer_expansion))),
+                          -0.5 * support_flow.scaled_spacing(), jtSquare),
+                m_support_params, bbox_object, ts_layer->id(), ts_layer->print_z,
+                m_support_params.support_interface_angle(ts_layer->interface_id()));
     }
 
     // layers between raft and object
@@ -1727,7 +1739,6 @@ void TreeSupport::generate_toolpaths()
     if (m_object->support_layer_count() <= m_raft_layers)
         return;
 
-    BoundingBox bbox_object(Point(-scale_(1.), -scale_(1.0)), Point(scale_(1.), scale_(1.)));
     // INLONG: base angle used for explicit interlaced interface orientation.
     const float base_support_angle = Geometry::deg2rad(object_config.support_angle.value);
 
@@ -1764,6 +1775,31 @@ void TreeSupport::generate_toolpaths()
                 filler_interface->set_bounding_box(bbox_object);
                 filler_Roof1stLayer->set_bounding_box(bbox_object);
                 filler_bottom_contact->set_bounding_box(bbox_object);
+
+                // ORCA: Like the organic pass in SupportCommon.cpp, iron only the top contact surface: the
+                // roof area that no support layer directly above already covers.
+                ExPolygons support_above;
+                if (m_support_params.ironing && layer_id + 1 < m_object->support_layer_count()) {
+                    const SupportLayer *upper_layer = m_object->get_support_layer(layer_id + 1);
+                    if (upper_layer->bottom_z() <= ts_layer->print_z + EPSILON)
+                        for (const auto &upper_group : upper_layer->area_groups)
+                            support_above.push_back(*upper_group.area);
+                }
+                // Roofs printed as base material do not touch the model, so they are not ironed.
+                auto iron_uncovered_roof = [&](const SupportLayer::AreaGroup &area_group) {
+                    if (!m_support_params.ironing || area_group.interface_as_base)
+                        return;
+                    ExPolygons polys_to_iron = offset_ex(*area_group.area, -0.5 * interface_flow.scaled_spacing(), jtSquare);
+                    if (!support_above.empty())
+                        polys_to_iron = diff_ex(polys_to_iron, support_above);
+                    if (polys_to_iron.empty())
+                        return;
+                    generate_support_ironing(ts_layer->support_fills.entities, std::move(polys_to_iron), m_support_params,
+                        bbox_object, ts_layer->id(), ts_layer->print_z, m_support_params.support_interface_angle(area_group.interface_id));
+                };
+
+                // Ironing needs a solid surface under it, so the roof is filled solid when it is on.
+                const coordf_t roof_density = m_support_params.ironing ? m_support_params.top_interface_density : interface_density;
 
                 for (auto& area_group : ts_layer->area_groups) {
                     ExPolygon& poly = *area_group.area;
@@ -1834,6 +1870,8 @@ void TreeSupport::generate_toolpaths()
                             ts_layer->support_fills.entities.push_back(temp_support_fills);
                         else
                             delete temp_support_fills;
+
+                        iron_uncovered_roof(area_group);
                     } else if (area_group.type == SupportLayer::FloorType) {
                         // floor_areas
                         bool interface_as_base = area_group.interface_as_base;
@@ -1866,7 +1904,7 @@ void TreeSupport::generate_toolpaths()
                     } else if (area_group.type == SupportLayer::RoofType) {
                         // roof_areas
                         bool interface_as_base = area_group.interface_as_base;
-                        fill_params.density       = interface_density;
+                        fill_params.density       = roof_density;
                         filler_interface->spacing = interface_flow.spacing();
 
                         filler_interface->angle = m_support_params.support_interface_angle(
@@ -1886,6 +1924,7 @@ void TreeSupport::generate_toolpaths()
                             fill_params, interface_role, interface_base_flow,
                             interface_as_base ? 0 : m_support_params.top_interface_wall_count,
                             !interface_as_base && fill_params.fill_concentric_gaps);
+                        iron_uncovered_roof(area_group);
                     }
                     else {
                         // base_areas

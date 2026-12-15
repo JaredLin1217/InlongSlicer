@@ -1,0 +1,49 @@
+{
+  "conclusion": "After a GCode class layout change, recompile every affected translation unit. Print::export_gcode allocates both GCode and BeltGCode. A stale Print.cpp.obj can allocate the wrong object size. For an export crash, inspect the header dependencies of Print.cpp.obj and the linked Release library before tracing support generation. Print and GCodeProcessor hold a Machine per instance. Preserve that context for export and preview. Rebuild both dependents after changing the layout.",
+  "files": [
+    "src/libslic3r/GCode.hpp",
+    "src/libslic3r/Print.cpp"
+  ],
+  "freshness": {
+    "review_after_utc": "2027-03-15T20:19:55.2954237Z"
+  },
+  "id": "gcode-header-abi-machine-context",
+  "key": "gcode-header-abi-stale-objects",
+  "modules": [
+    "GCode",
+    "Print"
+  ],
+  "retracts": [],
+  "reusable": true,
+  "schema_version": "agents-knowledge/v6",
+  "scope": "windows-ninja-gcode-incremental-build",
+  "sensitive": false,
+  "sources": [
+    {
+      "commit": "InlongSlicer 2.6.0-dev merged with OrcaSlicer 23ae328e75, blob 47bd13ddd8ab362e9134b8082cdf2812172615e3",
+      "kind": "file_snapshot",
+      "locator": "Print::export_gcode chooses BeltGCode or GCode according to belt_printer.",
+      "path": "src/libslic3r/Print.cpp",
+      "sha256": "df8f3beb9fa094b57f8445c218e55701cd178b9615de98cabc98e028911e8799"
+    }
+  ],
+  "status": "active",
+  "supersedes": [
+    "gcode-header-abi-orca-260-heatbreak"
+  ],
+  "tags": [
+    "build",
+    "abi",
+    "ninja",
+    "incremental-build",
+    "crash-diagnosis"
+  ],
+  "type": "lesson",
+  "verification": {
+    "method": "Inspected the two Print::export_gcode factory branches, queried the Release Print.cpp.obj dependency record, linked the rebuilt slicing library and exercised two machine contexts plus temperature preview.",
+    "result": "passed",
+    "reviewed_by": "Codex",
+    "summary": "The compiler recorded GCode.hpp, BeltGCode.hpp and Machine.hpp as valid dependencies. Independent printer families, reserved tags and seven temperature cases passed on the merged core."
+  },
+  "verified_utc": "2026-12-15T20:19:55.2868280Z"
+}
