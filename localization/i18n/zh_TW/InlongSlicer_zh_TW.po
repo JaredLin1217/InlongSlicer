@@ -17030,6 +17030,16 @@ msgstr "啟用後，橋接角度值會加到自動計算的橋接方向上，而
 msgid "External bridge density"
 msgstr "外部橋接密度"
 
+msgid "Additional external bridge/wall overlap"
+msgstr "外部橋接與牆額外重疊"
+
+msgid ""
+"Extends external bridges toward inner, outer and overhang walls in addition to the existing overlap. "
+"The percentage is relative to the average of the wall and bridge line spacings. "
+"Zero preserves the original paths. Extension is limited by the wall centerline and available space. "
+"High values may cause excess material at the wall."
+msgstr "在原有重疊量上，將外部橋接路徑再向內牆、外牆及懸空牆延伸。百分比以牆與橋接的平均標準線距為基準。設為 0 時保留原路徑。實際延伸量受牆中心線和可用空間限制。數值過高可能使牆邊堆料。"
+
 msgid ""
 "Controls the density (spacing) of external bridge lines.\n"
 "Theoretically, 100% means a solid bridge, but due to the tendency of bridge extrusions to sag, 100% may not be sufficient.\n"

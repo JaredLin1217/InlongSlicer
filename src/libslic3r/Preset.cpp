@@ -1535,6 +1535,7 @@ static std::vector<std::string> s_Preset_print_options{
     "toolchange_cyclic_first_layer",
     "retract_after_outer_wall",
     "bridge_density",
+    "bridge_wall_extra_overlap",
     "internal_bridge_density",
     "precise_outer_wall",
     "bridge_acceleration",

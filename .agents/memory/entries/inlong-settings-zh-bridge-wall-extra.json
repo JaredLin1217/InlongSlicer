@@ -1,0 +1,88 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "inlong-settings-zh-bridge-wall-extra",
+  "key": "inlong-settings-zh-catalog-coverage",
+  "type": "fact",
+  "conclusion": "Use L for configuration metadata and _L in settings widgets so gettext_make_pot collects the strings. Keep AdaptivePAProcessor.cpp and GCodeProcessor.cpp in localization/i18n/list.txt. Check the print_config_def registry including composite labels, contexts and enum_labels. Keep machine values, material identifiers, formats and firmware tokens stable. Compile zh_TW and zh_CN catalogs with gettext_po_to_mo and sync Inlong Only separately because the Release resources junction points to the source but the package contains a copy. For bridge_wall_extra_overlap, include the additive meaning, zero default and geometric constraints in both catalogs.",
+  "scope": "InlongSlicer machine, filament and process localization",
+  "modules": [
+    "PrintConfig",
+    "Tab",
+    "localization"
+  ],
+  "tags": [
+    "i18n",
+    "gettext",
+    "zh-TW",
+    "zh-CN"
+  ],
+  "files": [
+    "src/libslic3r/PrintConfig.cpp",
+    "src/slic3r/GUI/Tab.cpp",
+    "localization/i18n/list.txt",
+    "localization/i18n/InlongSlicer.pot",
+    "localization/i18n/zh_TW/InlongSlicer_zh_TW.po",
+    "localization/i18n/zh_CN/InlongSlicer_zh_CN.po"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PrintConfig.cpp",
+      "sha256": "f5ff94cb7270aae667b991cecb97ef75c5af76b88b1750f93597fe92067daec2",
+      "commit": "Reviewed checkout based on b7893a4c541ba124f688dbd906e85e7b55afa3be",
+      "locator": "bridge_wall_extra_overlap label and explanation"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Tab.cpp",
+      "sha256": "1611aab9ab4b2a9a1a442bdaec0ae0cf30fd6461d4a61e7e7617567707a02ffb",
+      "commit": "Reviewed checkout based on b7893a4c541ba124f688dbd906e85e7b55afa3be",
+      "locator": "Bridging order after bridge_density"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/list.txt",
+      "sha256": "71cba039ff1cea97cef96f3831c106abd6bc058dbf4d33014bf71e077a305800",
+      "commit": "Reviewed checkout based on b7893a4c541ba124f688dbd906e85e7b55afa3be",
+      "locator": "Standard gettext input files"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/InlongSlicer.pot",
+      "sha256": "3f03087c0da694bb9f4d848c23f627e5f5a23b47dfb14ff34aff9daff3609637",
+      "commit": "Reviewed checkout based on b7893a4c541ba124f688dbd906e85e7b55afa3be",
+      "locator": "Settings translation template"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/zh_TW/InlongSlicer_zh_TW.po",
+      "sha256": "3c9191bd571bc828931e4889bc603f7d1bccab6aaed0443e6b801fe91a839125",
+      "commit": "Reviewed checkout based on b7893a4c541ba124f688dbd906e85e7b55afa3be",
+      "locator": "Traditional Chinese settings translations"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/zh_CN/InlongSlicer_zh_CN.po",
+      "sha256": "530b76f847ae99792455ce584f7375e5e0f7b0ed800e1dc687909ba193142520",
+      "commit": "Reviewed checkout based on b7893a4c541ba124f688dbd906e85e7b55afa3be",
+      "locator": "Simplified Chinese settings translations"
+    }
+  ],
+  "verified_utc": "2026-12-15T10:00:58.261009+00:00",
+  "verification": {
+    "method": "Review gettext inputs and the bridge group in Tab. Compare xgettext output with the tracked template. Compile both Chinese catalogs with msgfmt --check-format and query the two messages in each Release MO.",
+    "summary": "The new external bridge label and tooltip match the source template and both compiled translations. The option follows bridge_density. No package refresh or interactive UI test in this check.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-15T10:00:58.261009+00:00"
+  },
+  "status": "active",
+  "supersedes": [
+    "inlong-settings-zh-catalog-coverage"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

@@ -14502,6 +14502,16 @@ msgstr ""
 msgid "External bridge density"
 msgstr ""
 
+msgid "Additional external bridge/wall overlap"
+msgstr ""
+
+msgid ""
+"Extends external bridges toward inner, outer and overhang walls in addition to the existing overlap. "
+"The percentage is relative to the average of the wall and bridge line spacings. "
+"Zero preserves the original paths. Extension is limited by the wall centerline and available space. "
+"High values may cause excess material at the wall."
+msgstr ""
+
 msgid ""
 "Controls the density (spacing) of external bridge lines.\n"
 "Theoretically, 100% means a solid bridge, but due to the tendency of bridge extrusions to sag, 100% may not be sufficient.\n"

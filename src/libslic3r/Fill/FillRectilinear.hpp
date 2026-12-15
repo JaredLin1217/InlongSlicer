@@ -25,6 +25,15 @@ class Surface;
 class FillRectilinear : public Fill
 {
 public:
+    // Owned by Layer::make_fills and shared by external bridge islands on this layer.
+    struct BridgeWall {
+        BoundingBox bounds;
+        Polyline    line;
+        coord_t     spacing;
+    };
+    const std::vector<BridgeWall> *bridge_walls = nullptr;
+    bool adjusted_bridge = false;
+
     Fill* clone() const override { return new FillRectilinear(*this); }
     ~FillRectilinear() override = default;
     Polylines fill_surface(const Surface *surface, const FillParams &params) override;

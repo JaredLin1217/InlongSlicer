@@ -9,6 +9,7 @@
 #include <map>
 #include <stdio.h>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 #include <queue>
@@ -273,6 +274,8 @@ struct SurfaceFillParams
     coordf_t    	spacing = 0.;
     // infill / perimeter overlap, in unscaled coordinates
     coordf_t    	overlap = 0.;
+    double          bridge_wall_extra_overlap = 0.;
+    double          bridge_wall_density = 0.;
     // Angle as provided by the region config, in radians.
     float       	angle = 0.f;
     // Orca: fixed_angle
@@ -388,6 +391,8 @@ struct SurfaceFillParams
         RETURN_COMPARE_NON_EQUAL(separated_infills);
 		RETURN_COMPARE_NON_EQUAL_TYPED(unsigned, fill_order);
         RETURN_COMPARE_NON_EQUAL(global_fill);
+        RETURN_COMPARE_NON_EQUAL(bridge_wall_extra_overlap);
+        RETURN_COMPARE_NON_EQUAL(bridge_wall_density);
 
 		return false;
 	}
@@ -397,6 +402,8 @@ struct SurfaceFillParams
 				this->pattern 			      == rhs.pattern                 &&
 				this->spacing 			      == rhs.spacing                 &&
 				this->overlap 			      == rhs.overlap                 &&
+                this->bridge_wall_extra_overlap == rhs.bridge_wall_extra_overlap &&
+                this->bridge_wall_density     == rhs.bridge_wall_density     &&
 				this->angle   			      == rhs.angle                   &&
 				this->fixed_angle             == rhs.fixed_angle             &&
 				this->bridge                  == rhs.bridge                  &&
@@ -1024,6 +1031,9 @@ std::vector<SurfaceFill> group_fills(const Layer &layer, LockRegionParam &lock_p
                         params.extrusion_role = erSolidInfill;
                     }
                 }
+                // Never batch an adjusted bridge with a different modifier's overlap or pitch.
+                params.bridge_wall_extra_overlap = params.extrusion_role == erBridgeInfill ? region_config.bridge_wall_extra_overlap.value : 0.;
+                params.bridge_wall_density = params.bridge_wall_extra_overlap > 0. ? region_config.bridge_density.value : 0.;
                 if (params.extrusion_role == erTopSolidInfill)
                     params.extruder = region_config.top_surface_filament_id;
                 else if (params.extrusion_role == erBottomSurface)
@@ -1420,9 +1430,30 @@ void Layer::make_fills(const FillAdaptive::RegionOctrees* fill_octrees, FillLigh
 	}
 #endif /* SLIC3R_DEBUG_SLICE_PROCESSING */
 
+    std::optional<std::vector<FillRectilinear::BridgeWall>> bridge_walls;
+    Polygons bridge_coverage;
+    const bool has_thin_fills = std::any_of(m_regions.begin(), m_regions.end(), [](const LayerRegion *r) { return !r->thin_fills.empty(); });
     for (SurfaceFill &surface_fill : surface_fills) {
         // Create the filler object.
         std::unique_ptr<Fill> f = std::unique_ptr<Fill>(Fill::new_from_type(surface_fill.params.pattern));
+        auto *bridge = surface_fill.params.bridge_wall_extra_overlap > 0. ? dynamic_cast<FillRectilinear *>(f.get()) : nullptr;
+        if (bridge) {
+            // Compatible regions can share perimeters. Look up the actual extrusion paths
+            // once, including the variable widths and the overhang portions of each loop.
+            if (!bridge_walls) {
+                bridge_walls.emplace();
+                for (const LayerRegion *region : m_regions)
+                    for_each_extrusion_path(region->perimeters, [&](const ExtrusionPath &path) {
+                        if (!is_perimeter(path.role()) || path.is_force_no_extrusion() || path.size() < 2 || path.width <= 0.f)
+                            return;
+                        const coord_t spacing = path.width > path.height ?
+                            Flow(path.width, path.height, 0.f).scaled_spacing() : Flow::bridging_flow(path.width, 0.f).scaled_spacing();
+                        Polyline line = path.as_polyline();
+                        bridge_walls->push_back({get_extents(line), std::move(line), spacing});
+                    });
+            }
+            bridge->bridge_walls = &*bridge_walls;
+        }
         f->set_bounding_box(bbox);
         f->layer_id = this->id();
         {
@@ -1568,10 +1599,19 @@ void Layer::make_fills(const FillAdaptive::RegionOctrees* fill_octrees, FillLigh
                 if (f->layer_id > 0 && f->layer_id <= elefant_layers)
                     params.density = 1.0f - (1.0f - elefant_density) * (elefant_layers - (f->layer_id - 1)) / elefant_layers; // Reverse calculation - The higher layer number means the higher density. Counting starts from the second layer.
             }
-            // make fill
-			f->fill_surface_extrusion(&surface_fill.surface,
-				params,
-				m_regions[surface_fill.region_id]->fills.entities);
+            // The perimeter pass may already have placed gap fill down a narrow
+            // slot. Reserve only the printed bridge strokes, never the whole island.
+            auto &entities = layerm->fills.entities;
+            const size_t first = entities.size();
+            if (bridge)
+                bridge->adjusted_bridge = false;
+            f->fill_surface_extrusion(&surface_fill.surface, params, entities);
+            if (bridge && bridge->adjusted_bridge && has_thin_fills)
+                for (size_t i = first; i < entities.size(); ++i)
+                    for_each_extrusion_path(*entities[i], [&](const ExtrusionPath &path) {
+                        if (path.role() == erBridgeInfill && !path.is_force_no_extrusion())
+                            path.polygons_covered_by_width(bridge_coverage, 0.f);
+                    });
 		}
     }
 
@@ -1579,12 +1619,19 @@ void Layer::make_fills(const FillAdaptive::RegionOctrees* fill_octrees, FillLigh
     // Unpacks the collection, creates multiple collections per path.
     // The path type could be ExtrusionPath, ExtrusionLoop or ExtrusionEntityCollection.
     // Why the paths are unpacked?
-	for (LayerRegion *layerm : m_regions)
-	    for (const ExtrusionEntity *thin_fill : layerm->thin_fills.entities) {
-	        ExtrusionEntityCollection &collection = *(new ExtrusionEntityCollection());
-	        layerm->fills.entities.push_back(&collection);
-	        collection.entities.push_back(thin_fill->clone());
-	    }
+    if (!bridge_coverage.empty())
+        bridge_coverage = union_(bridge_coverage);
+    for (LayerRegion *layerm : m_regions)
+        for (const ExtrusionEntity *thin_fill : layerm->thin_fills.entities) {
+            // Clip the copy only. The cached perimeter output is also reused when
+            // the user switches the overlap back to zero and regenerates infill.
+            auto collection = std::make_unique<ExtrusionEntityCollection>();
+            collection->append(*thin_fill);
+            if (!bridge_coverage.empty() && thin_fill->role() == erGapFill)
+                remove_extrusions_over(*collection, bridge_coverage);
+            if (!collection->empty())
+                layerm->fills.entities.push_back(collection.release());
+        }
 
 #ifndef NDEBUG
 	for (LayerRegion *layerm : m_regions)

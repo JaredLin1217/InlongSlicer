@@ -1,0 +1,60 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "portable-data-dir-clean-build",
+  "key": "portable-data-dir-reinstall",
+  "type": "fact",
+  "conclusion": "Standard Windows Release builds clear the output data_dir. A default full install clears its own portable data_dir. Inlong-only publishes a new empty data_dir with its staged runtime and no longer transfers the previous settings. Do not reset custom install prefixes or follow redirected data directories.",
+  "scope": "windows-release-package",
+  "modules": [
+    "CMake"
+  ],
+  "tags": [
+    "install",
+    "portable"
+  ],
+  "files": [
+    "cmake/InlongBuildDataDirs.cmake",
+    "cmake/InstallOnlyInlong.cmake",
+    "cmake/ResetPortableDataDir.ps1"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "cmake/InlongBuildDataDirs.cmake",
+      "sha256": "44cdb689f75ed4b46a5e1047ab2263416f1d369c6ddff89867d512d46e00d472",
+      "commit": "Reviewed checkout based on b7893a4c541ba124f688dbd906e85e7b55afa3be",
+      "locator": "prepare_portable_data_dir and install prefix guard"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "cmake/InstallOnlyInlong.cmake",
+      "sha256": "20ac815fb7bb57e009034a25ca4767557451946e66472bb8de90e7c8d23a988e",
+      "commit": "Reviewed checkout based on b7893a4c541ba124f688dbd906e85e7b55afa3be",
+      "locator": "InlongOnly preflight and fresh staged data_dir"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "cmake/ResetPortableDataDir.ps1",
+      "sha256": "6f69ca00923bdbd2225c7b7a56f434c6eb7014e7c60f59e886ac86b23849d66c",
+      "commit": "Reviewed checkout based on b7893a4c541ba124f688dbd906e85e7b55afa3be",
+      "locator": "build root, layout and reparse point checks"
+    }
+  ],
+  "verified_utc": "2026-12-15T10:23:49.891427+00:00",
+  "verification": {
+    "method": "Use hidden nested probes in Release and Inlong-only. Rebuild and reinstall. Compare binary and translation hashes, then slice the same X3 project with both executables. Exercise the default full install, custom prefix, Debug and junction guard with a CMake fixture.",
+    "summary": "The two real output directories are empty. Binary and catalog hashes and X3 commands match. The fixture cleared only the designated directories and rejected a link without changing its target.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-15T10:23:49.891427+00:00"
+  },
+  "status": "active",
+  "supersedes": [
+    "portable-data-dir-reinstall"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

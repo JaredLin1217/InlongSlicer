@@ -1799,6 +1799,19 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionPercent(100));
 
+    def = this->add("bridge_wall_extra_overlap", coPercent);
+    def->label = L("Additional external bridge/wall overlap");
+    def->category = L("Quality");
+    def->tooltip = L("Extends external bridges toward inner, outer and overhang walls in addition to the existing overlap. "
+                     "The percentage is relative to the average of the wall and bridge line spacings. "
+                     "Zero preserves the original paths. Extension is limited by the wall centerline and available space. "
+                     "High values may cause excess material at the wall.");
+    def->sidetext = "%";
+    def->min = 0;
+    def->max = 200;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionPercent(0));
+
     def = this->add("internal_bridge_density", coPercent);
     def->label = L("Internal bridge density");
     def->category = L("Strength");

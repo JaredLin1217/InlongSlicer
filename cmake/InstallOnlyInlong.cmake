@@ -83,6 +83,14 @@ foreach(path "${destination}" "${destination}/data_dir")
     endif()
 endforeach()
 
+find_program(INLONG_BUILD_POWERSHELL NAMES pwsh powershell)
+execute_process(COMMAND "${INLONG_BUILD_POWERSHELL}" -NoProfile -NonInteractive
+    -File "${CMAKE_CURRENT_LIST_DIR}/ResetPortableDataDir.ps1" -BuildRoot "${BUILD_ROOT}" -Layout InlongOnly
+    RESULT_VARIABLE checked)
+if(NOT checked STREQUAL "0")
+    message(FATAL_ERROR "Cannot safely replace the portable Inlong-only data directory")
+endif()
+
 # Detect missing inputs before creating a staging directory.
 set(required_profiles InlongFilamentLibrary INLONG _Infinity3DP
     InlongFilamentLibrary.json INLONG.json _Infinity3DP.json blacklist.json hotend.stl)
@@ -185,36 +193,26 @@ endif()
 
 file(GLOB copied_profile_entries RELATIVE "${output_profiles_dir}" "${output_profiles_dir}/*")
 list(LENGTH copied_profile_entries copied_profile_count)
-# Use cmake -E for a recoverable rename on the minimum supported CMake version.
-# Never copy portable settings into another package, and never delete them.
-if(NOT EXISTS "${destination}/data_dir")
-    file(MAKE_DIRECTORY "${OUTPUT_DIR}/data_dir")
-endif()
+# Publish a fresh data_dir. Leave the old one in the rollback tree until the
+# complete package has been installed successfully.
+file(MAKE_DIRECTORY "${OUTPUT_DIR}/data_dir")
 if(EXISTS "${destination}")
     file(RENAME "${destination}" "${previous}")
-endif()
-if(EXISTS "${previous}/data_dir")
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E rename "${previous}/data_dir" "${OUTPUT_DIR}/data_dir"
-                    RESULT_VARIABLE moved)
-    if(NOT moved STREQUAL "0")
-        file(RENAME "${previous}" "${destination}")
-        message(FATAL_ERROR "Cannot transfer portable settings. The previous installation was restored.")
-    endif()
 endif()
 
 execute_process(COMMAND "${CMAKE_COMMAND}" -E rename "${OUTPUT_DIR}" "${destination}"
                 RESULT_VARIABLE installed)
 if(NOT installed STREQUAL "0")
     if(EXISTS "${previous}")
-        if(DEFINED moved)
-            file(RENAME "${OUTPUT_DIR}/data_dir" "${previous}/data_dir")
-        endif()
         file(RENAME "${previous}" "${destination}")
     endif()
     message(FATAL_ERROR "Cannot publish the staged Inlong-only runtime")
 endif()
-if(EXISTS "${previous}/data_dir" OR IS_SYMLINK "${previous}/data_dir")
-    message(FATAL_ERROR "Unexpected settings left in ${previous}. The previous installation has been retained.")
+get_filename_component(transaction_path "${transaction}" REALPATH)
+string(TOLOWER "${transaction_path}" actual)
+string(TOLOWER "${transaction}" expected)
+if(IS_SYMLINK "${transaction}" OR NOT actual STREQUAL expected)
+    message(FATAL_ERROR "Refusing to remove a redirected package transaction: ${transaction}")
 endif()
 file(REMOVE_RECURSE "${transaction}")
 message(STATUS "Installed Inlong-only runtime to ${destination}")

@@ -18,6 +18,9 @@ class ExtrusionEntityCollection;
 class LayerRegion;
 class PrintObject;
 
+// Split crossing paths in extrusion order, preserving the attributes of each retained run.
+void remove_extrusions_over(ExtrusionEntityCollection &collection, const Polygons &area);
+
 // Orca: Share the layer rotation calculation between infill generation and internal
 // bridge angle selection so both interpret rotation templates in the same way.
 double calculate_infill_rotation_angle(const PrintObject *object, size_t layer_id,

@@ -1,4 +1,5 @@
 #include <numeric>
+#include <optional>
 #include <math.h>
 #include <initializer_list>
 #include <array>
@@ -401,6 +402,95 @@ static SegmentIntersection phony_outer_intersection(SegmentIntersection::Segment
     return out;
 }
 
+// The outer contour clips the strokes, the inner contour carries their returns.
+// Expand both from their existing positions, and only on edges next to a printed wall.
+// Work in scan coordinates so the same bounds also determine the available row count.
+struct BridgeWallContact
+{
+    const std::vector<FillRectilinear::BridgeWall> &walls;
+    const FillParams &params;
+    bool left = false;
+    bool right = false;
+    bool adjusted = false;
+
+    void extend(const ExPolygon &source, float rotation, Polygons &outer, Polygons &inner)
+    {
+        if (walls.empty() || inner.empty())
+            return;
+        const BoundingBox bounds = get_extents(source);
+        const BoundingBox world = bounds.rotated(-rotation);
+        const coord_t spacing = params.flow.scaled_spacing();
+        std::map<coord_t, Polylines> nearby;
+        for (const auto &wall : walls) {
+            BoundingBox window = world;
+            window.offset(spacing + wall.spacing);
+            if (window.overlap(wall.bounds)) {
+                Polyline &line = nearby[wall.spacing].emplace_back(wall.line);
+                line.rotate(rotation);
+            }
+        }
+
+        Polygons extra_outer, extra_inner;
+        Polylines barriers;
+        for (auto &[wall_spacing, lines] : nearby) {
+            const coord_t reach = (spacing + wall_spacing) / 2;
+            const float extra = float(params.config->bridge_wall_extra_overlap.get_abs_value(reach));
+            // A wall touches the unmodified fill boundary if its half bead reaches it.
+            // Do not acquire a new wall across a gap just because the requested gain is large.
+            const float radius = float(wall_spacing / 2 + SCALED_EPSILON);
+            const Polylines contact = intersection_pl(lines, offset(source, radius));
+            // Even a wall of another width outside the contact radius can block an extension.
+            append(barriers, std::move(lines));
+            if (contact.empty() || extra < SCALED_EPSILON)
+                continue;
+            bool vertical = true, horizontal = true;
+            for (const Polyline &line : contact)
+                for (size_t i = 1; i < line.points.size(); ++i) {
+                    const Point &a = line.points[i - 1], &b = line.points[i];
+                    vertical &= std::abs(a.x() - b.x()) <= SCALED_EPSILON;
+                    horizontal &= std::abs(a.y() - b.y()) <= SCALED_EPSILON;
+                    if (std::abs(a.x() - b.x()) > SCALED_EPSILON || std::abs(a.y() - b.y()) < spacing)
+                        continue;
+                    left  |= std::abs(a.x() - bounds.min.x()) <= radius;
+                    right |= std::abs(a.x() - bounds.max.x()) <= radius;
+                }
+            const Polygons band = offset(contact, float(reach + SCALED_EPSILON));
+            // Along a straight slot, a lateral wall must not lengthen the strokes
+            // into the neighbouring infill beyond the two open ends.
+            auto extend_toward_wall = [&](const Polygons &contour) {
+                Polygons gain = intersection(offset(contour, extra), band);
+                if (vertical || horizontal) {
+                    BoundingBox limit = get_extents(contour);
+                    const int axis = vertical ? 0 : 1;
+                    limit.min[axis] -= reach;
+                    limit.max[axis] += reach;
+                    gain = intersection(gain, Polygons{limit.polygon()});
+                }
+                return gain;
+            };
+            polygons_append(extra_inner, extend_toward_wall(inner));
+            polygons_append(extra_outer, extend_toward_wall(outer));
+        }
+        if (extra_inner.empty() || extra_outer.empty())
+            return;
+
+        // Keep only the side of the centerline belonging to this bridge. Cutting a
+        // dilation at a wall may otherwise leave a second, disconnected strip beyond it.
+        const float guard = std::max(float(scale_(0.001)), std::min(float(scale_(params.resolution)), 0.05f * spacing));
+        const Polygons forbidden = offset(barriers, guard);
+        ExPolygons allowed = diff_ex(union_(outer, extra_outer), forbidden);
+        allowed.erase(std::remove_if(allowed.begin(), allowed.end(), [&](const ExPolygon &part) {
+            return intersection(to_polygons(part), inner).empty();
+        }), allowed.end());
+        Polygons new_inner = intersection(union_(inner, extra_inner), offset(allowed, -guard));
+        if (!new_inner.empty()) {
+            outer = to_polygons(std::move(allowed));
+            inner = std::move(new_inner);
+            adjusted = true;
+        }
+    }
+};
+
 // A container maintaining an expolygon with its inner offsetted polygon.
 // The purpose of the inner offsetted polygon is to provide segments to connect the infill lines.
 struct ExPolygonWithOffset
@@ -412,7 +502,8 @@ public:
         coord_t aoffset1,
         // If the 2nd offset is zero, then it is ignored and only OUTER_LOW / OUTER_HIGH intersections are
         // populated into vertical intersection lines.
-        coord_t aoffset2 = 0)
+        coord_t aoffset2 = 0,
+        BridgeWallContact *contact = nullptr)
     {
         // Copy and rotate the source polygons.
         polygons_src = expolygon;
@@ -437,6 +528,8 @@ public:
         polygons_outer = aoffset1 == 0 ? to_polygons(polygons_src) : offset(polygons_src, float(aoffset1), jtMiter, miterLimit);
         if (aoffset2 < 0)
             polygons_inner = shrink(polygons_outer, float(aoffset1 - aoffset2), jtMiter, miterLimit);
+        if (contact != nullptr)
+            contact->extend(polygons_src, angle, polygons_outer, polygons_inner);
 		// Filter out contours with zero area or small area, contours with 2 points only.
         const double min_area_threshold = 0.01 * aoffset2 * aoffset2;
         remove_small(polygons_outer, min_area_threshold);
@@ -2809,17 +2902,21 @@ bool FillRectilinear::fill_surface_by_lines(const Surface *surface, const FillPa
         rotate_vector.first += float(M_PI/2.);
     rotate_vector.first += angleBase;
 
-    assert(params.density > 0.0001f && params.density <= 1.f);
+    assert(params.density > 0.0001f && (params.density <= 1.f || is_bridge(params.extrusion_role)));
     coord_t line_spacing = coord_t(scale_(this->spacing) / params.density);
 
     // On the polygons of poly_with_offset, the infill lines will be connected.
+    std::optional<BridgeWallContact> contact;
+    if (bridge_walls != nullptr)
+        contact.emplace(BridgeWallContact{*bridge_walls, params});
     ExPolygonWithOffset poly_with_offset(
         surface->expolygon,
         - rotate_vector.first,
         params.boundary_is_center_domain ? -float(SCALED_EPSILON) :
             float(scale_(this->overlap - (0.5 - INFILL_OVERLAP_OVER_SPACING) * this->spacing)),
         params.boundary_is_center_domain ? -2.f * float(SCALED_EPSILON) :
-            float(scale_(this->overlap - 0.5f * this->spacing)));
+            float(scale_(this->overlap - 0.5f * this->spacing)),
+        contact ? &*contact : nullptr);
     if (poly_with_offset.n_contours_inner == 0) {
         // Not a single infill line fits.
         //FIXME maybe one shall trigger the gap fill here?
@@ -2860,6 +2957,19 @@ bool FillRectilinear::fill_surface_by_lines(const Surface *surface, const FillPa
 	coord_t x0 = bounding_box.min(0);
 	if (params.full_infill())
 		x0 += (line_spacing + coord_t(SCALED_EPSILON)) / 2;
+
+    // Use whole pitches. In a narrow slot the single remaining row belongs
+    // halfway between the two walls, independent of the object's grid origin.
+    if (contact && contact->adjusted)
+        adjusted_bridge = true;
+    if (contact && contact->adjusted && (contact->left || contact->right)) {
+        const BoundingBox inner = poly_with_offset.bounding_box_inner();
+        const coord_t available = std::max<coord_t>(0, inner.size().x() - 2 * coord_t(SCALED_EPSILON));
+        n_vlines = 1 + size_t(available / line_spacing);
+        const coord_t slack = inner.size().x() - coord_t(n_vlines - 1) * line_spacing;
+        const coord_t margin = std::min(coord_t(SCALED_EPSILON), slack / 2);
+        x0 = inner.min.x() + (contact->left && contact->right ? slack / 2 : contact->left ? margin : slack - margin);
+    }
 
     int gap_line = params.horiz_move / line_spacing;
     if (gap_line % 2 == 0) {

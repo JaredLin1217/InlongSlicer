@@ -5,6 +5,7 @@
 #include "ExPolygon.hpp"
 #include "ExtrusionEntity.hpp"
 #include "ExtrusionEntityCollection.hpp"
+#include "Fill/Fill.hpp"
 #include "Exception.hpp"
 #include "Flow.hpp"
 #include "Polyline.hpp"
@@ -373,7 +374,7 @@ static Polylines runs_outside(const Polyline &polyline, const Polygons &area)
 }
 
 // Orca: Removes the parts of the extrusions over `area`. One crossing its boundary is split into the runs left outside.
-static void remove_extrusions_over(ExtrusionEntityCollection &collection, const Polygons &area)
+void remove_extrusions_over(ExtrusionEntityCollection &collection, const Polygons &area)
 {
     ExtrusionEntitiesPtr kept;
     for (ExtrusionEntity *entity : collection.entities) {

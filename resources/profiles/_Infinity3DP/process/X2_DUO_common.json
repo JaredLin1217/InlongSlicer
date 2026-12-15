@@ -22,7 +22,7 @@
 	"bottom_surface_pattern": "monotonicline",
 	"bridge_acceleration": "50%",
 	"bridge_angle": "0",
-	"bridge_density": "125%",
+	"bridge_density": "110%",
 	"bridge_flow": "1.05",
 	"bridge_line_width": "100%",
 	"bridge_no_support": "0",
