@@ -3054,8 +3054,7 @@ Sidebar::Sidebar(Plater *parent)
         p->btn_edit_printer->Hide(); // hide for first launch
         p->btn_edit_printer->Bind(wxEVT_BUTTON, [this, panel_color, printer_preset_hovered](wxCommandEvent){
             p->editing_filament = -1;
-            if (p->combo_printer->switch_to_tab())
-                p->editing_filament = 0;
+            p->combo_printer->switch_to_tab();
             // INLONG: FIX crash on wxGTK, directly modifying UI (self->Hide() / parent->Layout()) inside a button event can crash because callbacks are not re-entrant, leaving widgets in an inconsistent state
             wxGetApp().CallAfter([this, panel_color, printer_preset_hovered]() {
                 // INLONG clicking edit button not triggers wxEVT_KILL_FOCUS wxEVT_LEAVE_WINDOW make changes manually to prevent stucked colors when opening printer settings
@@ -3816,7 +3815,7 @@ void Sidebar::create_printer_preset()
         int                          res = success_dlg.ShowModal();
         if (res == wxID_OK) {
             p->editing_filament = -1;
-            if (p->combo_printer->switch_to_tab()) p->editing_filament = 0;
+            p->combo_printer->switch_to_tab();
         }
     }
 }
@@ -4070,7 +4069,9 @@ void Sidebar::update_presets(Preset::Type preset_type)
         const size_t filament_cnt = p->combos_filament.size();
 #endif
         const std::string &name = preset_bundle.filaments.get_selected_preset_name();
-        if (p->editing_filament >= 0) {
+        // A refresh is not a material selection. Independent slots are assigned
+        // by a pick or a successful Save As, never by the last tab to refresh.
+        if (p->editing_filament >= 0 && !preset_bundle.independent_filament_slots()) {
             preset_bundle.set_filament_preset(p->editing_filament, name);
         } else if (filament_cnt == 1) {
             // Single filament printer, synchronize the filament presets.
@@ -6002,7 +6003,12 @@ void Sidebar::delete_filament(size_t filament_id, int replace_filament_id, std::
         }
     }
 
-    if (!is_mixed) {
+    const bool independent = !is_mixed && wxGetApp().preset_bundle->independent_filament_slots();
+    if (independent) {
+        // update_num_filaments moves the editor and its drafts with the surviving
+        // slots. Selecting the first preset here would discard unrelated edits.
+        finish_param_edit();
+    } else if (!is_mixed) {
         if (wxGetApp().preset_bundle->is_the_only_edited_filament(filament_id) || (filament_id == 0)) {
             wxGetApp().get_tab(Preset::TYPE_FILAMENT)->select_preset(wxGetApp().preset_bundle->filament_presets[0], false, "", true);
         }
@@ -6035,6 +6041,9 @@ void Sidebar::delete_filament(size_t filament_id, int replace_filament_id, std::
     size_t total_after_delete = wxGetApp().preset_bundle->filament_presets.size();
     wxGetApp().plater()->get_partplate_list().on_filament_deleted(total_after_delete, filament_id);
     wxGetApp().plater()->on_filaments_delete(total_after_delete, filament_id, replace_filament_id, is_mixed_snapshot);
+    if (independent)
+        if (auto *tab = wxGetApp().get_tab(Preset::TYPE_FILAMENT))
+            tab->load_current_preset();
     update_print_tab_after_filament_change(process_changed);
     wxGetApp().preset_bundle->export_selections(*wxGetApp().app_config);
 
@@ -7085,7 +7094,13 @@ bool Sidebar::show_object_list(bool show) const
     return true;
 }
 
-void Sidebar::finish_param_edit() { p->editing_filament = -1; }
+void Sidebar::finish_param_edit()
+{
+    p->editing_filament = -1;
+    if (wxGetApp().preset_bundle->independent_filament_slots())
+        if (auto *tab = wxGetApp().get_tab(Preset::TYPE_FILAMENT); tab && tab->get_combo_box())
+            tab->get_combo_box()->set_filament_idx(-1);
+}
 
 std::vector<PlaterPresetComboBox*>& Sidebar::combos_filament()
 {
@@ -13577,8 +13592,16 @@ void Sidebar::select_filament_preset(size_t slot_index, const std::string& prese
 
 void Plater::priv::filament_preset_picked(int idx, const std::string& preset_name, PlaterPresetComboBox* combo, int item, bool switch_tab)
 {
+    auto &bundle = *wxGetApp().preset_bundle;
+    if (idx < 0 || size_t(idx) >= bundle.filament_presets.size())
+        return;
     const bool was_support = is_support_filament(idx);
-    wxGetApp().preset_bundle->set_filament_preset(idx, preset_name);
+    const auto previous_editor = bundle.filaments.get_selected_preset_name();
+    bundle.set_filament_preset(idx, preset_name);
+    if (bundle.independent_filament_slots() && previous_editor != bundle.filaments.get_selected_preset_name()) {
+        if (auto *tab = wxGetApp().get_tab(Preset::TYPE_FILAMENT))
+            tab->load_current_preset();
+    }
     wxGetApp().plater()->update_project_dirty_from_presets();
     wxGetApp().preset_bundle->export_selections(*wxGetApp().app_config);
     sidebar->update_dynamic_filament_list();
@@ -13594,7 +13617,7 @@ void Plater::priv::filament_preset_picked(int idx, const std::string& preset_nam
         if (combo != nullptr)
             combo->update();
     }
-    else if (switch_tab) {
+    else if (switch_tab && !bundle.independent_filament_slots()) {
         wxWindowUpdateLocker noUpdates2(sidebar->filament_panel());
         wxGetApp().get_tab(Preset::TYPE_FILAMENT)->select_preset(preset_name);
         // update plater with new config

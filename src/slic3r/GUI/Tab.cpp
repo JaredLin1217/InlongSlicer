@@ -505,7 +505,17 @@ void Tab::create_preset_tab()
                         m_presets_choice->GetString(selection).ToUTF8().data());
                     preset_name = m_preset_bundle->get_preset_name_by_alias(m_type, selected_label);
                 }
-                select_preset(preset_name);
+                const int slot = m_presets_choice->get_filament_idx();
+                if (m_type == Preset::TYPE_FILAMENT && slot >= 0 && m_preset_bundle->independent_filament_slots()) {
+                    if (validate_filament_temperature_pairs() && m_preset_bundle->edit_filament_slot(slot, preset_name)) {
+                        load_current_preset();
+                        m_preset_bundle->export_selections(*wxGetApp().app_config);
+                    } else {
+                        update_tab_ui(false);
+                    }
+                } else {
+                    select_preset(preset_name);
+                }
             }
         });
     }
@@ -2949,10 +2959,8 @@ void Tab::on_value_change(const std::string& opt_key, const boost::any& value)
             MessageDialog      dialog(wxGetApp().plater(), msg_text, _L("Suggestion"), wxICON_WARNING | wxYES | wxNO);
             DynamicPrintConfig new_conf = *m_config;
             if (dialog.ShowModal() == wxID_YES) {
-                auto &filament_presets = Slic3r::GUI::wxGetApp().preset_bundle->filament_presets;
-                auto &filaments        = Slic3r::GUI::wxGetApp().preset_bundle->filaments;
-                Slic3r::Preset *filament         = filaments.find_preset(filament_presets[interface_filament_id]);
-                std::string     filament_type    = filament->config.option<ConfigOptionStrings>("filament_type")->values[0];
+                const auto *filament = m_preset_bundle->filament_config_for_slot(interface_filament_id);
+                const std::string filament_type = filament ? filament->opt_string("filament_type", 0) : std::string();
 
                 new_conf.set_key_value("support_top_z_distance", new ConfigOptionFloat(0));
                 new_conf.set_key_value("support_interface_spacing", new ConfigOptionFloat(0));
@@ -6128,8 +6136,16 @@ void Tab::update_pages_with_multi_variant()
     update_changed_ui();
 }
 
-bool Tab::saved_preset_is_dirty() const { return m_presets->saved_is_dirty(); }
-void Tab::update_saved_preset_from_current_preset() { m_presets->update_saved_preset_from_current_preset(); }
+bool Tab::saved_preset_is_dirty() const
+{
+    return m_presets->saved_is_dirty() || (m_type == Preset::TYPE_FILAMENT && m_preset_bundle->has_unsaved_filament_drafts());
+}
+void Tab::update_saved_preset_from_current_preset()
+{
+    m_presets->update_saved_preset_from_current_preset();
+    if (m_type == Preset::TYPE_FILAMENT)
+        m_preset_bundle->mark_filament_drafts_saved();
+}
 bool Tab::current_preset_is_dirty() const { return m_presets->current_is_dirty(); }
 
 void TabPrinter::build()
@@ -8246,6 +8262,15 @@ bool Tab::select_preset(
     bool print_tab     = m_presets->type() == Preset::TYPE_PRINT || m_presets->type() == Preset::TYPE_SLA_PRINT;
     bool printer_tab   = m_presets->type() == Preset::TYPE_PRINTER;
     bool canceled      = false;
+    const bool restore_printer_presets = printer_tab && wxGetApp().app_config->get_bool("remember_printer_config");
+    bool keep_project_filaments = !restore_printer_presets;
+    if (restore_printer_presets) {
+        // Decide before showing any discard prompt. A saved project or one
+        // using another slot keeps its material list on a printer change.
+        Plater *plater = wxGetApp().plater();
+        const auto used = plater->get_partplate_list().get_extruders();
+        keep_project_filaments = !plater->get_project_filename().IsEmpty() || (!used.empty() && used != std::set<int>{1});
+    }
     bool no_transfer = !can_transfer_changes_to(preset_name);
     bool technology_changed = false;
     m_dependent_tabs.clear();
@@ -8267,7 +8292,7 @@ bool Tab::select_preset(
         bool 			   old_preset_dirty = dependent.current_is_dirty();
         bool 			   new_preset_compatible = is_compatible_with_print(dependent.get_edited_preset_with_vendor_profile(),
         	m_presets->get_preset_with_vendor_profile(*m_presets->find_preset(preset_name, true)), printer_profile);
-        if (! canceled)
+        if (!canceled && !(new_preset_compatible && m_preset_bundle->independent_filament_slots()))
             canceled = old_preset_dirty && ! may_discard_current_dirty_preset(&dependent, preset_name) && ! new_preset_compatible && !force_select;
         if (! canceled) {
             // The preset will be switched to a different, compatible preset, or the '-- default --'.
@@ -8312,7 +8337,9 @@ bool Tab::select_preset(
             for (PresetUpdate &pu : updates) {
                 pu.old_preset_dirty = (old_printer_technology == pu.technology) && pu.presets->current_is_dirty();
                 pu.new_preset_compatible = (new_printer_technology == pu.technology) && is_compatible_with_printer(pu.presets->get_edited_preset_with_vendor_profile(), new_printer_preset_with_vendor_profile);
-                if (!canceled)
+                const bool keep_slot = pu.tab_type == Preset::TYPE_FILAMENT && keep_project_filaments &&
+                                       pu.new_preset_compatible && m_preset_bundle->independent_filament_slots();
+                if (!canceled && !keep_slot)
                     canceled = pu.old_preset_dirty && !may_discard_current_dirty_preset(pu.presets, preset_name, false, no_transfer_variant) && !pu.new_preset_compatible && !force_select;
             }
             if (!canceled) {
@@ -8395,6 +8422,10 @@ bool Tab::select_preset(
             m_presets->discard_current_changes();
 
         const bool is_selected = m_presets->select_preset_by_name(preset_name, false) || delete_current;
+        // update_selections handles the case where the printer restores its own
+        // slot list. A project retaining compatible slots also retains their edits.
+        if (printer_tab && !m_preset_bundle->independent_filament_slots())
+            m_preset_bundle->reset_filament_edits();
         assert(m_presets->get_edited_preset().name == preset_name || ! is_selected);
         // Mark the print & filament enabled if they are compatible with the currently selected preset.
         // The following method should not discard changes of current print or filament presets on change of a printer profile,
@@ -8433,11 +8464,7 @@ bool Tab::select_preset(
         apply_config_from_cache();
 
         // Inlong: update presets for the selected printer
-        if (m_type == Preset::TYPE_PRINTER && wxGetApp().app_config->get_bool("remember_printer_config")) {
-            // A saved project keeps its filaments, and so does an unsaved one using any filament but the first.
-            Plater             *plater = wxGetApp().plater();
-            const std::set<int> used   = plater->get_partplate_list().get_extruders();
-            const bool keep_project_filaments = !plater->get_project_filename().IsEmpty() || (!used.empty() && used != std::set<int>{1});
+        if (restore_printer_presets) {
             m_preset_bundle->update_selections(*wxGetApp().app_config, keep_project_filaments);
             const size_t filament_count = m_preset_bundle->filament_presets.size();
             wxGetApp().plater()->sidebar().on_filament_count_change(filament_count);
@@ -9077,6 +9104,13 @@ bool Tab::save_preset(std::string name /*= ""*/, bool detach, bool save_to_proje
     }
     new_preset->save_info();
 
+    // Saving a slot under a new name is not a rename of every reference
+    // to the original material. Bind it before the sidebar refreshes.
+    const int slot = m_presets_choice ? m_presets_choice->get_filament_idx() : -1;
+    const bool slot_save = m_type == Preset::TYPE_FILAMENT && m_preset_bundle->independent_filament_slots();
+    if (slot_save && slot >= 0)
+        m_preset_bundle->set_filament_preset(slot, new_preset->name);
+
     // Mark the print & filament enabled if they are compatible with the currently selected preset.
     // If saving the preset changes compatibility with other presets, keep the now incompatible dependent presets selected, however with a "red flag" icon showing that they are no more compatible.
     m_preset_bundle->update_compatible(PresetSelectCompatibleType::Never);
@@ -9087,7 +9121,7 @@ bool Tab::save_preset(std::string name /*= ""*/, bool detach, bool save_to_proje
     on_presets_changed();
 
     //BBS if create a new prset name, preset changed from preset name to new preset name
-    if (made_afresh) {
+    if (made_afresh && !slot_save) {
         wxGetApp().plater()->sidebar().update_presets_from_to(m_type, curr_preset_name, new_preset->name);
     }
 

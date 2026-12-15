@@ -372,7 +372,7 @@ const char *PresetBundle::INLONG_DEFAULT_FILAMENT_PLACEHOLDER = "Default Filamen
 static constexpr const char* INLONG_MAIN_EXTRUDER_COLOUR = "#D66C47";
 static constexpr const char* INLONG_SUB_EXTRUDER_COLOUR  = "#494949";
 
-static bool is_inlong_machine_colour_preset(const Preset& printer)
+static bool is_inlong_machine_preset(const Preset& printer)
 {
     if (printer.vendor) {
         const std::string& vendor_id = printer.vendor->id;
@@ -418,7 +418,7 @@ static std::vector<std::string> inlong_profile_filament_colours(const Preset& pr
 
 static void apply_inlong_profile_filament_colours(const Preset& printer, std::vector<std::string>& colours, size_t count)
 {
-    if (!is_inlong_machine_colour_preset(printer))
+    if (!is_inlong_machine_preset(printer))
         return;
 
     std::vector<std::string> profile_colours = inlong_profile_filament_colours(printer, count);
@@ -1066,6 +1066,7 @@ PresetBundle& PresetBundle::operator=(const PresetBundle &rhs)
     physical_printers   = rhs.physical_printers;
 
     filament_presets    = rhs.filament_presets;
+    m_filament_edits    = rhs.m_filament_edits;
     project_config      = rhs.project_config;
     vendors             = rhs.vendors;
     obsolete_presets    = rhs.obsolete_presets;
@@ -1083,6 +1084,7 @@ PresetBundle& PresetBundle::operator=(const PresetBundle &rhs)
 
 void PresetBundle::reset(bool delete_files)
 {
+    m_filament_edits = {};
     // Clear the existing presets, delete their respective files.
     this->vendors.clear();
     this->prints       .reset(delete_files);
@@ -1528,6 +1530,7 @@ std::vector<Preset*> PresetBundle::get_current_project_embedded_presets()
 //BBS: reset project embedded presets
 void PresetBundle::reset_project_embedded_presets()
 {
+    reset_filament_edits();
     std::string prefer_printer;
     Preset& current_printer = this->printers.get_selected_preset();
     ConfigOption* inherits = current_printer.config.option("inherits");
@@ -3996,12 +3999,19 @@ void PresetBundle::save_changes_for_preset(const std::string& new_name, Preset::
     // Save the preset into Slic3r::data_dir / presets / section_name / preset_name.ini
     //BBS: add project embedded preset logic
     //presets.save_current_preset(new_name);
+    // The unsaved-changes dialog can save T1 even after its editor has closed.
+    // Remember the owner before Save As changes the collection's selected name.
+    const bool slot_save = type == Preset::TYPE_FILAMENT && independent_filament_slots();
+    if (slot_save)
+        m_filament_edits.active = edited_filament_slot();
     presets.save_current_preset(new_name, false, save_to_project);
+    if (slot_save && m_filament_edits.active < filament_presets.size())
+        set_filament_preset(m_filament_edits.active, filaments.get_selected_preset_name());
     // Mark the print & filament enabled if they are compatible with the currently selected preset.
     // If saving the preset changes compatibility with other presets, keep the now incompatible dependent presets selected, however with a "red flag" icon showing that they are no more compatible.
     update_compatible(PresetSelectCompatibleType::Never);
 
-    if (type == Preset::TYPE_FILAMENT) {
+    if (type == Preset::TYPE_FILAMENT && !slot_save) {
         // synchronize the first filament presets.
         set_filament_preset(0, filaments.get_selected_preset_name());
     }
@@ -4164,9 +4174,55 @@ static void load_mixed_filament_settings(DynamicPrintConfig &project_config, App
     }
 }
 
+// Restore a printer's slots before sizing colours, nozzle maps and purge data.
+// A saved list may deliberately be shorter or longer than the nozzle count.
+static void restore_printer_filament_slots(PresetBundle &bundle, AppConfig &config, const std::string &printer_name)
+{
+    auto &slots = bundle.filament_presets;
+    slots = {bundle.filaments.get_selected_preset_name()};
+    for (unsigned i = 1; i < 1000; ++i) {
+        char key[32];
+        snprintf(key, sizeof(key), "filament_%02u", i);
+        const auto name = config.get_printer_setting(printer_name, key);
+        if (name.empty())
+            break;
+        slots.emplace_back(remove_ini_suffix(name));
+    }
+
+    const auto &printer = bundle.printers.get_edited_preset();
+    if (printer.printer_technology() != ptFFF || !is_inlong_machine_preset(printer))
+        return;
+    const auto *defaults = printer.config.option<ConfigOptionStrings>("default_filament_profile");
+    if (!defaults || defaults->values.empty())
+        return;
+
+    // The compatibility flags still describe the preceding printer here. Resolve
+    // against the new printer before the generic material-type matcher can pick PLA.
+    const auto active = bundle.printers.get_edited_preset_with_vendor_profile();
+    const auto usable = [&](const std::string &name) -> const Preset * {
+        const auto *preset = name.empty() ? nullptr : bundle.filaments.find_preset(name, false, true);
+        return preset && !preset->is_default && preset->is_visible &&
+                       is_compatible_with_printer(bundle.filaments.get_preset_with_vendor_profile(*preset), active)
+                   ? preset : nullptr;
+    };
+    if (slots.size() == 1 && !usable(slots.front()))
+        slots.resize(defaults->values.size());
+    for (size_t i = 0; i < slots.size(); ++i) {
+        const Preset *preset = usable(slots[i]);
+        if (!preset)
+            preset = usable(defaults->values[i < defaults->values.size() ? i : 0]);
+        if (preset)
+            slots[i] = preset->name;
+    }
+    if (!slots.front().empty() && slots.front() != bundle.filaments.get_selected_preset_name())
+        bundle.filaments.select_preset_by_name(slots.front(), true);
+}
+
 void PresetBundle::update_selections(AppConfig &config, bool keep_project_filaments)
 {
     const bool keep = keep_project_filaments && !this->filament_presets.empty();
+    if (!keep)
+        reset_filament_edits();
     std::string initial_printer_profile_name    = printers.get_selected_preset_name();
     // Inlong: load from inlong_presets
     std::string initial_print_profile_name        = config.get_printer_setting(initial_printer_profile_name, PRESET_PRINT_NAME);
@@ -4174,22 +4230,11 @@ void PresetBundle::update_selections(AppConfig &config, bool keep_project_filame
 
     // Selects the profiles, which were selected at the last application close.
     prints.select_preset_by_name_strict(initial_print_profile_name);
-    filaments.select_preset_by_name_strict(keep ? this->filament_presets.front() : initial_filament_profile_name);
+    if (!keep || !independent_filament_slots() || edited_filament_slot() == size_t(-1))
+        filaments.select_preset_by_name_strict(keep ? this->filament_presets.front() : initial_filament_profile_name);
 
-    // Load the names of the other filament profiles selected for a multi-material printer.
-    // Load it even if the current printer technology is SLA. The list is restored as saved: the
-    // slot count is independent of the printer's extruder count, so nothing trims it to that.
-    if (!keep) {
-        this->filament_presets = { filaments.get_selected_preset_name() };
-        for (unsigned int i = 1; i < 1000; ++ i) {
-            char name[64];
-            sprintf(name, "filament_%02u", i);
-            auto f_name = config.get_printer_setting(initial_printer_profile_name, name);
-            if (f_name.empty())
-                break;
-            this->filament_presets.emplace_back(remove_ini_suffix(f_name));
-        }
-    }
+    if (!keep)
+        restore_printer_filament_slots(*this, config, initial_printer_profile_name);
 
     update_filament_count();
 
@@ -4295,6 +4340,7 @@ void PresetBundle::update_selections(AppConfig &config, bool keep_project_filame
 // This is done on application start up or after updates are applied.
 void PresetBundle::load_selections(AppConfig &config, const PresetPreferences& preferred_selection/* = PresetPreferences()*/)
 {
+    reset_filament_edits();
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": enter, preferred printer_model_id %1%")%preferred_selection.printer_model_id;
 	// Update visibility of presets based on application vendor / model / variant configuration.
 	this->load_installed_printers(config);
@@ -4319,6 +4365,10 @@ void PresetBundle::load_selections(AppConfig &config, const PresetPreferences& p
     const Preset *preferred_printer = printers.find_system_preset_by_model_and_variant(preferred_selection.printer_model_id, preferred_selection.printer_variant);
     printers.select_preset_by_name(preferred_printer ? preferred_printer->name : initial_printer_profile_name, true);
     Preset &selected_printer = printers.get_edited_preset();
+    // The wizard or a missing saved machine may have selected a different
+    // printer. Read every slot and its metadata from the same printer.
+    if (is_inlong_machine_preset(selected_printer))
+        initial_printer_profile_name = selected_printer.name;
     if (selected_printer.printer_technology() == ptFFF) {
         BedType bed_type = selected_printer.get_default_bed_type(this);
         const std::string saved_bed_type = config.get_printer_setting(selected_printer.name, "curr_bed_type");
@@ -4344,7 +4394,8 @@ void PresetBundle::load_selections(AppConfig &config, const PresetPreferences& p
             initial_print_profile_name = prefered_print_profile;
 
         const std::vector<std::string>& prefered_filament_profiles = preferred_printer->config.option<ConfigOptionStrings>("default_filament_profile")->values;
-        if ((initial_filament_profile_name.empty() || !initial_filament_profile_name.compare(INLONG_DEFAULT_FILAMENT_PLACEHOLDER)) && (prefered_filament_profiles.size() > 0)) {
+        if (!is_inlong_machine_preset(selected_printer) &&
+            (initial_filament_profile_name.empty() || initial_filament_profile_name == INLONG_DEFAULT_FILAMENT_PLACEHOLDER) && !prefered_filament_profiles.empty()) {
             // Check if preferred filament is visible
             const Preset* preferred_preset = this->filaments.find_preset(prefered_filament_profiles[0], false);
             if (preferred_preset && preferred_preset->is_visible) {
@@ -4360,18 +4411,7 @@ void PresetBundle::load_selections(AppConfig &config, const PresetPreferences& p
 	// sla_prints.select_preset_by_name_strict(initial_sla_print_profile_name);
     // sla_materials.select_preset_by_name_strict(initial_sla_material_profile_name);
 
-    // Load the names of the other filament profiles selected for a multi-material printer.
-    // Load it even if the current printer technology is SLA. The list is restored as saved: the
-    // slot count is independent of the printer's extruder count, so nothing trims it to that.
-    this->filament_presets = { filaments.get_selected_preset_name() };
-    for (unsigned int i = 1; i < 1000; ++ i) {
-        char name[64];
-        sprintf(name, "filament_%02u", i);
-        auto f_name = config.get_printer_setting(initial_printer_profile_name, name);
-        if (f_name.empty())
-            break;
-        this->filament_presets.emplace_back(remove_ini_suffix(f_name));
-    }
+    restore_printer_filament_slots(*this, config, initial_printer_profile_name);
 
     update_filament_count();
 
@@ -4611,6 +4651,14 @@ void PresetBundle::export_selections(AppConfig &config)
 void PresetBundle::set_num_filaments(unsigned int n, std::string new_color)
 {
     unsigned old_filament_count = this->filament_presets.size();
+    if (n < old_filament_count && independent_filament_slots()) {
+        if (n == 0)
+            reset_filament_edits();
+        else if (edited_filament_slot() >= n)
+            edit_filament_slot(0, filament_presets.front());
+        if (m_filament_edits.drafts.size() > n)
+            m_filament_edits.drafts.resize(n);
+    }
     if (n > old_filament_count && old_filament_count != 0) {
         // Copy the last physical filament: mixed slots sit after the physical ones.
         size_t source_slot = old_filament_count - 1;
@@ -4663,6 +4711,16 @@ void PresetBundle::update_num_filaments(unsigned int to_del_flament_id)
 {
     unsigned old_filament_count = this->filament_presets.size();
     assert(to_del_flament_id < old_filament_count);
+    if (independent_filament_slots()) {
+        if (old_filament_count > 1 && edited_filament_slot() == to_del_flament_id) {
+            const size_t keep = to_del_flament_id == 0 ? 1 : 0;
+            edit_filament_slot(keep, filament_presets[keep]);
+        }
+        if (to_del_flament_id < m_filament_edits.drafts.size())
+            m_filament_edits.drafts.erase(m_filament_edits.drafts.begin() + to_del_flament_id);
+        if (m_filament_edits.active != size_t(-1) && m_filament_edits.active > to_del_flament_id)
+            --m_filament_edits.active;
+    }
     filament_presets.erase(filament_presets.begin() + to_del_flament_id);
 
     // update edited_preset
@@ -5976,13 +6034,14 @@ DynamicPrintConfig PresetBundle::full_fff_config(bool apply_extruder, std::optio
     } else {
         // Retrieve filament presets and build a single config object for them.
         // First collect the filament configurations based on the user selection of this->filament_presets.
-        // Here this->filaments.find_preset() and this->filaments.first_visible() return the edited copy of the preset if active.
+        // A preset name identifies the library entry, not the slot that owns an edit.
         std::vector<const DynamicPrintConfig*> filament_configs;
         std::vector<const Preset*> filament_presets;
-        for (const std::string& filament_preset_name : this->filament_presets) {
-            const Preset* preset = this->filaments.find_preset(filament_preset_name, true);
+        for (size_t slot = 0; slot < this->filament_presets.size(); ++slot) {
+            const Preset* preset = this->filaments.find_preset(this->filament_presets[slot], true);
             filament_presets.emplace_back(preset);
-            filament_configs.emplace_back(&(preset->config));
+            const auto *config = filament_config_for_slot(slot);
+            filament_configs.emplace_back(config ? config : &preset->config);
         }
         while (filament_configs.size() < num_filaments) {
             const Preset* preset = &this->filaments.first_visible();
@@ -6005,14 +6064,9 @@ DynamicPrintConfig PresetBundle::full_fff_config(bool apply_extruder, std::optio
 
             const Preset* filament_parent_preset = nullptr;
             if (preset->is_system || preset->is_default) {
-                bool is_selected = this->filaments.get_selected_preset_name() == preset->name;
-                if (is_selected) {
-                    //use the real preset
-                    filament_parent_preset = const_cast<PresetBundle*>(this)->filaments.find_preset(preset->name, false, true);
-                }
-                else {
-                    filament_parent_preset = preset;
-                }
+                // A parked slot can differ from its system preset even when the editor
+                // currently shows another material. Preserve its delta in the 3MF.
+                filament_parent_preset = const_cast<PresetBundle*>(this)->filaments.find_preset(preset->name, false, true);
             }
             else if (!filament_inherits.empty())
                 filament_parent_preset =  const_cast<PresetBundle*>(this)->filaments.find_preset(filament_inherits, false, true);
@@ -6302,6 +6356,7 @@ std::optional<PresetBundle::Selection> PresetBundle::selection() const
     if (!capture(this->prints, selection.prints) || !capture(this->filaments, selection.filaments) || !capture(this->printers, selection.printers))
         return std::nullopt;
     selection.filament_presets    = this->filament_presets;
+    selection.filament_edits      = this->m_filament_edits;
     selection.project_config      = this->project_config;
     selection.extruder_ams_counts = this->extruder_ams_counts;
     return selection;
@@ -6327,6 +6382,7 @@ void PresetBundle::restore_selection(const Selection &selection)
     this->update_multi_material_filament_presets();
     // Last, as update_multi_material_filament_presets() resizes filament_presets and the flush data in project_config.
     this->filament_presets    = selection.filament_presets;
+    this->m_filament_edits    = selection.filament_edits;
     this->project_config      = selection.project_config;
     this->extruder_ams_counts = selection.extruder_ams_counts;
 }
@@ -6507,6 +6563,7 @@ void PresetBundle::convert_filament_preset_name(const std::string &machine_name,
 // is_external == false on if called from ConfigWizard
 void PresetBundle::load_config_file_config(const std::string &name_or_path, bool is_external, DynamicPrintConfig &&config, Semver file_version, bool selected, PublishedConfig *published_config)
 {
+    reset_filament_edits();
     PrinterTechnology printer_technology = Preset::printer_technology(config);
 
     // A "published" 3MF project keeps the user's currently-selected presets and overlays only
@@ -9164,6 +9221,119 @@ std::vector<std::string> PresetBundle::export_current_configs(const std::string 
     return result;
 }
 
+bool PresetBundle::independent_filament_slots() const
+{
+    return !filament_presets.empty() && printers.get_edited_preset().printer_technology() == ptFFF &&
+           is_inlong_machine_preset(printers.get_edited_preset());
+}
+
+size_t PresetBundle::edited_filament_slot() const
+{
+    const auto &name = filaments.get_edited_preset().name;
+    if (m_filament_edits.active != size_t(-1)) {
+        const size_t slot = m_filament_edits.active;
+        return slot < filament_presets.size() && filament_presets[slot] == name ? slot : size_t(-1);
+    }
+    // A freshly opened project loads slot zero into the editor. Only one slot
+    // can own that copy, even if both tools started with the same material.
+    const auto it = std::find(filament_presets.begin(), filament_presets.end(), name);
+    return it == filament_presets.end() ? size_t(-1) : size_t(it - filament_presets.begin());
+}
+
+const PresetBundle::FilamentEdits::Draft *PresetBundle::filament_draft(size_t slot) const
+{
+    if (slot >= m_filament_edits.drafts.size() || slot >= filament_presets.size())
+        return nullptr;
+    const auto &drafts = m_filament_edits.drafts[slot];
+    const auto it = drafts.find(filament_presets[slot]);
+    return it == drafts.end() ? nullptr : &it->second;
+}
+
+bool PresetBundle::edit_filament_slot(size_t slot, const std::string &name)
+{
+    if (!independent_filament_slots() || slot >= filament_presets.size())
+        return false;
+    const std::string next = filaments.canonical_preset_name(name);
+    const auto target = filaments.find_preset_internal(next);
+    if (target == filaments.m_presets.end() || target->name != next ||
+        (!target->is_visible && filament_presets[slot] != target->name))
+        return false;
+
+    const size_t previous = edited_filament_slot();
+    if (slot == previous && filament_presets[slot] == target->name) {
+        m_filament_edits.active = slot;
+        return true;
+    }
+
+    auto &drafts = m_filament_edits.drafts;
+    drafts.resize(filament_presets.size());
+    if (previous != size_t(-1) && (filaments.current_is_dirty() || filaments.saved_is_dirty()))
+        drafts[previous][filament_presets[previous]] = {filaments.get_edited_preset().config, filaments.m_saved_preset.config};
+
+    // Force a fresh editor copy even if only the slot changed. Do not run the
+    // library-wide save/discard/transfer dialog for a project slot switch.
+    filaments.select_preset(target - filaments.m_presets.begin());
+    filament_presets[slot] = next;
+    m_filament_edits.active = slot;
+    if (auto it = drafts[slot].find(next); it != drafts[slot].end()) {
+        filaments.get_edited_preset().config = std::move(it->second.edited);
+        filaments.m_saved_preset.config = std::move(it->second.saved);
+        drafts[slot].erase(it);
+        filaments.update_dirty();
+    }
+    return true;
+}
+
+const DynamicPrintConfig *PresetBundle::filament_config_for_slot(size_t slot) const
+{
+    if (slot >= filament_presets.size())
+        return nullptr;
+    const bool inactive = independent_filament_slots() && slot != edited_filament_slot();
+    if (inactive) {
+        if (const auto *draft = filament_draft(slot))
+            return &draft->edited;
+    }
+    const Preset *preset = const_cast<PresetCollection&>(filaments).find_preset(filament_presets[slot], false, inactive);
+    return preset ? &preset->config : nullptr;
+}
+
+bool PresetBundle::filament_slot_dirty(size_t slot) const
+{
+    if (slot >= filament_presets.size())
+        return false;
+    if (const auto *draft = filament_draft(slot)) {
+        const auto *base = const_cast<PresetCollection&>(filaments).find_preset(filament_presets[slot], false, true);
+        return base && draft->edited != base->config;
+    }
+    return slot == edited_filament_slot() && filaments.get_edited_preset().is_dirty;
+}
+
+bool PresetBundle::has_unsaved_filament_drafts() const
+{
+    for (size_t i = 0; i < m_filament_edits.drafts.size(); ++i)
+        if (const auto *draft = filament_draft(i); draft && draft->edited != draft->saved)
+            return true;
+    return false;
+}
+
+void PresetBundle::mark_filament_drafts_saved()
+{
+    for (size_t i = 0; i < m_filament_edits.drafts.size() && i < filament_presets.size(); ++i) {
+        auto &drafts = m_filament_edits.drafts[i];
+        if (auto it = drafts.find(filament_presets[i]); it != drafts.end())
+            it->second.saved = it->second.edited;
+    }
+}
+
+void PresetBundle::reset_filament_edits()
+{
+    if (m_filament_edits.active != size_t(-1) && filaments.get_selected_idx() != size_t(-1)) {
+        filaments.discard_current_changes();
+        filaments.update_saved_preset_from_current_preset();
+    }
+    m_filament_edits = {};
+}
+
 // Set the filament preset name. As the name could come from the UI selection box,
 // an optional "(modified)" suffix will be removed from the filament name.
 void PresetBundle::set_filament_preset(size_t idx, const std::string &name)
@@ -9172,7 +9342,21 @@ void PresetBundle::set_filament_preset(size_t idx, const std::string &name)
         BOOST_LOG_TRIVIAL(warning) << boost::format("Warning: set_filament_preset out of range %1% - %2%") % idx % filament_presets.size();
         return;
     }
-    filament_presets[idx] = Preset::remove_suffix_modified(name);
+    const auto next = Preset::remove_suffix_modified(name);
+    if (independent_filament_slots() && next != filament_presets[idx]) {
+        // Do not let a new same-name assignment steal the editor from a later slot.
+        if (m_filament_edits.active == size_t(-1))
+            m_filament_edits.active = edited_filament_slot();
+        // After Save As the collection has already selected the new preset.
+        if (idx == m_filament_edits.active && next == filaments.get_edited_preset().name) {
+            if (idx < m_filament_edits.drafts.size())
+                m_filament_edits.drafts[idx].erase(next);
+        } else if (filament_presets.size() == 1 || idx == edited_filament_slot()) {
+            edit_filament_slot(idx, next);
+            return;
+        }
+    }
+    filament_presets[idx] = next;
 }
 
 void PresetBundle::set_default_suppressed(bool default_suppressed)

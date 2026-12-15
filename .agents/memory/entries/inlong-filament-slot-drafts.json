@@ -1,0 +1,96 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "inlong-filament-slot-drafts",
+  "key": "inlong-filament-slot-identity",
+  "type": "fact",
+  "conclusion": "For INLONG and Infinity3DP FFF printers, the slot owns the live filament editor. Inactive edits and their saved baselines are indexed by project slot and canonical material preset. Resolve a slot's settings through PresetBundle::filament_config_for_slot. A name-only find_preset can return the active edited copy for both tools. Both filament picks and settings tab changes must preserve the other slot. Save As binds the new preset to the edited slot. Project exports retain the deltas for the currently assigned materials, not inactive alternative materials.",
+  "scope": "InlongSlicer desktop material selection, project settings and FFF slicing for INLONG and Infinity3DP",
+  "modules": [
+    "PresetBundle",
+    "Plater",
+    "Tab",
+    "PresetComboBoxes",
+    "PresetTools"
+  ],
+  "tags": [
+    "filament",
+    "slot",
+    "draft",
+    "3mf"
+  ],
+  "files": [
+    "src/libslic3r/PresetBundle.cpp",
+    "src/libslic3r/PresetBundle.hpp",
+    "src/slic3r/GUI/GUI_App.cpp",
+    "src/slic3r/GUI/Mcp/Tools/PresetTools.cpp",
+    "src/slic3r/GUI/Plater.cpp",
+    "src/slic3r/GUI/PresetComboBoxes.cpp",
+    "src/slic3r/GUI/Tab.cpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PresetBundle.cpp",
+      "sha256": "48a93199b21d3681d8abcec6caebffe897fe17e93f97dd6d027740d41e512667",
+      "commit": "Reviewed checkout based on 0533af433fead388601d5ed8418e2ec2d1631600",
+      "locator": "edit_filament_slot, set_filament_preset, full_fff_config, save_changes_for_preset"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PresetBundle.hpp",
+      "sha256": "6354251e414ba2b7cf8d641d58126784d0c738b99d9e719c6eb2c83af1c4d258",
+      "commit": "Reviewed checkout based on 0533af433fead388601d5ed8418e2ec2d1631600",
+      "locator": "FilamentEdits and Selection"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/GUI_App.cpp",
+      "sha256": "da6043db7b16ec4da783485f432d159d24a53b4603aa30144c0e71fca5548a52",
+      "commit": "Reviewed checkout based on 0533af433fead388601d5ed8418e2ec2d1631600",
+      "locator": "is_soluble_filament and is_support_filament"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Mcp/Tools/PresetTools.cpp",
+      "sha256": "981edef013bad9a5a3935facd03b26f66c755373e0e5ec032e4bb7523bed05fc",
+      "commit": "Reviewed checkout based on 0533af433fead388601d5ed8418e2ec2d1631600",
+      "locator": "resolve_target and edit_filament_slot"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Plater.cpp",
+      "sha256": "bde2866b1991ed3b14ebf49298c1cec9015a99bb020ca26ba52b3e485a870962",
+      "commit": "Reviewed checkout based on 0533af433fead388601d5ed8418e2ec2d1631600",
+      "locator": "filament_preset_picked and Sidebar::update_presets"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/PresetComboBoxes.cpp",
+      "sha256": "d08db78b8730db27056dc5b197a85386df70c1eca467f21205cd4ad2d292f7d6",
+      "commit": "Reviewed checkout based on 0533af433fead388601d5ed8418e2ec2d1631600",
+      "locator": "switch_to_tab and get_preset_name"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Tab.cpp",
+      "sha256": "e58d7d36b74b7b6a89e0be67b5c3eb20166f46053fd6889e7d3ad40ec4130b8a",
+      "commit": "Reviewed checkout based on 0533af433fead388601d5ed8418e2ec2d1631600",
+      "locator": "create_preset_tab and save_preset"
+    }
+  ],
+  "verified_utc": "2026-12-15T11:39:42.1488532Z",
+  "verification": {
+    "method": "Reproduce an edit leaking into the other slot. Link a native regression harness against the rebuilt Release library. Compare the machine and filament catalogs against full_config with and without nozzle mapping. Run desktop replays for sidebar and editor selection, Save As, slicing, project reopening and G-code export.",
+    "summary": "The earlier build yielded 303/303 on a T0-only change from 300/300. All 8470 compatible single and ordered dual choices passed the rebuilt core matrix. Release desktop replays checked 926 compatible machine-material pairs. A two-object file with the same material in both slots produced M109 targets of 303 for T0 and 293 for T1, retained on 3MF reload.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-15T11:39:42.1522969Z"
+  },
+  "status": "active",
+  "supersedes": [],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

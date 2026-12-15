@@ -433,7 +433,12 @@ wxString PresetComboBox::get_tooltip(const Preset &preset)
     if (m_type == Preset::TYPE_FILAMENT) {
         const DynamicConfig* config = &preset.config;
         Tab* tab = wxGetApp().get_tab(m_type);
-        if (tab && tab->current_preset_is_dirty() && tab->get_presets()->get_selected_preset().name == preset.name) {
+        if (m_preset_bundle && m_preset_bundle->independent_filament_slots() && m_filament_idx >= 0 &&
+            size_t(m_filament_idx) < m_preset_bundle->filament_presets.size() &&
+            m_preset_bundle->filament_presets[m_filament_idx] == preset.name) {
+            if (const auto *slot_config = m_preset_bundle->filament_config_for_slot(m_filament_idx))
+                config = slot_config;
+        } else if (tab && tab->current_preset_is_dirty() && tab->get_presets()->get_selected_preset().name == preset.name) {
             config = tab->get_config();
         }
 
@@ -1152,18 +1157,22 @@ bool PlaterPresetComboBox::switch_to_tab(bool show_tab)
     if (!tab)
         return false;
 
-    const Preset* selected_filament_preset = nullptr;
     if (m_type == Preset::TYPE_FILAMENT)
     {
-        // Reload the editor only when it has a different preset open than this slot.
-        const std::string& slot_preset_name = wxGetApp().preset_bundle->filament_presets[m_filament_idx];
-        if (slot_preset_name != wxGetApp().preset_bundle->filaments.get_selected_preset_name())
-        {
-            if (!wxGetApp().get_tab(m_type)->select_preset(slot_preset_name))
+        auto &bundle = *wxGetApp().preset_bundle;
+        if (m_filament_idx < 0 || size_t(m_filament_idx) >= bundle.filament_presets.size())
+            return false;
+        const std::string slot_preset_name = bundle.filament_presets[m_filament_idx];
+        if (bundle.independent_filament_slots()) {
+            if (!bundle.edit_filament_slot(m_filament_idx, slot_preset_name))
                 return false;
+            tab->get_combo_box()->set_filament_idx(m_filament_idx);
+            tab->load_current_preset();
+        } else {
+            if (slot_preset_name != bundle.filaments.get_selected_preset_name() && !tab->select_preset(slot_preset_name))
+                return false;
+            tab->get_combo_box()->set_filament_idx(m_filament_idx);
         }
-        // Bind the editor to this slot even when its preset is already open.
-        wxGetApp().get_tab(m_type)->get_combo_box()->set_filament_idx(m_filament_idx);
     }
     if (!show_tab)
         return true;
@@ -1247,6 +1256,12 @@ void PlaterPresetComboBox::show_edit_menu()
 
 wxString PlaterPresetComboBox::get_preset_name(const Preset& preset)
 {
+    if (m_type == Preset::TYPE_FILAMENT && m_preset_bundle && m_preset_bundle->independent_filament_slots()) {
+        const auto &slots = m_preset_bundle->filament_presets;
+        const bool dirty = size_t(m_filament_idx) < slots.size() && slots[m_filament_idx] == preset.name &&
+                           m_preset_bundle->filament_slot_dirty(m_filament_idx);
+        return from_u8((dirty ? Preset::suffix_modified() : "") + (preset.alias.empty() ? preset.name : preset.alias));
+    }
     return from_u8(preset.label(false));
 }
 

@@ -10677,15 +10677,9 @@ void GUI_App::start_download(std::string url)
 
 bool is_soluble_filament(int extruder_id)
 {
-    auto &filament_presets = Slic3r::GUI::wxGetApp().preset_bundle->filament_presets;
-    auto &filaments        = Slic3r::GUI::wxGetApp().preset_bundle->filaments;
-
-    if (extruder_id >= filament_presets.size()) return false;
-
-    Slic3r::Preset *filament = filaments.find_preset(filament_presets[extruder_id]);
-    if (filament == nullptr) return false;
-
-    Slic3r::ConfigOptionBools *support_option = dynamic_cast<Slic3r::ConfigOptionBools *>(filament->config.option("filament_soluble"));
+    const auto *config = wxGetApp().preset_bundle->filament_config_for_slot(extruder_id);
+    if (!config) return false;
+    const auto *support_option = config->option<ConfigOptionBools>("filament_soluble");
     if (support_option == nullptr) return false;
 
     return support_option->get_at(0);
@@ -10713,17 +10707,10 @@ bool has_filaments(const std::vector<std::string>& model_filaments) {
 
 bool is_support_filament(int extruder_id, bool strict_check)
 {
-    auto &filament_presets = Slic3r::GUI::wxGetApp().preset_bundle->filament_presets;
-    auto &filaments        = Slic3r::GUI::wxGetApp().preset_bundle->filaments;
-
-    if (extruder_id >= filament_presets.size()) return false;
-
-    Slic3r::Preset *filament = filaments.find_preset(filament_presets[extruder_id]);
-    if (filament == nullptr) return false;
-
-    std::string filament_type = filament->config.option<ConfigOptionStrings>("filament_type")->values[0];
-
-    Slic3r::ConfigOptionBools *support_option = dynamic_cast<Slic3r::ConfigOptionBools *>(filament->config.option("filament_is_support"));
+    const auto *config = wxGetApp().preset_bundle->filament_config_for_slot(extruder_id);
+    if (!config) return false;
+    const std::string &filament_type = config->opt_string("filament_type", 0);
+    const auto *support_option = config->option<ConfigOptionBools>("filament_is_support");
 
     if(!strict_check &&(filament_type == "PETG" || filament_type == "PLA")) {
         std::vector<std::string> model_filaments;

@@ -58,64 +58,64 @@
 	"machine_end_gcode": "M400\nG92 E1\nG1 E-0.2 F300\nG1 X0 Y0 F7500\nG28 Z\nM104 S0\nM140 S0\nM84\nM710 S200\n",
 	"machine_load_filament_time": "20",
 	"machine_max_acceleration_e": [
-		"8000",
-		"8000"
+		"10000",
+		"10000"
 	],
 	"machine_max_acceleration_extruding": [
-		"8000",
-		"8000"
+		"10000",
+		"10000"
 	],
 	"machine_max_acceleration_retracting": [
-		"8000",
-		"8000"
+		"10000",
+		"10000"
 	],
 	"machine_max_acceleration_travel": [
 		"5000",
 		"5000"
 	],
 	"machine_max_acceleration_x": [
-		"5000",
-		"5000"
+		"10000",
+		"10000"
 	],
 	"machine_max_acceleration_y": [
-		"5000",
-		"5000"
+		"10000",
+		"10000"
 	],
 	"machine_max_acceleration_z": [
-		"500",
-		"500"
+		"1000",
+		"1000"
 	],
 	"machine_max_jerk_e": [
 		"5",
 		"5"
 	],
 	"machine_max_jerk_x": [
-		"7",
-		"7"
+		"12",
+		"12"
 	],
 	"machine_max_jerk_y": [
-		"7",
-		"7"
+		"12",
+		"12"
 	],
 	"machine_max_jerk_z": [
 		"5",
 		"5"
 	],
 	"machine_max_speed_e": [
-		"60",
-		"60"
+		"80",
+		"80"
 	],
 	"machine_max_speed_x": [
-		"500",
-		"500"
+		"1000",
+		"1000"
 	],
 	"machine_max_speed_y": [
-		"500",
-		"500"
+		"1000",
+		"1000"
 	],
 	"machine_max_speed_z": [
-		"30",
-		"30"
+		"100",
+		"100"
 	],
 	"machine_min_extruding_rate": [
 		"0"
@@ -131,7 +131,7 @@
 	"max_layer_height": [
 		"0.3"
 	],
-	"max_resonance_avoidance_speed": "80",
+	"max_resonance_avoidance_speed": "60",
 	"min_layer_height": [
 		"0.05"
 	],

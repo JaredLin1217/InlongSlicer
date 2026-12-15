@@ -640,14 +640,14 @@ ConfigTarget resolve_target(const json& args, bool for_write)
         // slot has no filament tab of its own.
         if (const std::optional<Ops::Refusal> refusal = Ops::mixed_slot_refusal(slot))
             throw refused(*refusal);
-        const std::string& name = bundle.filament_presets[size_t(slot - 1)];
         if (for_write)
             edit_filament_slot(slot);
-        t.edited = bundle.filaments.get_edited_preset().name == name;
-        t.preset = t.edited ? &bundle.filaments.get_edited_preset() : bundle.filaments.find_preset(name);
-        if (t.preset == nullptr)
+        const std::string& name = bundle.filament_presets[size_t(slot - 1)];
+        t.config = bundle.filament_config_for_slot(slot - 1);
+        t.edited = t.config == &bundle.filaments.get_edited_preset().config;
+        t.preset = t.edited ? &bundle.filaments.get_edited_preset() : bundle.filaments.find_preset(name, false, true);
+        if (t.preset == nullptr || t.config == nullptr)
             throw ToolFailure("Filament slot " + std::to_string(slot) + " has no preset");
-        t.config = &t.preset->config;
         return t;
     }
     t.edited = true;
@@ -1703,9 +1703,14 @@ json changed_settings(const DynamicPrintConfig& before, const DynamicPrintConfig
 std::string edit_filament_slot(int slot)
 {
     PresetBundle&      bundle = *wxGetApp().preset_bundle;
-    const std::string& name   = bundle.filament_presets[size_t(slot - 1)];
+    const std::string  name   = bundle.filament_presets[size_t(slot - 1)];
     const std::string  before = bundle.filaments.get_edited_preset().name;
     Tab*               tab    = wxGetApp().get_tab(Preset::TYPE_FILAMENT);
+    if (bundle.independent_filament_slots()) {
+        if (!wxGetApp().plater()->sidebar().load_filament_in_tab(slot - 1))
+            throw ToolFailure("Cannot edit filament slot " + std::to_string(slot));
+        return before == name ? std::string() : before;
+    }
     if (tab == nullptr || before == name)
         return {};
     // The filament tab edits one preset at a time; the normal switch asks about its unsaved changes.
@@ -2170,7 +2175,8 @@ void register_preset_tools(CommandCatalog& catalog)
         "preset_save", L("Save a preset"),
         "Save the printer, process or filament preset being edited, with its unsaved changes, as a preset called name, "
         "which is then selected: what the tab's Save button does through its dialog. A filament is `filament_slot`'s "
-        "(default 1), and every slot using the old preset takes the new one. Replacing another existing preset needs "
+        "(default 1). On INLONG and Infinity3DP, Save As assigns the new preset to that slot only. Other printers "
+        "update all slots using the old preset. Replacing another existing preset needs "
         "overwrite (pass it in replays and scripts meant to be rerun). Reply: saved, selected, user, project, inherits, "
         "`filament_slots`. A "
         "temperature warning or an unsaved-changes prompt makes it `blocked_by_dialog`. To keep only some edits, `settings_set "

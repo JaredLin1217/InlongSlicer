@@ -206,6 +206,17 @@ struct PublishedConfig
 // Bundle of Print + Filament + Printer presets.
 class PresetBundle
 {
+    // The editor owns the live copy. Inactive edits belong to a project slot and
+    // material, never to the shared library preset.
+    struct FilamentEdits {
+        struct Draft {
+            DynamicPrintConfig edited;
+            DynamicPrintConfig saved;
+        };
+        size_t active = size_t(-1);
+        std::vector<std::map<std::string, Draft>> drafts;
+    };
+
 public:
     // ---- Per-vendor preset cache --------------------------------------------
     // One cache file per vendor (plus the Inlong filament library), stamped with
@@ -395,6 +406,7 @@ public:
         };
         Collection                      prints, filaments, printers;
         std::vector<std::string>        filament_presets;
+        FilamentEdits                   filament_edits;
         DynamicPrintConfig              project_config;
         std::vector<std::map<int, int>> extruder_ams_counts;
     };
@@ -628,6 +640,13 @@ public:
     // Set the filament preset name. As the name could come from the UI selection box,
     // an optional "(modified)" suffix will be removed from the filament name.
     void                        set_filament_preset(size_t idx, const std::string &name);
+    bool                        independent_filament_slots() const;
+    bool                        edit_filament_slot(size_t slot, const std::string &name);
+    const DynamicPrintConfig*   filament_config_for_slot(size_t slot) const;
+    bool                        filament_slot_dirty(size_t slot) const;
+    bool                        has_unsaved_filament_drafts() const;
+    void                        mark_filament_drafts_saved();
+    void                        reset_filament_edits();
 
     // Read out the number of extruders from an active printer preset,
     // update size and content of filament_presets.
@@ -712,6 +731,10 @@ public:
     std::vector<std::string>    merge_presets(PresetBundle &&other);
 
 private:
+    FilamentEdits m_filament_edits;
+    size_t edited_filament_slot() const;
+    const FilamentEdits::Draft *filament_draft(size_t slot) const;
+
     // Load one vendor from the preset cache installed in `dir`, judged against
     // the vendor profile there. False, with this bundle left clean, when there
     // is no usable cache and the vendor has to be parsed. This is how
