@@ -130,11 +130,11 @@
 	"max_layer_height": [
 		"0.45"
 	],
-	"max_resonance_avoidance_speed": "120",
+	"max_resonance_avoidance_speed": "80",
 	"min_layer_height": [
 		"0.05"
 	],
-	"min_resonance_avoidance_speed": "70",
+	"min_resonance_avoidance_speed": "45",
 	"nozzle_diameter": [
 		"0.6",
 		"0.6"
@@ -146,7 +146,7 @@
 	"parking_pos_retraction": "20",
 	"pellet_modded_printer": "0",
 	"preferred_orientation": "0",
-	"resonance_avoidance": "0",
+	"resonance_avoidance": "1",
 	"printable_height": "600",
 	"printer_variant": "0.6",
 	"printhost_authorization_type": "key",

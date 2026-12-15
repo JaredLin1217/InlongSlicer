@@ -165,10 +165,12 @@
 		"0.3",
 		"0.3"
 	],
+	"max_resonance_avoidance_speed": "80",
 	"min_layer_height": [
 		"0.05",
 		"0.05"
 	],
+	"min_resonance_avoidance_speed": "45",
 	"nozzle_diameter": [
 		"0.4",
 		"0.4"
@@ -198,6 +200,7 @@
 	"printhost_ssl_ignore_revoke": "0",
 	"printing_by_object_gcode": "",
 	"purge_in_prime_tower": "1",
+	"resonance_avoidance": "1",
 	"retract_before_wipe": [
 		"0%",
 		"0%"

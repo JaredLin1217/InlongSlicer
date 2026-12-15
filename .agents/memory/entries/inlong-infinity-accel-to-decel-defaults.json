@@ -1,0 +1,209 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "inlong-infinity-accel-to-decel-defaults",
+  "key": "inlong-infinity-process-line-widths",
+  "type": "fact",
+  "conclusion": "The INLONG and _Infinity3DP common machine presets enable resonance avoidance from 45 to 80 mm/s. Common processes request outer and inner wall speeds of 45 and 60 mm/s, accelerations of 800 and 1500 mm/s², and travel acceleration of 3500 mm/s². Keep accel_to_decel enabled at 35%. For Klipper this gives ACCEL_TO_DECEL at 35% of acceleration and MINIMUM_CRUISE_RATIO at 0.65. Marlin uses M204 without the Klipper parameters. Preserve device limits. SC12060 limits travel to 3000 mm/s². Nine quality widths including bridge_line_width stay at 100% of the nozzle diameter. Overhang flow is 1.03 and the other visible wall and surface flow ratios are 1. These apply alongside the existing print and material flow multipliers. Increment the vendor bundle versions to trigger resource updates on startup. Release uses a junction and Inlong Only has its own resource copy. Preserve user overrides. Compare the inherited settings and G-code moves separately.",
+  "scope": "bundled-process-profiles",
+  "modules": [
+    "PresetBundle",
+    "Profiles"
+  ],
+  "tags": [
+    "process",
+    "profile",
+    "machine",
+    "resonance",
+    "line-width",
+    "flow"
+  ],
+  "files": [
+    "resources/profiles/INLONG.json",
+    "resources/profiles/INLONG/machine/SC12060_common.json",
+    "resources/profiles/INLONG/machine/Vulcan1200_common.json",
+    "resources/profiles/INLONG/machine/Vulcan600_common.json",
+    "resources/profiles/INLONG/process/process_common.json",
+    "resources/profiles/INLONG/process/sc_process_common.json",
+    "resources/profiles/_Infinity3DP.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX DUO common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X1 common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 DUO common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X3 common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X600HD common.json",
+    "resources/profiles/_Infinity3DP/process/IXBOX_DUO_common.json",
+    "resources/profiles/_Infinity3DP/process/IXBOX_common.json",
+    "resources/profiles/_Infinity3DP/process/X1_common.json",
+    "resources/profiles/_Infinity3DP/process/X2_DUO_common.json",
+    "resources/profiles/_Infinity3DP/process/X2_common.json",
+    "resources/profiles/_Infinity3DP/process/X3_common.json",
+    "resources/profiles/_Infinity3DP/process/X600HD_common.json"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG.json",
+      "sha256": "12bf8957dc38be4bb313322c268e487837b92f5be934e6dafd3fca169d8238b4",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "version"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/machine/SC12060_common.json",
+      "sha256": "af492bbcd5ca866049ce90ede9fcd884a999323784bad52c8e875d596bc5f5f5",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/machine/Vulcan1200_common.json",
+      "sha256": "80233939ba200df35e10a7bfdbebc069b5bc31701e6cde1d348b71a38640e64a",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/machine/Vulcan600_common.json",
+      "sha256": "b6cf95f2498de9e620d8596502a8ff394ea7cc901730a032159ee204918e77fd",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/process/process_common.json",
+      "sha256": "1bd3d1a788e0adea6c63a738d57a7c6a7abc1826f50bfd5e891ae79155a093c7",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "accel_to_decel_factor, speed, acceleration, line width and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/process/sc_process_common.json",
+      "sha256": "1841e6380766a86d81bc15b51bfbc0d76451c238d5a9ed3fac0e77f313881aba",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "accel_to_decel_factor, speed, acceleration, line width and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP.json",
+      "sha256": "918b787865121e70c596c36a1a371e6c406a4b5f2b14049c3b8416f5e0ff5b15",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "version"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX DUO common.json",
+      "sha256": "a6c05f27d7b897898e69fd0acb030eb430d0c6db39e1cb98f078352fba0f1e58",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX common.json",
+      "sha256": "0d7189e0e1c429eb5385ccb8c5650c66c021d8c7c6268e8b591fcbd00b250f0b",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X1 common.json",
+      "sha256": "b916e30b1821b158227b2d8aa748951e959606492b1a8c4531e1bef636eb9726",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 DUO common.json",
+      "sha256": "1898f74dd5ac0d5474d636091a517649b9ca9aa59e3a944d2da83038ac2eb813",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 common.json",
+      "sha256": "c5cfdea8ebc94a5c6ae126ad859da649147ccb8272a57d98db2c949a78157069",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X3 common.json",
+      "sha256": "9622aa0f97931ba96bab29798964dda4d2c6b52c7db81ab847185c757a465196",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X600HD common.json",
+      "sha256": "bc3e94f83f8a668476c5cc91a3c023f5836c8ac18e33dc4ebc0950b197855fd9",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/IXBOX_DUO_common.json",
+      "sha256": "20e7f8e723275de780c92292bc510b393a9d84f8304b8e7957381776df586ca3",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "accel_to_decel_factor, speed, acceleration, line width and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/IXBOX_common.json",
+      "sha256": "80b805e2905b2e088deed9ffc5603887af23e1eba564a9158c30fdb7ffeccf38",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "accel_to_decel_factor, speed, acceleration, line width and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X1_common.json",
+      "sha256": "e6198fb56c2bc55e0c41c06941a610a4e802e909b1f4470c3144f51058a97cde",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "accel_to_decel_factor, speed, acceleration, line width and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X2_DUO_common.json",
+      "sha256": "a99651a7ccb7a082d29f21ebd54a3f5978c3edb91eb5bb8421a310d6ebbefa1b",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "accel_to_decel_factor, speed, acceleration, line width and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X2_common.json",
+      "sha256": "c7cd3a8972dd4641e4048173209984efe3df41b33342bd62fdd3257d2ebada3c",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "accel_to_decel_factor, speed, acceleration, line width and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X3_common.json",
+      "sha256": "1bcff19d976fff61a63d00582d87422f960ecfc166699720a787a286dc4bff60",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "accel_to_decel_factor, speed, acceleration, line width and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X600HD_common.json",
+      "sha256": "6d7c3303177b3a81dff39cb7fc3d58ee98c1670dd28ce976285266a43368751d",
+      "commit": "Local product changes based on 248618491687e5df8f3f3a28f83fa65f1fc4f9ee",
+      "locator": "accel_to_decel_factor, speed, acceleration, line width and flow"
+    }
+  ],
+  "verified_utc": "2026-12-15T02:14:32.981987+00:00",
+  "verification": {
+    "method": "Checked strict profile format, version increments, resolved machine and process defaults, original flow and width values, and long deposited straight moves after the first layer in both builds.",
+    "summary": "Verified 252 supported combinations. The Release and Inlong Only runs each passed 72 gauge slices covering 63 nozzle variants and 37 processes. Every pair matched apart from the generation header. In each build all 20021 Klipper acceleration commands used the new ratio. Compared with the same gauges at 50%, the 58 Marlin cases retained identical motion and the 14 Klipper cases changed only the acceleration ratio arguments in motion commands. This checks commands only and makes no claim about vibration reduction on hardware.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-15T02:14:32.981987+00:00"
+  },
+  "status": "active",
+  "supersedes": [
+    "inlong-infinity-motion-and-wall-defaults"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}
