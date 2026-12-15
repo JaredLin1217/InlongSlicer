@@ -1,0 +1,211 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "inlong-infinity-overhang-flow",
+  "key": "inlong-infinity-process-line-widths",
+  "type": "fact",
+  "conclusion": "For INLONG and _Infinity3DP the nine common processes specify tree_support_wall_seam_gap at -5% of support nozzle diameter. This adds extrusion past the start of an organic support wall. Keep model seam_gap at -2% and support_contact_wall_overlap at 20% of contact line width. Increase both vendor versions for resource updates. Release links to resources and Inlong Only ships a copy. Preserve user overrides. Keep nine line widths at 100%, set_other_flow_ratios enabled, overhang_flow_ratio at 1.1 and other visible wall and surface ratios at 1 in addition to material and process multipliers. This parameter scales Overhang wall extrusion separately from bridge and support paths. Resonance avoidance is enabled at 45 to 80 mm/s. Outer and inner wall speeds are 45 and 60 mm/s with accelerations 800 and 1500 mm/s². Travel requests 3500 mm/s² subject to device limits such as 3000 on SC12060. The 35% acceleration to deceleration setting yields 0.65 minimum cruise ratio on Klipper. Marlin uses M204.",
+  "scope": "bundled-process-profiles",
+  "modules": [
+    "PresetBundle",
+    "Profiles"
+  ],
+  "tags": [
+    "process",
+    "profile",
+    "machine",
+    "resonance",
+    "line-width",
+    "flow",
+    "support",
+    "seam"
+  ],
+  "files": [
+    "resources/profiles/INLONG.json",
+    "resources/profiles/INLONG/machine/SC12060_common.json",
+    "resources/profiles/INLONG/machine/Vulcan1200_common.json",
+    "resources/profiles/INLONG/machine/Vulcan600_common.json",
+    "resources/profiles/INLONG/process/process_common.json",
+    "resources/profiles/INLONG/process/sc_process_common.json",
+    "resources/profiles/_Infinity3DP.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX DUO common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X1 common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 DUO common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X3 common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X600HD common.json",
+    "resources/profiles/_Infinity3DP/process/IXBOX_DUO_common.json",
+    "resources/profiles/_Infinity3DP/process/IXBOX_common.json",
+    "resources/profiles/_Infinity3DP/process/X1_common.json",
+    "resources/profiles/_Infinity3DP/process/X2_DUO_common.json",
+    "resources/profiles/_Infinity3DP/process/X2_common.json",
+    "resources/profiles/_Infinity3DP/process/X3_common.json",
+    "resources/profiles/_Infinity3DP/process/X600HD_common.json"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG.json",
+      "sha256": "701469e82955966ab88c491c289d926d48db05435e51b50dc7821e9fb6b86911",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "version"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/machine/SC12060_common.json",
+      "sha256": "af492bbcd5ca866049ce90ede9fcd884a999323784bad52c8e875d596bc5f5f5",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/machine/Vulcan1200_common.json",
+      "sha256": "80233939ba200df35e10a7bfdbebc069b5bc31701e6cde1d348b71a38640e64a",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/machine/Vulcan600_common.json",
+      "sha256": "b6cf95f2498de9e620d8596502a8ff394ea7cc901730a032159ee204918e77fd",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/process/process_common.json",
+      "sha256": "67530136b537a371e8f00ad7329b2dec817f88419ea5d2557b6cc354b37b4840",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/process/sc_process_common.json",
+      "sha256": "8afb32f4f77a34c6aef520446303822c41bdf8d1e78b8fe29002bf5d9216bf70",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP.json",
+      "sha256": "346857ae0cc5003339a38f81b444c3d8610fcedc59ab14a8f9110e141f79341e",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "version"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX DUO common.json",
+      "sha256": "a6c05f27d7b897898e69fd0acb030eb430d0c6db39e1cb98f078352fba0f1e58",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX common.json",
+      "sha256": "0d7189e0e1c429eb5385ccb8c5650c66c021d8c7c6268e8b591fcbd00b250f0b",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X1 common.json",
+      "sha256": "b916e30b1821b158227b2d8aa748951e959606492b1a8c4531e1bef636eb9726",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 DUO common.json",
+      "sha256": "1898f74dd5ac0d5474d636091a517649b9ca9aa59e3a944d2da83038ac2eb813",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 common.json",
+      "sha256": "c5cfdea8ebc94a5c6ae126ad859da649147ccb8272a57d98db2c949a78157069",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X3 common.json",
+      "sha256": "9622aa0f97931ba96bab29798964dda4d2c6b52c7db81ab847185c757a465196",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X600HD common.json",
+      "sha256": "bc3e94f83f8a668476c5cc91a3c023f5836c8ac18e33dc4ebc0950b197855fd9",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "resonance_avoidance and speed limits"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/IXBOX_DUO_common.json",
+      "sha256": "11515a87b7bcec942b846ea2d2af459e501c8b86898386a52c907d3996ca6da7",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/IXBOX_common.json",
+      "sha256": "f862f7f32cf3bcfe45612065b91b1c2f4ca4992b272ea3ffbc9b2e5fa633d867",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X1_common.json",
+      "sha256": "1ac5915db43eba022fb226f6818692a130b34d50a8773ae157a23190fc5c7e03",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X2_DUO_common.json",
+      "sha256": "2d48609b88b30404972ba653802da35a9cc003686722ead43fb17957e413af00",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X2_common.json",
+      "sha256": "b3286f08f009cf31af5efd75fba8bfccd5b7a7806458dff1baf34e4f1c397217",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X3_common.json",
+      "sha256": "b35ecfb630e9e47e3dee43279e37ad3ec8d2598a84801b66caedbc2b4e38da57",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X600HD_common.json",
+      "sha256": "7dabfac69cc049970fb824fd742f745455d369a0168a4819e7993eedfd851602",
+      "commit": "Local profile changes based on 5d6e4556fdfd5e28fddc59836308a296a92f08e6",
+      "locator": "overhang_flow_ratio, set_other_flow_ratios, tree_support_wall_seam_gap, seam_gap, support_contact_wall_overlap, accel_to_decel_factor, speeds, accelerations, line widths and flow"
+    }
+  ],
+  "verified_utc": "2026-12-15T05:43:43.815570+00:00",
+  "verification": {
+    "method": "Validated both bundles and checked the inherited settings and 165 source files. Compared positive moving relative E commands in matching G-code by role and compared the start and end coordinates, Z and arc offsets.",
+    "summary": "Only the overhang flow setting and bundle versions changed since the previous profile set. Checked 252 compatible pairs. Compared 72 slices across 63 nozzle variants and 37 processes. The ten Release checks matched the packaged commands. Across 648 overhang wall moves the commanded filament length increased by 6.796 percent. The other measured features retained their extrusion commands and the geometry was unchanged. No hardware print was performed.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-15T05:43:43.815570+00:00"
+  },
+  "status": "active",
+  "supersedes": [
+    "inlong-infinity-support-wall-seam"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}
