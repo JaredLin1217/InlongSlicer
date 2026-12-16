@@ -32,7 +32,7 @@
 	"nozzle_temperature_range_high": "240",
 	"filament_flow_ratio": "1.03",
 	"enable_pressure_advance": "1",
-	"pressure_advance": "0.01",
+	"pressure_advance": "0.015",
 	"chamber_temperature": "25",
 	"activate_chamber_temp_control": "0",
 	"nozzle_temperature_initial_layer": "200",

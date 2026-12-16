@@ -1,0 +1,231 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "inlong-infinity-pla-pa-015",
+  "key": "inlong-infinity-process-line-widths",
+  "type": "fact",
+  "conclusion": "For INLONG and _Infinity3DP the nine common processes specify tree_support_wall_seam_gap at -5% of support nozzle diameter. This adds extrusion past the start of an organic support wall. Keep model seam_gap at -2% and support_contact_wall_overlap at 20% of contact line width. Increase both vendor versions for resource updates. Release links to resources and Inlong Only ships a copy. Preserve user overrides. Keep nine line widths at 100%, set_other_flow_ratios enabled, overhang_flow_ratio at 2.0, external bridge_density at 110% and other visible wall and surface ratios at 1 in addition to material and process multipliers. The overhang ratio scales Overhang wall extrusion. All nine common processes set support_object_xy_distance to 0.25 mm. Support top and bottom Z distances remain specific to each layer height. The nine common process profiles set bridge_wall_extra_overlap to 50% and turn off detect_narrow_internal_solid_infill. The additional overlap extends external bridge lines toward walls where the geometry allows. External bridge density changes the spacing between external bridge lines and leaves internal bridge density and bridge flow settings unchanged. Resonance avoidance is enabled at 35 to 60 mm/s. Outer and inner wall speeds are 55 and 60 mm/s with accelerations 1000 and 2000 mm/s². The 50% bridge acceleration is relative to outer walls, so it yields 500 mm/s² on bridge and overhang wall moves after the first layer. Short moves into external walls can also use the outer wall acceleration. Travel requests 4000 mm/s² subject to device limits such as 3000 on SC12060. The 40% acceleration to deceleration setting yields 0.60 minimum cruise ratio on Klipper. Marlin uses M204. All ten machine families use a 1 mm retraction_minimum_travel with retract_when_changing_layer and wipe enabled for every extruder slot. Keep existing per-material retraction lengths and the 1 mm wipe_distance. Count moving negative E commands inside wipe blocks when checking actual wipes, as an empty block alone does not demonstrate motion. All INLONG and Infinity3DP machine profiles use X/Y/Z/E speed limits of 1000/1000/100/80 mm/s, X/Y/Z/E acceleration limits of 10000/10000/1000/10000 mm/s², printing and retraction acceleration limits of 10000 mm/s², and X/Y/Z/E jerk limits of 12/12/5/5 mm/s. Use both motion entries per physical tool. Keep model-specific travel limits and junction deviation. Check actual T1 extrusions with explicit assignment of material 2 to the object walls and infill as well as manual 1,2 mapping. All nine common process profiles set default_acceleration to 10000 mm/s². Sparse and internal solid infill at 100% inherit this value. Retain separate role accelerations and machine limits. Distinguish machine jerk limits from role jerk values. The bundled machine limits do not enforce firmware settings when emit_machine_limits_to_gcode is off on SC12060, Vulcan600, Vulcan1200 and X600HD. Other current families emit M205 X12 Y12 Z5 E5. The default XY jerk is 10 mm/s. Travel jerk is 8 mm/s. Outer and inner walls use 4 and 5, infill 8, top surface 6 and the first layer 5 mm/s. The initial_layer_travel_jerk ratio of 120% requests 9.6 mm/s. Support and support interface paths on the probe use the default jerk and acceleration above the first layer. Marlin and Klipper role changes use M205 X/Y and SQUARE_CORNER_VELOCITY respectively, including for models that omit the machine limit header. The 25 mm/s external bridge speed is the basis for internal_bridge_speed of 60%, giving 15 mm/s. With resonance avoidance enabled, the 55 mm/s outer wall setting is above the 47.5 mm/s midpoint. When volumetric flow permits, this can yield 60 mm/s. If the flow limit prevents that increase, the wall speed is capped at 35 mm/s. Cooling or other constraints may lower the actual feed. Distinguish travel_jerk from travel_speed and travel_acceleration. Short moves into external walls may use the outer wall jerk. All ten INLONG and Infinity3DP machine families set Z-hop height to 0.3 mm on every physical extruder, with Auto Lift and a 45 degree travel angle. The bundled filament presets inherit the lift settings. Retraction length is independent of lift height. Both INLONG PLA and Infinity3DP PLA enable pressure advance at 0.015.",
+  "scope": "bundled-process-profiles",
+  "modules": [
+    "PresetBundle",
+    "Profiles"
+  ],
+  "tags": [
+    "process",
+    "profile",
+    "machine",
+    "resonance",
+    "line-width",
+    "flow",
+    "support",
+    "seam",
+    "bridge",
+    "retraction",
+    "acceleration",
+    "jerk"
+  ],
+  "files": [
+    "resources/profiles/INLONG.json",
+    "resources/profiles/INLONG/machine/SC12060_common.json",
+    "resources/profiles/INLONG/machine/Vulcan1200_common.json",
+    "resources/profiles/INLONG/machine/Vulcan600_common.json",
+    "resources/profiles/INLONG/process/process_common.json",
+    "resources/profiles/INLONG/process/sc_process_common.json",
+    "resources/profiles/_Infinity3DP.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX DUO common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X1 common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 DUO common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X3 common.json",
+    "resources/profiles/_Infinity3DP/machine/Infinity3DP X600HD common.json",
+    "resources/profiles/_Infinity3DP/process/IXBOX_DUO_common.json",
+    "resources/profiles/_Infinity3DP/process/IXBOX_common.json",
+    "resources/profiles/_Infinity3DP/process/X1_common.json",
+    "resources/profiles/_Infinity3DP/process/X2_DUO_common.json",
+    "resources/profiles/_Infinity3DP/process/X2_common.json",
+    "resources/profiles/_Infinity3DP/process/X3_common.json",
+    "resources/profiles/_Infinity3DP/process/X600HD_common.json",
+    "resources/profiles/INLONG/filament/INLONG PLA.json",
+    "resources/profiles/_Infinity3DP/filament/Infinity3DP PLA.json"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG.json",
+      "sha256": "b5ffff645f27c99d08ff4b3f6ab3f2faa4f951cc4476c19cddceff1eb963a4b4",
+      "commit": "Working tree based on 197073b63c4c186cc89c831c536df2967fdce13c, blob d918d80c62d2afb7723ad0b9d13ed7e2270f2573",
+      "locator": "version"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/machine/SC12060_common.json",
+      "sha256": "16b97990634cf1e5f85ac2e42b891b3a8019666bb7b256dc8c88c8b6f72c609b",
+      "commit": "Working tree based on b7a38913bd967b330830b62e0b7b327f523bb116, blob 2568db040d1c78b14b4926778a881a2a6076e411",
+      "locator": "machine_max_speed_*, machine_max_acceleration_*, machine_max_jerk_*, retraction and min_resonance_avoidance_speed and max_resonance_avoidance_speed, z_hop, z_hop_types, travel_slope"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/machine/Vulcan1200_common.json",
+      "sha256": "86d252cf383117782d8a70a381a3cce01c08f17c0d7735d4a98f46781e77da87",
+      "commit": "Working tree based on b7a38913bd967b330830b62e0b7b327f523bb116, blob 97285b4a9e516487891b48982350eb65e3da0cab",
+      "locator": "machine_max_speed_*, machine_max_acceleration_*, machine_max_jerk_*, retraction and min_resonance_avoidance_speed and max_resonance_avoidance_speed, z_hop, z_hop_types, travel_slope"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/machine/Vulcan600_common.json",
+      "sha256": "b99e6c6f13c7e0cc9d94bcab95182e701177013df41bd721230ec504b34cfa72",
+      "commit": "Working tree based on b7a38913bd967b330830b62e0b7b327f523bb116, blob 574e724451a595e6d1d96115b4ac3afbdfd3b9ce",
+      "locator": "machine_max_speed_*, machine_max_acceleration_*, machine_max_jerk_*, retraction and min_resonance_avoidance_speed and max_resonance_avoidance_speed, z_hop, z_hop_types, travel_slope"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/process/process_common.json",
+      "sha256": "438697de4adcbdc29fd1d49b4620a5631519c4cf4c280ad4174080bbefacaf45",
+      "commit": "Working tree based on 197073b63c4c186cc89c831c536df2967fdce13c, blob 6df1cc3a66f1d792194d649110ac8df2954441ac",
+      "locator": "accel_to_decel_enable, accel_to_decel_factor, set_other_flow_ratios, overhang_flow_ratio, support_object_xy_distance, line widths, walls, bridge, support, speed, acceleration and jerk defaults"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/process/sc_process_common.json",
+      "sha256": "1b61bb0e65422d75e77bcf351b10bf1f90cdac9d1970e0bcce56761a97330cfd",
+      "commit": "Working tree based on 197073b63c4c186cc89c831c536df2967fdce13c, blob 2ae4d72ff1e08421e22a36fcd47241b248582de6",
+      "locator": "accel_to_decel_enable, accel_to_decel_factor, set_other_flow_ratios, overhang_flow_ratio, support_object_xy_distance, line widths, walls, bridge, support, speed, acceleration and jerk defaults"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP.json",
+      "sha256": "4bc4e481007b13d9a1708dfab89c4f112c5676978ad8cb1b8051a56c56885af7",
+      "commit": "Working tree based on 197073b63c4c186cc89c831c536df2967fdce13c, blob 1e4c1c9a79f5c922f61f4fab2cc0b4a55c5124c3",
+      "locator": "version"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX DUO common.json",
+      "sha256": "e646cae7c0bf31be2b2f3b942616e9b2e8531d2aad17aad0bc271ba8bb7087bd",
+      "commit": "Working tree based on b7a38913bd967b330830b62e0b7b327f523bb116, blob fa9fdc15bc80b146ed1d818a56557840df5ff387",
+      "locator": "machine_max_speed_*, machine_max_acceleration_*, machine_max_jerk_*, retraction and min_resonance_avoidance_speed and max_resonance_avoidance_speed, z_hop, z_hop_types, travel_slope"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP IXBOX common.json",
+      "sha256": "ce08cca58b567d5a5245a85c30491fd632004291e5037c0022662479938493cb",
+      "commit": "Working tree based on b7a38913bd967b330830b62e0b7b327f523bb116, blob a2c2598530c5f8d3e8b240e4c33820c2a87955e3",
+      "locator": "machine_max_speed_*, machine_max_acceleration_*, machine_max_jerk_*, retraction and min_resonance_avoidance_speed and max_resonance_avoidance_speed, z_hop, z_hop_types, travel_slope"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X1 common.json",
+      "sha256": "487c061307f4197791a32a3ea5a433661da72c9e3b3674c9595b01961b6c42b5",
+      "commit": "Working tree based on b7a38913bd967b330830b62e0b7b327f523bb116, blob f0444a27264f6f5bf7507471a7ac578aa9901fb7",
+      "locator": "machine_max_speed_*, machine_max_acceleration_*, machine_max_jerk_*, retraction and min_resonance_avoidance_speed and max_resonance_avoidance_speed, z_hop, z_hop_types, travel_slope"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 DUO common.json",
+      "sha256": "0848a711ae7ba8925238e9c62f719291cf507d42a992e97dbb01ba30bae3bd3e",
+      "commit": "Working tree based on b7a38913bd967b330830b62e0b7b327f523bb116, blob 168b28e2995672dbb4d816df92a41e954ada6b34",
+      "locator": "machine_max_speed_*, machine_max_acceleration_*, machine_max_jerk_*, retraction and min_resonance_avoidance_speed and max_resonance_avoidance_speed, z_hop, z_hop_types, travel_slope"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X2 common.json",
+      "sha256": "812c25cf5d41a9f29546ced7da1d627f9465a52b0c58effe84d64676a9308a6c",
+      "commit": "Working tree based on b7a38913bd967b330830b62e0b7b327f523bb116, blob c19c2fbe8fe3a1ec04499d0fd3bd6e761973e15f",
+      "locator": "machine_max_speed_*, machine_max_acceleration_*, machine_max_jerk_*, retraction and min_resonance_avoidance_speed and max_resonance_avoidance_speed, z_hop, z_hop_types, travel_slope"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X3 common.json",
+      "sha256": "fd5ffae75023a1d4194a02384bd7754cce18525a27aa144e5c7cdc1769ae0287",
+      "commit": "Working tree based on b7a38913bd967b330830b62e0b7b327f523bb116, blob 8178e2d16f5f8d905e9341d8eb55ad5dd26683eb",
+      "locator": "machine_max_speed_*, machine_max_acceleration_*, machine_max_jerk_*, retraction and min_resonance_avoidance_speed and max_resonance_avoidance_speed, z_hop, z_hop_types, travel_slope"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/machine/Infinity3DP X600HD common.json",
+      "sha256": "26122f9855b065147bdc6fbac81fa4684e8376e880f17ac2dd523c179a74152e",
+      "commit": "Working tree based on b7a38913bd967b330830b62e0b7b327f523bb116, blob b32ff363198344fa263babd5cf77f80448b0a503",
+      "locator": "machine_max_speed_*, machine_max_acceleration_*, machine_max_jerk_*, retraction and min_resonance_avoidance_speed and max_resonance_avoidance_speed, z_hop, z_hop_types, travel_slope"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/IXBOX_DUO_common.json",
+      "sha256": "f900be81df1b9d3a2db8e86c4d74117d1a568dd588ffc17a5ec81c58cf26e314",
+      "commit": "Working tree based on 197073b63c4c186cc89c831c536df2967fdce13c, blob a981d78a1e76b7987289364566fcbc51cfb3874f",
+      "locator": "accel_to_decel_enable, accel_to_decel_factor, set_other_flow_ratios, overhang_flow_ratio, support_object_xy_distance, line widths, walls, bridge, support, speed, acceleration and jerk defaults"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/IXBOX_common.json",
+      "sha256": "4019e4518308e6d4d958dcd1187e1d1f34cb1f99fdbe115201e9c21793c825ef",
+      "commit": "Working tree based on 197073b63c4c186cc89c831c536df2967fdce13c, blob 4eddad86904250e782b93d6375cc9c4d65f1abe3",
+      "locator": "accel_to_decel_enable, accel_to_decel_factor, set_other_flow_ratios, overhang_flow_ratio, support_object_xy_distance, line widths, walls, bridge, support, speed, acceleration and jerk defaults"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X1_common.json",
+      "sha256": "755864c7e77ea535a141aa92a6d8941aceee0b290be2ee26d70deb52c98f5b4a",
+      "commit": "Working tree based on 197073b63c4c186cc89c831c536df2967fdce13c, blob bf1a69b14acd4472758f51445f1bf48bd1c2f4c3",
+      "locator": "accel_to_decel_enable, accel_to_decel_factor, set_other_flow_ratios, overhang_flow_ratio, support_object_xy_distance, line widths, walls, bridge, support, speed, acceleration and jerk defaults"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X2_DUO_common.json",
+      "sha256": "a2eb5e448605e681bc225d7ac2cfdd2382c45747c810eae2d95b5029fd39cc94",
+      "commit": "Working tree based on 197073b63c4c186cc89c831c536df2967fdce13c, blob 27f0d67a1dbb82f4cb1711d17b87483920829c4b",
+      "locator": "accel_to_decel_enable, accel_to_decel_factor, set_other_flow_ratios, overhang_flow_ratio, support_object_xy_distance, line widths, walls, bridge, support, speed, acceleration and jerk defaults"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X2_common.json",
+      "sha256": "0161a127514597d7f57a8c6d241f6920fdebb0c824e979938fd814d0a9d8c699",
+      "commit": "Working tree based on 197073b63c4c186cc89c831c536df2967fdce13c, blob fdae49ed2bcd972e16550078a838536933c5af42",
+      "locator": "accel_to_decel_enable, accel_to_decel_factor, set_other_flow_ratios, overhang_flow_ratio, support_object_xy_distance, line widths, walls, bridge, support, speed, acceleration and jerk defaults"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X3_common.json",
+      "sha256": "5b2c3f3a7db99fbd3dd7675ef04a24096140ce6b79675aeebf22356cc7f77130",
+      "commit": "Working tree based on 197073b63c4c186cc89c831c536df2967fdce13c, blob f9e7455f28d7785aa7cd1e6be7d642dbda27da58",
+      "locator": "accel_to_decel_enable, accel_to_decel_factor, set_other_flow_ratios, overhang_flow_ratio, support_object_xy_distance, line widths, walls, bridge, support, speed, acceleration and jerk defaults"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/process/X600HD_common.json",
+      "sha256": "d4161bfd5793e47b1f4d3c818eb50285b9282b8c0d20440fe107d483fb098731",
+      "commit": "Working tree based on 197073b63c4c186cc89c831c536df2967fdce13c, blob 7ff283197206400b134f4fbd7e8530ce41babc9a",
+      "locator": "accel_to_decel_enable, accel_to_decel_factor, set_other_flow_ratios, overhang_flow_ratio, support_object_xy_distance, line widths, walls, bridge, support, speed, acceleration and jerk defaults"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/INLONG/filament/INLONG PLA.json",
+      "sha256": "8ef193ab2847f8e9384475e1666f6163273359a0e25723f5c18fae3a6bce3c63",
+      "commit": "Working tree based on 197073b63c4c186cc89c831c536df2967fdce13c, blob 16b902d3b0f5059b332e3135d58c6b62e0fd63f7",
+      "locator": "enable_pressure_advance, pressure_advance"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "resources/profiles/_Infinity3DP/filament/Infinity3DP PLA.json",
+      "sha256": "1a353efe539df2d161312a70f97125fd8f4a62ed6be534e3a218d0f25fe08316",
+      "commit": "Working tree based on 197073b63c4c186cc89c831c536df2967fdce13c, blob bd3fe66bcc52945e0070c0207e8f1283eab133bb",
+      "locator": "enable_pressure_advance, pressure_advance"
+    }
+  ],
+  "verified_utc": "2026-12-16T01:20:17.2996079Z",
+  "verification": {
+    "result": "passed",
+    "reviewed_by": "Codex",
+    "method": "Compared the 32 existing pressure advance presets with the revised table and checked both enabled PLA values. Verified both vendor indexes, all previous machine and process source hashes and both application resource copies. Ran strict profile and bundle version checks.",
+    "summary": "Only the PLA value in each brand changed from 0.01 to 0.015 among the 32 materials. The other 30 already matched. The nine process defaults and ten machine families retain the checked values from inlong-infinity-process-accel40-overhang2. All 155 bundled files match across source, Release and Inlong Only."
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-15T13:31:26.3831316Z"
+  },
+  "status": "active",
+  "supersedes": [
+    "inlong-infinity-process-accel40-overhang2"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}
