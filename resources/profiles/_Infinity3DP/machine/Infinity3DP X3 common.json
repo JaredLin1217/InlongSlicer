@@ -165,12 +165,12 @@
 		"0.3",
 		"0.3"
 	],
-	"max_resonance_avoidance_speed": "80",
+	"max_resonance_avoidance_speed": "85",
 	"min_layer_height": [
 		"0.05",
 		"0.05"
 	],
-	"min_resonance_avoidance_speed": "50",
+	"min_resonance_avoidance_speed": "40",
 	"nozzle_diameter": [
 		"0.4",
 		"0.4"
