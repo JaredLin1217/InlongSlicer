@@ -29,7 +29,7 @@
 	"brim_type": "outer_only",
 	"brim_width": "3",
 	"counterbore_hole_bridging": "none",
-	"default_acceleration": "10000",
+	"default_acceleration": "3000",
 	"default_jerk": "10",
 	"detect_narrow_internal_solid_infill": "0",
 	"detect_overhang_wall": "1",
