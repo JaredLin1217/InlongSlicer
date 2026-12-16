@@ -139,7 +139,7 @@
 	"overhang_2_4_speed": "80%",
 	"overhang_3_4_speed": "60%",
 	"overhang_4_4_speed": "40%",
-	"overhang_flow_ratio": "2",
+	"overhang_flow_ratio": "1.2",
 	"overhang_reverse": "0",
 	"overhang_reverse_internal_only": "0",
 	"overhang_reverse_threshold": "50%",
