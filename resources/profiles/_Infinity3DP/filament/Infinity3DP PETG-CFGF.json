@@ -51,7 +51,7 @@
 	"reduce_fan_stop_start_freq": "1",
 	"slow_down_for_layer_cooling": "1",
 	"dont_slow_down_outer_wall": "0",
-	"slow_down_min_speed": "25",
+	"slow_down_min_speed": "15",
 	"enable_overhang_bridge_fan": "0",
 	"overhang_fan_threshold": "25%",
 	"overhang_fan_speed": "85",
