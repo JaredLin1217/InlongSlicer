@@ -4,9 +4,7 @@ description: Validate and publish reviewed changes only within the user's explic
 
 ## Context
 
-- Current git status: !`git status`
-- Current git diff (staged and unstaged changes): !`git diff HEAD`
-- Current branch: !`git branch --show-current`
+- Current branch and file status: !`git status --short --branch`
 
 ## Publication boundary
 
@@ -17,22 +15,14 @@ human request that explicitly includes push is sufficient authorization for that
 push; complete it without a second Provider-gate confirmation when checks pass.
 Commit-only requests do not authorize push. Perform only the requested actions.
 
-1. Inspect the actual branch, conflicts, staged and unstaged changes, and remotes.
-   Preserve unrelated work; never use a destructive reset to prepare publication.
-2. Review the exact file scope and run relevant product checks. Locate the
-   deployed validator through `.agents/managed.json` and run Consumer Checkpoint
-   for this product checkout, together with `scripts/check-agents-guidance.ps1`.
-   Record individual results and remaining gaps.
-3. Verify source correspondence with the product test receipts. Routine product
-   publication does not require `-RequireReleaseReady`, an exception prompt, or
-   a separate Provider evidence commit. Prefer one coherent commit when practical.
-   Actual AI Agents distribution releases still require Provider Checkpoint with
-   `-RequireReleaseReady` in their Provider checkout.
-4. Stage only reviewed changes, excluding runtime payloads, user data and secrets.
-   Inspect the staged diff. Do not make an empty commit or absorb unrelated edits.
-5. Recheck current remote state and authority before an authorized non-force push.
+1. Review conflicts, staged and unstaged diffs and new files. Stage only the
+   requested changes. Preserve unrelated work, runtime data and secrets.
+2. Follow the checks in `AGENTS.override.md` and match the final staged diff to
+   the product receipts. Consumer Checkpoint includes the guidance audit.
+   Record results and gaps. Avoid empty commits.
+3. Recheck current remote state and authority before an authorized non-force push.
    After pushing, verify the remote branch SHA equals local `HEAD`.
-6. Create a pull request only when requested. Attach any created pull request
+4. Create a pull request only when requested. Attach any created pull request
    using the available native artifact tool, and report the verified result.
 
 Communicate progress and blockers normally. Never suppress required validation,

@@ -1,0 +1,43 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "inlong-scoped-update-validation",
+  "key": "inlong-scoped-update-validation",
+  "type": "fact",
+  "conclusion": "The Consumer guidance audit has path selectors for Changed and remains registered for every Checkpoint. Routine profile edits can be verified without a separate guidance command.",
+  "scope": "InlongSlicer Consumer",
+  "modules": [
+    "project-checkpoint"
+  ],
+  "tags": [
+    "validation",
+    "updates",
+    "merge"
+  ],
+  "files": [
+    ".agents/config.json"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": ".agents/config.json",
+      "sha256": "e0592629877882b8b34e133b4e685103d4c7442a57fb6f91ab1c561dc48f483f",
+      "commit": "InlongSlicer checkout based on c04856fd5add576ccbe461cbc698c8f92366a570, reviewed file snapshot",
+      "locator": "consumer_checks[0].paths"
+    }
+  ],
+  "verified_utc": "2026-12-17T01:46:00.4245832+00:00",
+  "verification": {
+    "method": "Compared the preset plan before and after and exercised Get-ProductChecks for both profiles.",
+    "summary": "Changed selected 21 rule inputs and skipped 7 ordinary inputs. Checkpoint selected the audit once for all 28.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": null
+  },
+  "status": "active",
+  "supersedes": [],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

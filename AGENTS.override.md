@@ -6,16 +6,33 @@ Read `docs/agents/consumer-publication-policy.json` before commit or push work.
 This policy also takes precedence over Provider publication sections in the
 project-checkpoint skill and the managed operator guide for routine product work.
 
-## Routine commits and pushes
+## Merge and update checks
 
 InlongSlicer is an AI Agents Consumer. Use `.agents/bin/agents.cmd` on Windows
-and `.agents/bin/agents` on Unix. Run the relevant product checks and
-`pwsh -NoProfile -File scripts/check-agents-guidance.ps1`. Run
+and `.agents/bin/agents` on Unix. Run
 `.agents/bin/agents.cmd validate changed -Scope Consumer` during development and
-`.agents/bin/agents.cmd validate checkpoint -Scope Consumer` before delivery.
-The project registers its guidance audit in `.agents/config.json`. Preserve
-individual receipts and verify that tested source matches the proposed or
-committed changes.
+`.agents/bin/agents.cmd validate checkpoint -Scope Consumer` once at delivery.
+Checkpoint always runs `pwsh -NoProfile -File scripts/check-agents-guidance.ps1`.
+Changed selects it for guidance inputs via `.agents/config.json`. Verify the
+registered result. Run it separately only to diagnose the audit.
+
+Choose product checks from the actual changes. For an Orca sync follow
+`InlongSlicer_doc/orcaslicer_to_inlongslicer_migration.md`.
+
+- For presets, check affected vendors together, verify version bumps and
+  effective inherited values (including tool slots). Exercise one example per
+  distinct changed behavior. Expand for shared dependencies or failures.
+- For code, build the affected target and run the relevant regression case.
+  Check installation when packaging or installed resources change or an
+  install is requested. For guidance or documentation alone, check the
+  changed rules or examples without building or slicing.
+- Keep each result once. Staging the same files or receiving a follow-up
+  commit request does not require a new development pass. Reuse passing pure
+  checks only when the tested tree or complete input hashes, tools, options
+  and scope match. Rerun missing, failed or affected checks. Always recheck
+  live state, side effects and the exact staged or committed changes.
+
+## Routine commits and pushes
 
 A current human request that explicitly includes push authorizes that push.
 Complete the authorized review, commit and push in one continuous workflow when

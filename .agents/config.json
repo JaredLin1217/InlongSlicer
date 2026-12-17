@@ -3,7 +3,17 @@
   "consumer_checks": [
     {
       "path": "scripts/check-agents-guidance.ps1",
-      "arguments": []
+      "arguments": [],
+      "paths": [
+        "AGENTS.md", "AGENTS.override.md", "CLAUDE.md",
+        "*/AGENTS.md", "*/AGENTS.override.md", "*/CLAUDE.md",
+        "agents.json", ".agents/managed.json", ".agents/bin/*",
+        ".agents/scripts/agents.ps1", ".agents/templates/*", ".agents/skills/*",
+        ".agents/docs/*", ".claude/commands/commit-push-pr.md",
+        ".claude/loopspec/sketch-focus-arbiter.spec.md",
+        "docs/agents/consumer-publication-policy.json",
+        "InlongSlicer_doc/orcaslicer_to_inlongslicer_migration.md"
+      ]
     }
   ]
 }

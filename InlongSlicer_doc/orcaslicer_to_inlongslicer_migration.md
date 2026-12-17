@@ -1,10 +1,9 @@
 # OrcaSlicer To InlongSlicer Migration Record
 
 This file is the source of truth for keeping the fork fully Inlong branded after
-upstream OrcaSlicer changes are merged. InlongSlicer follows `upstream/main`
-for version and architecture. Use this record before and after every
-upstream sync, rebase, cherry-pick, profile refresh, packaging change, or asset
-update.
+upstream OrcaSlicer changes are merged. InlongSlicer follows OrcaSlicer main
+for version and architecture. Use the [update workflow](#upstream-update-workflow)
+for upstream changes. For a local edit consult the affected sections only.
 
 The goal is not a blind text replacement. Some Orca references are retained
 because they identify upstream comparison branches, retained external services,
@@ -60,6 +59,8 @@ Do not remove these without an explicit product decision:
 - OrcaSlicer G-code producer detection, legacy Flatpak data-directory names,
   the `orcaslicer://` deep-link protocol, and imported `.orca_printer`,
   `.orca_bundle`, and `.orca_filament` package formats.
+- Legacy Orca Arena names in InlongArena `renamed_from` metadata and their
+  compatibility tests. Keep canonical names and links Inlong.
 - Third-party dependency download origins that still live under SoftFever or
   Orca dependency repositories, for example `Orca-deps-wxWidgets`,
   `OrcaSlicer_deps`, and `orca_deps`.
@@ -76,7 +77,8 @@ not just strings.
 
 ## Required Replacement Surface
 
-Every upstream merge must check the following areas.
+Use the changed paths, conflict resolutions and their dependencies to select
+the sections below. Keep the full list as a reference for identity migrations.
 
 ### Build And Target Names
 
@@ -100,9 +102,8 @@ Every upstream merge must check the following areas.
   - Windows wrapper exe
   - macOS bundle resources
   - install target names
-- Generated CMake cache/build output is not source truth. Clean stale
-  `build`, `deps/build`, or old `OrcaSlicer_dep` output before judging whether
-  the source tree is fully renamed.
+- Check source definitions first. Regenerate stale outputs only when needed
+  to verify the affected target.
 
 ### Source Filenames And Symbols
 
@@ -148,11 +149,6 @@ Required source anchors:
 
 When changing color in the future, update all code, CSS, SVG, web, and bitmap
 asset sources together. Do not leave mixed brand accents.
-
-Run the automated color guard after every upstream merge:
-
-```powershell
-```
 
 ### Logos, Icons, And Images
 
@@ -219,8 +215,9 @@ Check all JSON keys and values:
 - `printer_variant`
 - any embedded profile names in process, machine, and filament presets
 
-After profile edits, build the vendor cache target and open the changed presets
-in InlongSlicer with the updated profiles.
+For preset identity, loading or cache changes, rebuild the affected cache and
+load representative presets in InlongSlicer. For value changes use the scoped
+checks in `AGENTS.override.md`.
 
 ### Calibration And Handy Models
 
@@ -257,7 +254,7 @@ when available.
 
 ### Packaging And Platform Integration
 
-Check every platform integration point:
+Check the affected platform integration points:
 
 - Windows:
   - `src/dev-utils/platform/msw/InlongSlicer.rc.in`
@@ -301,72 +298,38 @@ Do not duplicate the full checklist in many places. Link back to this document.
 
 ## Upstream Update Workflow
 
-1. Start from a clean understanding of the current worktree:
+1. Inspect local work and record the pre-merge Inlong commit. Set `$incoming`
+   to the verified SHA fetched for this update. Review the incoming changes
+   from the common ancestor before resolving conflicts.
 
 ```powershell
 git status -sb
-git diff --stat
+$before = git rev-parse --verify HEAD
+git diff --name-status "$before...$incoming" --
 ```
 
-2. Compare incoming upstream changes against the base branch:
+2. Preserve unrelated work. Once the reviewed merge result is staged, use
+   its tree to check filenames, deletions and changed Orca references. This
+   includes manual conflict fixes. Exclude historical memory only from the
+   branding text search. For a completed merge use the merge SHA
+   for `$after` and its first parent for `$before`. Stop on Git errors.
 
 ```powershell
-git diff --name-status inlong/orca-2.4-base...HEAD
+$after = git write-tree
+git diff --name-status $before $after --
+git diff --no-color -U0 -G '[Oo][Rr][Cc][Aa]' $before $after -- ':!.agents/memory/**' ':!docs/memory/**' |
+    Select-String '^(\+\+\+ |[+-].*orca)'
 ```
 
-3. Re-apply Inlong identities conservatively:
-
-- Prefer existing Inlong names and helper APIs.
-- Port upstream logic without restoring Orca file names.
-- Re-read JSON and CMake before patching.
-- Do not rely on old build output or generated resources as source truth.
-
-4. Run filename scan:
-
-```powershell
-rg --files -uu -g '!.git/**' -g '!build/**' -g '!deps/build/**' -g '!resources/plugins/**' | rg -i 'orca|orcaslicer'
-```
-
-Expected result: no source/resource filename hits outside explicitly allowed
-areas.
-
-5. Run content scan:
-
-```powershell
-rg -n -i 'orcaslicer|orca_slicer|orca-slicer|orcacloud|orcaprinter|orcaarena|orca' --glob '!.git/**' --glob '!build/**' --glob '!deps/build/**' --glob '!resources/plugins/**' .
-```
-
-Classify every hit as one of:
-
-- required Inlong replacement
-- allowed cloud/wiki/protocol reference
-- allowed upstream branch/base reference
-- allowed SoftFever dependency source
-- false positive in a non-brand word
-- generated or stale build output to delete or regenerate
-
-6. Confirm key binaries and resources:
-
-```powershell
-Test-Path build\src\Release\inlong-slicer.exe
-Test-Path build\src\Release\InlongSlicer.dll
-```
-
-7. Run targeted verification:
-
-```powershell
-cmake --build build --config Release --target InlongSlicer_app_gui generate_system_cache
-```
-
-8. After running the app, inspect the newest runtime log:
-
-```powershell
-Get-ChildItem build\src\Release\data_dir\log -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-```
-
-The log should use Inlong process names, Inlong executable names, and no stale
-Orca source-file or runtime-resource names except the allowed external
-cloud/wiki/protocol URLs.
+3. Compare affected names, assets and source definitions with the identity
+   table and allowlist. Inspect changed binary assets directly. For a global
+   rename or an unverified baseline, expand to tracked filenames and content
+   (`git ls-files` and `git grep -inI orca`). Exclude generated output from
+   source review.
+4. Run the applicable checks in `AGENTS.override.md` against the resolved
+   result. For startup or runtime identity changes verify the built executable,
+   loaded resources and fresh log together. Verify the final tree still
+   matches the tested result before publication.
 
 ## Deterministic Profile IDs (2026-09-08)
 
@@ -420,16 +383,13 @@ files to make compatibility checks pass.
 
 ### Profile Tool Compatibility During Upstream Sync
 
-The 2.5 development profile tool is available as
-`scripts/inlong_profile_tool.py`. Project check wrappers select
-`check --fork-compatible`: INLONG, _Infinity3DP, InlongArena and
-InlongFilamentLibrary retain their curated file/index order and legacy scalar
-spellings. Legacy presets without an explicit variant list retain their
-per-extruder vector layout. Explicit variant layouts, preset references, index
-coverage and deterministic identities are checked by the profile authoring tool.
-
-The strict authoring mode remains available without that flag. Do not apply
-`normalize`, `fix-variants` or `update-index` across curated bundles merely to
+Run `scripts/inlong_profile_tool.py check --strict` with a repeated `--vendor`
+for affected bundles. One invocation already checks cross-vendor identities.
+Include dependents for a library change. Use `version-check --base <before>`
+to catch missing version bumps on bundle edits. For legacy layout compatibility use
+`--fork-compatible` only when applicable. It preserves curated index order,
+scalar spellings and legacy per-extruder arrays in fork bundles. Do not apply
+`normalize`, `fix-variant` or `update-index` across curated bundles merely to
 satisfy upstream formatting expectations: those commands can remove fields or
 collapse values that the fork still uses. Preview transformations in disposable
 copies and review semantic differences first.
@@ -442,10 +402,7 @@ Keep original Orca library names when composing historical reference trees for
 
 ### Other Pitfalls
 
-- Windows search includes `.git`, `build`, and `deps/build`; these can show old
-  Orca names even when source files are clean.
-- `git status` may show old rename source names. Use `git add -A` before final
-  commit review so deletions, additions, and renames are aligned.
+- Review both sides of renames before staging the intended changes.
 - Runtime resources under `build/src/<config>/resources` can be locked while
   the app is running.
 - `.mo` files and binary model archives can hide stale product text.
@@ -456,20 +413,7 @@ Keep original Orca library names when composing historical reference trees for
   together.
 - Do not touch `.git` refs or logs just to make text search clean.
 
-## Current Known Allowlist At The Time Of This Record
-
-These were intentionally left as Orca references:
-
-- `orcaslicer.com` wiki and cloud URLs.
-- `api.orcaslicer.com`, `auth.orcaslicer.com`, `cloud.orcaslicer.com`.
-- `/orcaslicer-login` and `orca_state`.
-- `inlong/orca-2.4-base` and related `.git` refs/logs.
-- SoftFever dependency URLs containing `Orca-deps`, `OrcaSlicer_deps`, or
-  `orca_deps`.
-- Legacy Orca Arena names in InlongArena `renamed_from` metadata and their
-  compatibility tests, but not canonical profile names or links.
-
-These should not be accepted as final source leftovers:
+## Stale References to Reject
 
 - `OrcaSlicer.pot` output paths in active tools.
 - `OrcaSlicer_profile_validator`.

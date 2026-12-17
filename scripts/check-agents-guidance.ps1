@@ -14,10 +14,9 @@ if (Test-Path -LiteralPath (Join-Path $Root 'agents.json')) {
     throw 'This product checkout must remain a Consumer, not a distribution Provider.'
 }
 
-$tracked = @(& git -C $Root -c core.quotepath=false ls-files)
-if ($LASTEXITCODE -ne 0) { throw 'Cannot inventory the Git source tree.' }
-$guidance = @((@($tracked | Where-Object { $_ -match '(^|/)(AGENTS(?:\.override)?|CLAUDE)\.md$' }) +
-    @('AGENTS.override.md')) | Sort-Object -Unique)
+$rules = ':(glob,icase)**/AGENTS.md', ':(glob,icase)**/AGENTS.override.md', ':(glob,icase)**/CLAUDE.md'
+$guidance = @(& git -C $Root -c core.quotepath=false ls-files -- $rules)
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inventory the Git rule entry points.' }
 foreach ($path in $guidance) {
     if (-not (Test-Path -LiteralPath (Join-Path $Root $path) -PathType Leaf)) {
         throw "Missing rule entry point: $path"
@@ -88,7 +87,6 @@ foreach ($path in @(
     '.agents/skills/inlong-branding-migration/SKILL.md',
     '.agents/docs/project-structure.md', '.agents/docs/project-memory.md',
     '.agents/docs/runbooks/agents-operator-guide.md',
-    'AGENTS.override.md', 'docs/agents/consumer-publication-policy.json',
     '.agents/docs/agents/runtime-policy.json',
     'InlongSlicer_doc/orcaslicer_to_inlongslicer_migration.md'
 )) {
@@ -114,7 +112,7 @@ foreach ($path in @('.agents/docs/memory/index.md',
     }
 }
 
-Write-Output "PASS: inventory of $($tracked.Count) tracked source paths; $($guidance.Count) rule entry points."
+Write-Output "PASS: $($guidance.Count) tracked rule entry points."
 Write-Output 'PASS: Consumer layout, shared Claude rules, project resources and retired-guidance checks.'
 Write-Output 'PASS: Consumer publication, current-request authorization, source verification and non-force remote checks; Provider release gate retained.'
 Write-Output 'Boundary: this is guidance validation, not a functional audit of every product or vendor file.'
