@@ -101,8 +101,8 @@
 		"5"
 	],
 	"machine_max_speed_e": [
-		"65",
-		"65"
+		"80",
+		"80"
 	],
 	"machine_max_speed_x": [
 		"1000",
@@ -175,7 +175,7 @@
 		"0"
 	],
 	"retract_when_changing_layer": [
-		"1"
+		"0"
 	],
 	"retraction_distances_when_cut": [
 		"18"
