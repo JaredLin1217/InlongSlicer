@@ -59,6 +59,9 @@ public:
     // Shared with the defer flag in GCode.cpp append_tcr2 so the deferral and the
     // tower's tagged M109 can never disagree.
     static bool wait_for_temp_enabled(const PrintConfig& config);
+    // A leading ;@wipe_tower_scrub directive opts the tool-change template into
+    // a tower-local wipe before the slicer retracts and lifts the outgoing head.
+    static bool requests_tower_scrub(const std::string& gcode);
 
 	// x			-- x coordinates of wipe tower in mm ( left bottom corner )
 	// y			-- y coordinates of wipe tower in mm ( left bottom corner )
@@ -266,6 +269,7 @@ private:
     bool   m_enable_tower_interface_features = false;
     bool   m_enable_tower_interface_cooldown_during_tower = false;
     bool   m_wait_for_temp_on_wipe_tower = false;
+    bool   m_scrub_on_toolchange = false;
     bool   m_prev_layer_had_interface = false;
     bool   m_current_layer_has_interface = false;
 
@@ -425,7 +429,8 @@ private:
 		const WipeTower::box_coordinates  &cleaning_box,
 		const std::string&	 	current_material,
 		const int 				old_temperature,
-		const int 				new_temperature);
+		const int 				new_temperature,
+        bool scrub_before_change = false);
 
 	void toolchange_Change(
 		WipeTowerWriter2 &writer,

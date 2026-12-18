@@ -266,7 +266,7 @@ bool Print::has_tpu_filament() const
 
 // Called by Print::apply().
 // This method only accepts PrintConfig option keys.
-bool Print::invalidate_state_by_config_options(const ConfigOptionResolver & /* new_config */, const std::vector<t_config_option_key> &opt_keys)
+bool Print::invalidate_state_by_config_options(const ConfigOptionResolver &new_config, const std::vector<t_config_option_key> &opt_keys)
 {
     if (opt_keys.empty())
         return false;
@@ -378,7 +378,6 @@ bool Print::invalidate_state_by_config_options(const ConfigOptionResolver & /* n
         "preheat_steps",
         "machine_start_gcode",
         "filament_start_gcode",
-        "change_filament_gcode",
         "wipe",
         // BBS
         "wipe_distance",
@@ -469,6 +468,12 @@ bool Print::invalidate_state_by_config_options(const ConfigOptionResolver & /* n
             steps.emplace_back(psSkirtBrim);
             osteps.emplace_back(posSupportMaterial);
             osteps.emplace_back(posSimplifySupportPath);
+        } else if (opt_key == "change_filament_gcode") {
+            // The scrub is baked into the tower before the change template is expanded.
+            const auto *next = new_config.option<ConfigOptionString>(opt_key);
+            if (!next || WipeTower2::requests_tower_scrub(next->value) != WipeTower2::requests_tower_scrub(m_config.change_filament_gcode.value))
+                steps.emplace_back(psWipeTower);
+            steps.emplace_back(psGCodeExport);
         } else if (steps_gcode.find(opt_key) != steps_gcode.end()) {
             // These options only affect G-code export or they are just notes without influence on the generated G-code,
             // so there is nothing to invalidate.

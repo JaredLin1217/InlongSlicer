@@ -30,6 +30,8 @@
 	"disable_m73": "1",
 	"emit_machine_limits_to_gcode": "1",
 	"enable_filament_ramming": "0",
+	"tool_change_on_wipe_tower": "1",
+	"wait_for_temp_on_wipe_tower": "1",
 	"enable_long_retraction_when_cut": "0",
 	"extra_loading_move": "-0.5",
 	"extruder_clearance_height_to_lid": "250",

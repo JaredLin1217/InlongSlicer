@@ -478,8 +478,13 @@ void PrintObjectSupportMaterial::generate(PrintObject &object)
     SupportGeneratorLayersPtr intermediate_layers = this->raft_and_intermediate_support_layers(
         object, bottom_contacts, top_contacts, layer_storage);
 
-    this->trim_support_layers_by_object(object, top_contacts, m_slicing_params.gap_support_object, m_slicing_params.gap_object_support, m_support_params.gap_xy);
-    trim_support_layers_by_belt_floor(m_slicing_params, *m_print_config, object, top_contacts);
+    // Contact heights are now known. Use the same projected column as the
+    // adjoining interface, clipped at the contact's own height.
+    for (auto *contacts : { &bottom_contacts, &top_contacts }) {
+        trim_support_layers_by_object(object, *contacts, m_slicing_params.gap_support_object,
+            m_slicing_params.gap_object_support, m_support_params.gap_xy, layer_support_areas, intermediate_layers);
+        trim_support_layers_by_belt_floor(m_slicing_params, *m_print_config, object, *contacts);
+    }
 
 #ifdef SLIC3R_DEBUG
     for (const SupportGeneratorLayer *layer : top_contacts)
@@ -2888,8 +2893,6 @@ SupportGeneratorLayersPtr PrintObjectSupportMaterial::bottom_contact_layers_and_
     } // over all layers downwards
 
     std::reverse(bottom_contacts.begin(), bottom_contacts.end());
-    trim_support_layers_by_object(object, bottom_contacts, m_slicing_params.gap_support_object, m_slicing_params.gap_object_support, m_support_params.gap_xy);
-    trim_support_layers_by_belt_floor(m_slicing_params, *m_print_config, object, bottom_contacts);
     return bottom_contacts;
 }
 
@@ -3220,8 +3223,12 @@ void PrintObjectSupportMaterial::generate_base_layers(
                         break; 
                     // Base must not overlap with bottom.top_z.
                     assert(! (layer_intermediate.print_z > layer_bottom_overlapping.print_z + EPSILON && layer_intermediate.bottom_z < layer_bottom_overlapping.print_z - EPSILON));
-                    if (layer_intermediate.print_z <= layer_bottom_overlapping.print_z + EPSILON && layer_intermediate.bottom_z >= layer_bottom_overlapping.bottom_print_z() - EPSILON)
-                        // Base is fully inside bottom. Trim base by bottom.
+                    // Independent layer heights can give a thicker base the same print
+                    // plane as the contact. The contact owns the shared area on that plane.
+                    const bool shared_plane = layer_bottom_overlapping.overhang_polygons &&
+                        std::abs(layer_intermediate.print_z - layer_bottom_overlapping.print_z) < EPSILON;
+                    if (shared_plane || (layer_intermediate.print_z <= layer_bottom_overlapping.print_z + EPSILON &&
+                                         layer_intermediate.bottom_z >= layer_bottom_overlapping.bottom_print_z() - EPSILON))
                         polygons_append(polygons_trimming, layer_bottom_overlapping.polygons);
                 }
 
@@ -3287,13 +3294,83 @@ static void trim_support_layers_by_belt_floor(
         });
 }
 
+// Use the adjoining extrusion plane. With independent heights a floor can
+// end between object layers, so advancing one object index is insufficient.
+static void extend_snug_contact(SupportGeneratorLayer &contact, const PrintObject &object,
+                                const SupportParameters &params, const SupportGeneratorLayersPtr &intermediate,
+                                const std::vector<Polygons> &support_areas, const Polygons &clearance)
+{
+    const bool bottom = contact.layer_type == SupporLayerType::BottomContact;
+    coordf_t adjacent_z = contact.bottom_print_z();
+    if (bottom) {
+        if (!params.has_bottom_contacts)
+            return;
+        auto next = std::upper_bound(intermediate.begin(), intermediate.end(), contact.print_z + EPSILON,
+            [](coordf_t z, const SupportGeneratorLayer *layer) { return z < layer->print_z; });
+        if (next == intermediate.end() || std::abs((*next)->bottom_z - contact.print_z) > EPSILON)
+            return;
+        adjacent_z = (*next)->print_z;
+    } else if (!params.has_top_contacts || contact.idx_object_layer_above == 0)
+        return;
+
+    // Match the column lookup in generate_base_layers. This column already
+    // respects the projected support footprint and build plate restrictions.
+    const auto &layers = object.layers();
+    auto above = std::upper_bound(layers.begin(), layers.end(), adjacent_z + EPSILON,
+        [](coordf_t z, const Layer *layer) { return z < layer->print_z; });
+    if (above == layers.begin())
+        return;
+    const Polygons &column = support_areas[size_t(above - layers.begin() - 1)];
+    if (column.empty())
+        return;
+
+    // A clipped sliver cannot seed a new contact. Use the configured roof
+    // expansion or the floor projection radius from generate_interface_layers().
+    const float inset = 0.5f * params.support_material_interface_flow.scaled_spacing();
+    const Polygons core = offset(contact.polygons, -inset);
+    if (core.empty())
+        return;
+    const float reach = scaled<float>(bottom ? params.bottom_interface_spacing : object.config().support_expansion.value);
+    Polygons rim = intersection(expand(core, inset + reach, SUPPORT_SURFACES_OFFSET_PARAMETERS), column);
+    rim = diff(rim, clearance);
+    if (rim.empty())
+        return;
+
+    // The same column can contain disjoint islands across an opening or a
+    // blocker. Only keep extensions connected to an existing landing.
+    polygons_append(rim, contact.polygons);
+    ExPolygons regions = union_ex(rim);
+    if (regions.size() > 1) {
+        Points seeds;
+        for (const Polygon &polygon : contact.polygons)
+            if (!polygon.empty() && polygon.is_counter_clockwise())
+                seeds.push_back(polygon.points.front());
+        regions.erase(std::remove_if(regions.begin(), regions.end(), [&seeds](const ExPolygon &region) {
+            const BoundingBox box = get_extents(region.contour);
+            return std::none_of(seeds.begin(), seeds.end(), [&](const Point &p) {
+                return box.contains(p) && region.contains(p);
+            });
+        }), regions.end());
+    }
+    Polygons extended = to_polygons(std::move(regions));
+    // Project from the original floor to avoid expanding the next layer twice.
+    if (bottom)
+        contact.overhang_polygons = std::make_unique<Polygons>(std::move(contact.polygons));
+    contact.polygons = std::move(extended);
+}
+
 void PrintObjectSupportMaterial::trim_support_layers_by_object(
     const PrintObject   &object,
     SupportGeneratorLayersPtr         &support_layers,
     const coordf_t       gap_extra_above,
     const coordf_t       gap_extra_below,
-    const coordf_t       gap_xy) const
+    const coordf_t       gap_xy,
+    const std::vector<Polygons> &layer_support_areas,
+    const SupportGeneratorLayersPtr &intermediate_layers) const
 {
+    const bool expand_contacts = !layer_support_areas.empty() && !intermediate_layers.empty() &&
+        m_object_config->support_type.value == stNormalAuto && m_support_params.support_style == smsSnug &&
+        m_object_config->support_expansion.value > 0.;
     const float gap_xy_scaled = float(scale_(gap_xy));
 
     // Collect non-empty layers to be processed in parallel.
@@ -3311,7 +3388,8 @@ void PrintObjectSupportMaterial::trim_support_layers_by_object(
     BOOST_LOG_TRIVIAL(debug) << "PrintObjectSupportMaterial::trim_support_layers_by_object() in parallel - start";
     tbb::parallel_for(
         tbb::blocked_range<size_t>(0, nonempty_layers.size()),
-        [this, &object, &nonempty_layers, gap_extra_above, gap_extra_below, gap_xy_scaled](const tbb::blocked_range<size_t>& range) {
+        [this, &object, &nonempty_layers, gap_extra_above, gap_extra_below, gap_xy_scaled,
+         expand_contacts, &layer_support_areas, &intermediate_layers](const tbb::blocked_range<size_t>& range) {
             size_t idx_object_layer_overlapping = size_t(-1);
 
             auto is_layers_overlap = [](const SupportGeneratorLayer& support_layer, const Layer& object_layer, coordf_t bridging_height = 0.f) -> bool {
@@ -3399,6 +3477,9 @@ void PrintObjectSupportMaterial::trim_support_layers_by_object(
                 // material, thus including the width of its foremost extrusion.
                 // We leave a gap equal to a full extrusion width.
                 support_layer.polygons = diff(support_layer.polygons, polygons_trimming);
+                if (expand_contacts && !support_layer.polygons.empty())
+                    extend_snug_contact(support_layer, object, m_support_params, intermediate_layers,
+                                        layer_support_areas, polygons_trimming);
             }
         });
     BOOST_LOG_TRIVIAL(debug) << "PrintObjectSupportMaterial::trim_support_layers_by_object() in parallel - end";

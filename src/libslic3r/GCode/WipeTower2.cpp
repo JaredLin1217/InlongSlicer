@@ -1035,6 +1035,15 @@ bool WipeTower2::use_gap_wall(const PrintConfig& config)
     return config.prime_tower_skip_points.value && config.wipe_tower_wall_type.value != wtwCone;
 }
 
+bool WipeTower2::requests_tower_scrub(const std::string& gcode)
+{
+    const auto first = gcode.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos)
+        return false;
+    const auto end = gcode.find_first_of("\r\n", first);
+    return gcode.compare(first, end - first, ";@wipe_tower_scrub") == 0;
+}
+
 bool WipeTower2::wait_for_temp_enabled(const PrintConfig& config)
 {
     // SEMM runs its own unload/load temperature sequence; the GUI hides the option
@@ -1073,7 +1082,8 @@ WipeTower2::WipeTower2(const PrintConfig& config, const PrintRegionConfig& defau
     m_use_gap_wall(use_gap_wall(config)),
     m_enable_tower_interface_features(config.enable_tower_interface_features.value),
     m_enable_tower_interface_cooldown_during_tower(config.enable_tower_interface_cooldown_during_tower.value),
-    m_wait_for_temp_on_wipe_tower(wait_for_temp_enabled(config))
+    m_wait_for_temp_on_wipe_tower(wait_for_temp_enabled(config)),
+    m_scrub_on_toolchange(!m_semm && config.tool_change_on_wipe_tower.value && requests_tower_scrub(config.change_filament_gcode.value))
 {
     m_bbl_tags = bbl_tags;
     // Read absolute value of first layer speed, if given as percentage,
@@ -1413,7 +1423,7 @@ WipeTower::ToolChangeResult WipeTower2::tool_change(size_t tool)
         auto new_tool_temp = is_first_layer() ? m_filpar[tool].first_layer_temperature : m_filpar[tool].temperature;
         toolchange_Unload(writer, cleaning_box, m_filpar[m_current_tool].material,
                           (is_first_layer() ? m_filpar[m_current_tool].first_layer_temperature : m_filpar[m_current_tool].temperature),
-                          new_tool_temp);
+                          new_tool_temp, m_scrub_on_toolchange);
         // Wait-at-tower target: the interface temp when an interface boost applies on this layer,
         // otherwise the print temp (nozzle_temperature == 0 means "use the first layer temp").
         int wait_for_temp = interface_layer && m_filpar[tool].interface_print_temperature > 0 ?
@@ -1469,13 +1479,36 @@ WipeTower::ToolChangeResult WipeTower2::tool_change(size_t tool)
 }
 
 
+// Only a filled ram row gives the old nozzle a known, continuous wiping surface.
+// Stay within its central 60% and inset the turns by half a bead at either end.
+// WipeTowerWriter2 applies layer reversal and tower rotation to these travels.
+static bool scrub_ram_row(WipeTowerWriter2 &writer, float xl, float xr, float line_width)
+{
+    const float span = std::min({3.f, 2.f * line_width, xr - xl - line_width});
+    if (span < 0.5f * line_width || line_width <= 0.f)
+        return false;
+
+    const bool at_right = writer.x() > (xl + xr) * 0.5f;
+    const float near_x = at_right ? xr - line_width * 0.5f : xl + line_width * 0.5f;
+    const float far_x  = near_x + (at_right ? -span : span);
+    constexpr int passes = 6;
+    constexpr float feed = 900.f; // mm/min
+    const float y0 = writer.y() - 0.3f * line_width;
+    const float dy = 0.6f * line_width / passes;
+    writer.travel(near_x, y0, feed);
+    for (int i = 1; i <= passes; ++i)
+        writer.travel((i % 2) ? far_x : near_x, y0 + dy * i, feed);
+    return true;
+}
+
 // Ram the hot material out of the melt zone, retract the filament into the cooling tubes and let it cool.
 void WipeTower2::toolchange_Unload(
 	WipeTowerWriter2 &writer,
 	const WipeTower::box_coordinates 	&cleaning_box,
 	const std::string&		 current_material,
     const int                old_temperature,
-	const int 				 new_temperature)
+	const int 				 new_temperature,
+        bool scrub_before_change)
 {
 	float xl = cleaning_box.ld.x() + 1.f * m_perimeter_width;
 	float xr = cleaning_box.rd.x() - 1.f * m_perimeter_width;
@@ -1581,6 +1614,7 @@ void WipeTower2::toolchange_Unload(
     // Orca: quantize the ram band up to the whole reserved rows (BBL quantizes the
     // old-tool purge the same way) so no unprinted void is left between the band and
     // the wipe restarting at the boundary below it.
+    bool scrubbed = false;
     if (planned_ramming_depth > 0.f) {
         const int   reserved_rows = std::max(1, int(std::round(planned_ramming_depth / y_step)));
         const float last_row_y    = ramming_start_pos.y() + (reserved_rows - 1) * y_step;
@@ -1597,6 +1631,8 @@ void WipeTower2::toolchange_Unload(
             writer.travel(writer.x(), writer.y() + y_step, 7200);
             m_left_to_right = !m_left_to_right;
         }
+        if (scrub_before_change && std::abs(writer.y() - last_row_y) < WT_EPSILON)
+            scrubbed = scrub_ram_row(writer, xl, xr, line_width);
     }
 
 	Vec2f end_of_ramming(writer.x(),writer.y());
@@ -1711,9 +1747,14 @@ void WipeTower2::toolchange_Unload(
         // quantized ram band so the entry scrub always runs at the wall gap (BBL keeps
         // CP_TOOLCHANGE_WIPE starting at a box corner the same way). Same lattice
         // formula as the no-ram branch below, offset by the ram band.
-        writer.travel(Vec2f(ramming_start_pos.x(),
-            cleaning_box.ld.y() + m_depth_traversed +
-                wipe_start_offset_after_ram(planned_ramming_depth, is_first_layer()) + m_perimeter_width), 2400.f);
+        const Vec2f restart(ramming_start_pos.x(), cleaning_box.ld.y() + m_depth_traversed +
+            wipe_start_offset_after_ram(planned_ramming_depth, is_first_layer()) + m_perimeter_width);
+        // Retract and lift right at the end of the scrub. Only the incoming tool
+        // visits restart: toolchange_Change emits its full XY before deretraction.
+        if (scrubbed)
+            writer.set_position(restart);
+        else
+            writer.travel(restart, 2400.f);
         m_left_to_right = true;
     }
     else if (do_ramming)

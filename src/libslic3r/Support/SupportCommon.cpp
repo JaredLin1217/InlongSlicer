@@ -591,7 +591,10 @@ std::pair<SupportGeneratorLayersPtr, SupportGeneratorLayersPtr> generate_interfa
                             const SupportGeneratorLayer &bottom_contact_layer = *bottom_contacts[idx_bottom_contact];
                             if (bottom_contact_layer.print_z - EPSILON > intermediate_layer.bottom_z)
                                 break;
-                            polygons_append(bottom_contact_layer.print_z - EPSILON > bottom_interface_z ? polygons_bottom_contact_projected_interface : polygons_bottom_contact_projected_base, bottom_contact_layer.polygons);
+                            const Polygons &seed = bottom_contact_layer.overhang_polygons ?
+                                *bottom_contact_layer.overhang_polygons : bottom_contact_layer.polygons;
+                            polygons_append(bottom_contact_layer.print_z - EPSILON > bottom_interface_z ?
+                                polygons_bottom_contact_projected_interface : polygons_bottom_contact_projected_base, seed);
                         }
                     }
                     auto resolve_same_layer = [](SupportGeneratorLayersPtr &layers, int &idx, coordf_t print_z) -> SupportGeneratorLayer* {
@@ -6701,6 +6704,8 @@ size_t generate_support_toolpaths(
         size_t idx_layer_interface        = size_t(-1);
         size_t idx_layer_base_interface   = size_t(-1);
         const auto fill_type_first_layer  = ipRectilinear;
+        const bool expanded_snug = config.support_type.value == stNormalAuto &&
+            support_params.support_style == smsSnug && config.support_expansion.value > 0.;
         auto interface_pattern = [&](InfillPattern pattern) {
             // Sparse organic interfaces are platforms, not structural trunks.
             // The legacy density fallback chooses SupportBase, which adds
@@ -7049,6 +7054,14 @@ size_t generate_support_toolpaths(
                     FillParams fill_params;
                     fill_params.density = density;
                     fill_params.dont_adjust = true;
+                    // Without a wall, free ends and U-turns must use the same limit.
+                    // Rectilinear fill normally extends free ends into a perimeter.
+                    if (expanded_snug && !interface_as_base && !raft_contact && !forced_first_layer &&
+                        wall_count == 0 && fill_pattern == ipRectilinear) {
+                        fill_regions = offset_ex(fill_regions, -0.5f * scaled<float>(filler->spacing),
+                                                 jtRound, scale_(0.005));
+                        fill_params.boundary_is_center_domain = true;
+                    }
                     fill_params.fill_concentric_gaps = fill_concentric_contact_gaps;
                     fill_params.preserve_short_paths = preserve_organic_narrow_regions;
                     fill_params.connect_concentric_loops = repair_legacy_contacts && !interface_as_base &&

@@ -87,7 +87,9 @@ private:
 	    SupportGeneratorLayersPtr         &support_layers,
 	    const coordf_t       gap_extra_above,
 	    const coordf_t       gap_extra_below,
-	    const coordf_t       gap_xy) const;
+	    const coordf_t       gap_xy,
+	    const std::vector<Polygons> &layer_support_areas = {},
+	    const SupportGeneratorLayersPtr &intermediate_layers = {}) const;
 
 /*
 	void generate_pillars_shape();

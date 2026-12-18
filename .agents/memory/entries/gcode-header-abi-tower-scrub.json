@@ -1,0 +1,49 @@
+{
+  "conclusion": "After a GCode class layout change, recompile every affected translation unit. Print::export_gcode allocates both GCode and BeltGCode. A stale Print.cpp.obj can allocate the wrong object size. For an export crash, inspect the header dependencies of Print.cpp.obj and the linked Release library before tracing support generation. Print and GCodeProcessor hold a Machine per instance. Preserve that context for export and preview. Rebuild both dependents after changing the layout.",
+  "files": [
+    "src/libslic3r/GCode.hpp",
+    "src/libslic3r/Print.cpp"
+  ],
+  "freshness": {
+    "review_after_utc": "2027-03-15T20:19:55.2954237Z"
+  },
+  "id": "gcode-header-abi-tower-scrub",
+  "key": "gcode-header-abi-stale-objects",
+  "modules": [
+    "GCode",
+    "Print"
+  ],
+  "retracts": [],
+  "reusable": true,
+  "schema_version": "agents-knowledge/v6",
+  "scope": "windows-ninja-gcode-incremental-build",
+  "sensitive": false,
+  "sources": [
+    {
+      "commit": "Source based on 25ab72ba8d8b86fba7a8978db102e2ac0407fa3f, blob 4058daa1be5f706927ea8507888647ebefb6995b",
+      "kind": "file_snapshot",
+      "locator": "Print::export_gcode chooses BeltGCode or GCode according to belt_printer.",
+      "path": "src/libslic3r/Print.cpp",
+      "sha256": "50cc13407eecbcd076b1870187a89c713a43db6fa5e42177a3a5b21a544d9225"
+    }
+  ],
+  "status": "active",
+  "supersedes": [
+    "gcode-header-abi-machine-context"
+  ],
+  "tags": [
+    "build",
+    "abi",
+    "ninja",
+    "incremental-build",
+    "crash-diagnosis"
+  ],
+  "type": "lesson",
+  "verification": {
+    "method": "Verified the Print.cpp update only changed option invalidation. Compared the complete export implementation with its parent. Checked the machine members and the Ninja Release dependency record. Rebuilt, then sliced on both Marlin and Klipper.",
+    "summary": "Both GCode and BeltGCode allocations are unchanged. Print.cpp.obj was recompiled and its valid dependencies include GCode.hpp, BeltGCode.hpp, Machine.hpp and WipeTower2.hpp. Exports passed across six printer families.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "verified_utc": "2026-12-18T09:20:57.143629Z"
+}

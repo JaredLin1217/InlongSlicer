@@ -72,7 +72,7 @@
 	"infill_jerk": "9",
 	"infill_wall_overlap": "20%",
 	"initial_layer_acceleration": "3000",
-	"initial_layer_infill_speed": "60",
+	"initial_layer_infill_speed": "40",
 	"initial_layer_jerk": "6",
 	"initial_layer_line_width": "100%",
 	"initial_layer_min_bead_width": "85%",
@@ -331,6 +331,6 @@
 	"flush_into_support": "1",
 	"wipe_tower_filament": "0",
 	"wipe_tower_wall_type": "rib",
-	"wipe_tower_extra_rib_length": "10",
+	"wipe_tower_extra_rib_length": "5",
 	"wipe_tower_rib_width": "20"
 }
