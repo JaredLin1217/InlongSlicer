@@ -104,8 +104,8 @@
 		"4"
 	],
 	"machine_max_speed_e": [
-		"60",
-		"60"
+		"50",
+		"50"
 	],
 	"machine_max_speed_x": [
 		"500",
