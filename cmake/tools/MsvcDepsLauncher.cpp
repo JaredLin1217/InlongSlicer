@@ -71,9 +71,14 @@ int wmain(int argc, wchar_t **argv)
         return 127;
     }
     auto emit = [&](std::string line) {
+        // The /EP probe may emit UTF-8 while /c under CREATE_NO_WINDOW
+        // uses the system code page. Accept both probe encodings.
+        constexpr const char *ninja_prefix = "Note: including file: ";
         if (line.compare(0, prefix.size(), prefix) == 0)
-            line.replace(0, prefix.size(), "Note: including file: ");
-        const std::string output = utf8(line);
+            line.replace(0, prefix.size(), ninja_prefix);
+        std::string output = utf8(line);
+        if (output.compare(0, prefix.size(), prefix) == 0)
+            output.replace(0, prefix.size(), ninja_prefix);
         DWORD written = 0;
         const HANDLE destination = GetStdHandle(STD_OUTPUT_HANDLE);
         size_t offset = 0;
