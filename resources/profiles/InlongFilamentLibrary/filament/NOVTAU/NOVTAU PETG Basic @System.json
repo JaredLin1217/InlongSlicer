@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "NOVTAU PETG Basic @System",
+	"inherits": "NOVTAU PETG Basic @base",
+	"from": "system",
+	"setting_id": "7yNh2Yez3pUfidDv",
+	"instantiation": "true",
+	"compatible_printers": []
+}

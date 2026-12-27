@@ -231,13 +231,18 @@ Slic3r::PrintEstimatedStatistics::ETimeMode convert(const ETimeMode& mode)
     }
 }
 
+// Orca: Both sides of the overhang metadata agree on the cap of a wall's unsupported width, and on a negative
+// percentage for lines without data.
+static_assert(libvgcode::PathVertex::MAX_OVERHANG_PERCENTAGE == Slic3r::GCodeProcessor::MAX_OVERHANG_PERCENTAGE);
+static_assert(Slic3r::GCodeProcessor::NO_OVERHANG_PERCENTAGE < 0.0f);
+
 // libvgcode finds where a path starts from a phantom vertex placed at the previous move's
 // position. Every move that is not an option marker (extrusions, travels, wipes, and Noop or
 // unmapped moves) starts a path when it is the first move, or when it differs from the previous
 // move in type, role or a value the preview colors by. convert() sizes its vertex array by
 // counting these, so the count and the fill must both use this test.
 static bool starts_path(const Slic3r::GCodeProcessorResult::MoveVertex& prev,
-                        const Slic3r::GCodeProcessorResult::MoveVertex& curr, bool first_move)
+                        const Slic3r::GCodeProcessorResult::MoveVertex& curr, bool first_move, bool has_overhang_metadata)
 {
     const EOptionType option_type = move_type_to_option(convert(curr.type));
     if (option_type != EOptionType::COUNT && option_type != EOptionType::Travels && option_type != EOptionType::Wipes)
@@ -245,7 +250,11 @@ static bool starts_path(const Slic3r::GCodeProcessorResult::MoveVertex& prev,
     return first_move || prev.type != curr.type || prev.extrusion_role != curr.extrusion_role
         // INLONG: Split the path when a preview value changes.
         || prev.mm3_per_mm != curr.mm3_per_mm || prev.acceleration != curr.acceleration || prev.jerk != curr.jerk
-        || prev.bed_temperature != curr.bed_temperature || prev.chamber_temperature != curr.chamber_temperature;
+        || prev.bed_temperature != curr.bed_temperature || prev.chamber_temperature != curr.chamber_temperature
+        // Orca: Split when overhang source values change so percentage and derived degree
+        // colors begin at the exact G-code boundary.
+        || (has_overhang_metadata && (prev.overhang_percentage != curr.overhang_percentage ||
+                                      prev.overhang_width_ratio != curr.overhang_width_ratio));
 }
 
 void LayersClosedByInfill::add(uint32_t layer_id, int object_id, EGCodeExtrusionRole role, EMoveType type)
@@ -359,7 +368,7 @@ std::optional<GCodeInputData> convert_moves(const Slic3r::GCodeProcessorResult& 
     // path needs a second vertex to carry the previous move's position.
     size_t vertices_count = 0;
     visit_moves([&](const auto& prev, const auto& curr, bool first) {
-        vertices_count += starts_path(prev, curr, first) ? 2 : 1;
+        vertices_count += starts_path(prev, curr, first, result.has_overhang_metadata) ? 2 : 1;
     });
     if (vertices_count == 0 || vertices_count > std::numeric_limits<uint32_t>::max() ||
         (vertices_count > max_vertices && !releasable_moves))
@@ -426,27 +435,29 @@ std::optional<GCodeInputData> convert_moves(const Slic3r::GCodeProcessorResult& 
             src_layer_id = curr.layer_id;
         }
         closed_layers.add(layer_id, curr.object_label_id, curr_role, curr_type);
-        if (starts_path(prev, curr, first)) {
+        if (starts_path(prev, curr, first, result.has_overhang_metadata)) {
             // to allow libvgcode to properly detect the start/end of a path we need to add a 'phantom' vertex
             // equal to the current one with the exception of the position, which should match the previous move position,
             // and the times, which are set to zero
 #if VGCODE_ENABLE_COG_AND_TOOL_MARKERS
             libvgcode::PathVertex vertex = { xform_pos(prev.position), curr.height, curr.width, curr.feedrate, prev.actual_feedrate,
-                curr.mm3_per_mm, curr.fan_speed, curr.temperature, 0.0f, convert(curr.extrusion_role), curr_type,
-                static_cast<uint32_t>(curr.gcode_id), layer_id,
-                static_cast<uint8_t>(curr.extruder_id), static_cast<uint8_t>(curr.cp_color_id), { 0.0f, 0.0f },
+                curr.mm3_per_mm, curr.fan_speed, curr.temperature, 0.0f, curr_role, curr_type,
+                static_cast<uint8_t>(curr.extruder_id), static_cast<uint8_t>(curr.cp_color_id),
+                static_cast<uint32_t>(curr.gcode_id), layer_id, { 0.0f, 0.0f },
                 /* ORCA: Add Pressure Advance visualization support */ 0.0f, curr.pressure_advance,
                 /* ORCA: Add Acceleration visualization support */ curr.acceleration,
                 /* ORCA: Add Jerk visualization support */ curr.jerk };
 #else
             libvgcode::PathVertex vertex = { xform_pos(prev.position), curr.height, curr.width, curr.feedrate, prev.actual_feedrate,
-                curr.mm3_per_mm, curr.fan_speed, curr.temperature, convert(curr.extrusion_role), curr_type,
-                static_cast<uint32_t>(curr.gcode_id), layer_id,
-                static_cast<uint8_t>(curr.extruder_id), static_cast<uint8_t>(curr.cp_color_id), { 0.0f, 0.0f },
+                curr.mm3_per_mm, curr.fan_speed, curr.temperature, curr_role, curr_type,
+                static_cast<uint8_t>(curr.extruder_id), static_cast<uint8_t>(curr.cp_color_id),
+                static_cast<uint32_t>(curr.gcode_id), layer_id, { 0.0f, 0.0f },
                 /* ORCA: Add Pressure Advance visualization support */ 0.0f, curr.pressure_advance,
                 /* ORCA: Add Acceleration visualization support */ curr.acceleration,
                 /* ORCA: Add Jerk visualization support */ curr.jerk };
 #endif // VGCODE_ENABLE_COG_AND_TOOL_MARKERS
+            vertex.overhang_percentage = curr.overhang_percentage;
+            vertex.overhang_width_ratio = curr.overhang_width_ratio;
             vertex.bed_temperature = curr.bed_temperature;
             vertex.chamber_temperature = curr.chamber_temperature;
             append_vertex(vertex);
@@ -456,20 +467,22 @@ std::optional<GCodeInputData> convert_moves(const Slic3r::GCodeProcessorResult& 
         libvgcode::PathVertex vertex = { xform_pos(curr.position), curr.height, curr.width, curr.feedrate, curr.actual_feedrate,
             curr.mm3_per_mm, curr.fan_speed, curr.temperature,
             result.filament_densities[curr.extruder_id] * curr.mm3_per_mm * (curr.position - prev.position).norm(),
-            curr_role, curr_type, static_cast<uint32_t>(curr.gcode_id), layer_id,
-            static_cast<uint8_t>(curr.extruder_id), static_cast<uint8_t>(curr.cp_color_id), curr.time,
-            /* INLONG: Add Pressure Advance visualization support */ 0.0f, curr.pressure_advance,
-            /* INLONG: Add Acceleration visualization support */ curr.acceleration,
-            /* INLONG: Add Jerk visualization support */ curr.jerk };
+            curr_role, curr_type, static_cast<uint8_t>(curr.extruder_id), static_cast<uint8_t>(curr.cp_color_id),
+            static_cast<uint32_t>(curr.gcode_id), layer_id, curr.time,
+            /* ORCA: Add Pressure Advance visualization support */ 0.0f, curr.pressure_advance,
+            /* ORCA: Add Acceleration visualization support */ curr.acceleration,
+            /* ORCA: Add Jerk visualization support */ curr.jerk };
 #else
         libvgcode::PathVertex vertex = { xform_pos(curr.position), curr.height, curr.width, curr.feedrate, curr.actual_feedrate,
-            curr.mm3_per_mm, curr.fan_speed, curr.temperature, convert(curr.extrusion_role), curr_type,
-            static_cast<uint32_t>(curr.gcode_id), layer_id,
-            static_cast<uint8_t>(curr.extruder_id), static_cast<uint8_t>(curr.cp_color_id), curr.time,
-            /* INLONG: Add Pressure Advance visualization support */ 0.0f, curr.pressure_advance,
-            /* INLONG: Add Acceleration visualization support */ curr.acceleration,
-            /* INLONG: Add Jerk visualization support */ curr.jerk };
+            curr.mm3_per_mm, curr.fan_speed, curr.temperature, curr_role, curr_type,
+            static_cast<uint8_t>(curr.extruder_id), static_cast<uint8_t>(curr.cp_color_id),
+            static_cast<uint32_t>(curr.gcode_id), layer_id, curr.time,
+            /* ORCA: Add Pressure Advance visualization support */ 0.0f, curr.pressure_advance,
+            /* ORCA: Add Acceleration visualization support */ curr.acceleration,
+            /* ORCA: Add Jerk visualization support */ curr.jerk };
 #endif // VGCODE_ENABLE_COG_AND_TOOL_MARKERS
+        vertex.overhang_percentage = curr.overhang_percentage;
+        vertex.overhang_width_ratio = curr.overhang_width_ratio;
         vertex.bed_temperature = curr.bed_temperature;
         vertex.chamber_temperature = curr.chamber_temperature;
         append_vertex(vertex);
@@ -537,12 +550,12 @@ static void convert_lines_to_vertices(const Slic3r::Lines& lines, const std::vec
             const Slic3r::Vec2f a = unscale(line.a).cast<float>();
 #if VGCODE_ENABLE_COG_AND_TOOL_MARKERS
             libvgcode::PathVertex vertex = { convert(Slic3r::Vec3f(a.x(), a.y(), top_z)), heights[i], widths[i], 0.0f, 0.0f,
-                0.0f, 0.0f, 0.0f, 0.0f, extrusion_role, EMoveType::Noop, 0, static_cast<uint32_t>(layer_id),
-                static_cast<uint8_t>(extruder_id), static_cast<uint8_t>(color_id), { 0.0f, 0.0f } };
+                0.0f, 0.0f, 0.0f, 0.0f, extrusion_role, EMoveType::Noop, static_cast<uint8_t>(extruder_id), static_cast<uint8_t>(color_id),
+                0, static_cast<uint32_t>(layer_id), { 0.0f, 0.0f } };
 #else
             libvgcode::PathVertex vertex = { convert(Slic3r::Vec3f(a.x(), a.y(), top_z)), heights[i], widths[i], 0.0f, 0.0f,
-                0.0f, 0.0f, 0.0f, extrusion_role, EMoveType::Noop, 0, static_cast<uint32_t>(layer_id),
-                static_cast<uint8_t>(extruder_id), static_cast<uint8_t>(color_id), { 0.0f, 0.0f } };
+                0.0f, 0.0f, 0.0f, extrusion_role, EMoveType::Noop, static_cast<uint8_t>(extruder_id), static_cast<uint8_t>(color_id),
+                0, static_cast<uint32_t>(layer_id), { 0.0f, 0.0f } };
 #endif // VGCODE_ENABLE_COG_AND_TOOL_MARKERS
             vertices.emplace_back(vertex);
             // add the starting vertex of the segment
@@ -553,12 +566,12 @@ static void convert_lines_to_vertices(const Slic3r::Lines& lines, const std::vec
         const Slic3r::Vec2f b = unscale(line.b).cast<float>();
 #if VGCODE_ENABLE_COG_AND_TOOL_MARKERS
         const libvgcode::PathVertex vertex = { convert(Slic3r::Vec3f(b.x(), b.y(), top_z)), heights[i], widths[i], 0.0f, 0.0f,
-            0.0f, 0.0f, 0.0f, 0.0f, extrusion_role, EMoveType::Extrude, 0, static_cast<uint32_t>(layer_id),
-            static_cast<uint8_t>(extruder_id), static_cast<uint8_t>(color_id), { 0.0f, 0.0f } };
+            0.0f, 0.0f, 0.0f, 0.0f, extrusion_role, EMoveType::Extrude, static_cast<uint8_t>(extruder_id), static_cast<uint8_t>(color_id),
+            0, static_cast<uint32_t>(layer_id), { 0.0f, 0.0f } };
 #else
         const libvgcode::PathVertex vertex = { convert(Slic3r::Vec3f(b.x(), b.y(), top_z)), heights[i], widths[i], 0.0f, 0.0f,
-            0.0f, 0.0f, 0.0f, extrusion_role, EMoveType::Extrude, 0, static_cast<uint32_t>(layer_id),
-            static_cast<uint8_t>(extruder_id), static_cast<uint8_t>(color_id), { 0.0f, 0.0f } };
+            0.0f, 0.0f, 0.0f, extrusion_role, EMoveType::Extrude, static_cast<uint8_t>(extruder_id), static_cast<uint8_t>(color_id),
+            0, static_cast<uint32_t>(layer_id), { 0.0f, 0.0f } };
 #endif // VGCODE_ENABLE_COG_AND_TOOL_MARKERS
         vertices.emplace_back(vertex);
     }

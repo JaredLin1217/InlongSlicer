@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "NOVTAU PLA Pearl @System",
+	"inherits": "NOVTAU PLA Pearl @base",
+	"from": "system",
+	"setting_id": "uRRguutf8EVtz5t4",
+	"instantiation": "true",
+	"compatible_printers": []
+}

@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "NOVTAU PLA Glow @System",
+	"inherits": "NOVTAU PLA Glow @base",
+	"from": "system",
+	"setting_id": "zJOdTDwqk7VpxucU",
+	"instantiation": "true",
+	"compatible_printers": []
+}

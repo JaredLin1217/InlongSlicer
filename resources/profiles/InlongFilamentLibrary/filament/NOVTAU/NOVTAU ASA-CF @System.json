@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "NOVTAU ASA-CF @System",
+	"inherits": "NOVTAU ASA-CF @base",
+	"from": "system",
+	"setting_id": "kk2diBvtmFucndJH",
+	"instantiation": "true",
+	"compatible_printers": []
+}

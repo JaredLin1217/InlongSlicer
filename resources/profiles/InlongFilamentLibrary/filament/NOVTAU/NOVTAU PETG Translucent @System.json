@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "NOVTAU PETG Translucent @System",
+	"inherits": "NOVTAU PETG Translucent @base",
+	"from": "system",
+	"setting_id": "eXqfsgGdC5Z8dD2n",
+	"instantiation": "true",
+	"compatible_printers": []
+}

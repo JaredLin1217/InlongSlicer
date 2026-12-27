@@ -13,5 +13,8 @@
 	"filament_type": [
 		"PLA-CF"
 	],
-	"compatible_printers": []
+	"compatible_printers": [],
+	"required_nozzle_HRC": [
+		"40"
+	]
 }

@@ -149,10 +149,11 @@ if(WIN32)
     set(INLONG_UV_BINARY "${INLONG_UV_DOWNLOAD_DIR}/uv.exe")
 endif()
 
-# Older configures FORCE-cached the auto-downloaded path; any cache entry
-# under .uv/ is that legacy value -- clear it so auto-download re-resolves
-# (user-provided paths never live under .uv/).
-if(INLONG_BUNDLED_UV_EXECUTABLE MATCHES "/\\.uv/")
+# Clear the uv path older configures FORCE-cached, which is always under this
+# tree's own .uv/; a path anywhere else was set by the user.
+string(FIND "${INLONG_BUNDLED_UV_EXECUTABLE}" "${CMAKE_BINARY_DIR}/.uv/" _inlong_uv_legacy_pos)
+if(_inlong_uv_legacy_pos EQUAL 0)
+    message(STATUS "Clearing the old auto-downloaded uv path from the cache: ${INLONG_BUNDLED_UV_EXECUTABLE}")
     set(INLONG_BUNDLED_UV_EXECUTABLE "" CACHE FILEPATH "Path to the auto-downloaded uv executable" FORCE)
 endif()
 
@@ -166,6 +167,9 @@ if(FLATPAK AND NOT INLONG_BUNDLED_UV_EXECUTABLE AND EXISTS "${INLONG_UV_FLATPAK_
 endif()
 
 if(NOT INLONG_BUNDLED_UV_EXECUTABLE)
+    # Removes what a configure killed during the extract left behind.
+    set(_inlong_uv_extract_dir "${INLONG_UV_DOWNLOAD_DIR}/extract")
+    file(REMOVE_RECURSE "${_inlong_uv_extract_dir}")
     if(NOT EXISTS "${INLONG_UV_BINARY}")
         # Select uv by TARGET arch. On macOS universal builds each leg sets a single
         # CMAKE_OSX_ARCHITECTURES (and the x86_64 leg cross-builds on an arm64 runner),
@@ -204,12 +208,25 @@ if(NOT INLONG_BUNDLED_UV_EXECUTABLE)
             set(INLONG_UV_ARCHIVE "${INLONG_UV_DOWNLOAD_DIR}/uv-archive.${INLONG_UV_EXT}")
             file(MAKE_DIRECTORY "${INLONG_UV_DOWNLOAD_DIR}")
             message(STATUS "Downloading uv ${INLONG_UV_VERSION} from ${INLONG_UV_URL} ...")
-            file(DOWNLOAD "${INLONG_UV_URL}" "${INLONG_UV_ARCHIVE}" STATUS INLONG_UV_DL_STATUS TLS_VERIFY ON)
-            list(GET INLONG_UV_DL_STATUS 0 INLONG_UV_DL_CODE)
-            list(GET INLONG_UV_DL_STATUS 1 INLONG_UV_DL_MSG)
+            set(_inlong_uv_attempts 2)
+            foreach(_inlong_uv_attempt RANGE 1 ${_inlong_uv_attempts})
+                file(DOWNLOAD "${INLONG_UV_URL}" "${INLONG_UV_ARCHIVE}" STATUS INLONG_UV_DL_STATUS TLS_VERIFY ON INACTIVITY_TIMEOUT 60)
+                list(GET INLONG_UV_DL_STATUS 0 INLONG_UV_DL_CODE)
+                list(GET INLONG_UV_DL_STATUS 1 INLONG_UV_DL_MSG)
+                if(INLONG_UV_DL_CODE EQUAL 0 OR _inlong_uv_attempt EQUAL _inlong_uv_attempts)
+                    break()
+                endif()
+                message(STATUS "uv download failed, trying again: ${INLONG_UV_DL_MSG}")
+            endforeach()
             if(NOT INLONG_UV_DL_CODE EQUAL 0)
                 file(REMOVE "${INLONG_UV_ARCHIVE}")
-                message(FATAL_ERROR "Failed to download uv: ${INLONG_UV_DL_MSG}")
+                message(FATAL_ERROR
+                    "Failed to download uv: ${INLONG_UV_DL_MSG}\n"
+                    "To get past this, download\n"
+                    "  ${INLONG_UV_URL}\n"
+                    "extract uv from it to\n"
+                    "  ${INLONG_UV_BINARY}\n"
+                    "and configure again.")
             else()
                 file(SHA256 "${INLONG_UV_ARCHIVE}" _inlong_uv_actual_sha256)
                 if(NOT _inlong_uv_actual_sha256 STREQUAL "${INLONG_UV_SHA256_${INLONG_UV_ARCH}}")
@@ -221,16 +238,18 @@ if(NOT INLONG_BUNDLED_UV_EXECUTABLE)
                         "Possible tampering or a stale pin; refusing to bundle.")
                 endif()
                 message(STATUS "Extracting uv ...")
-                file(ARCHIVE_EXTRACT INPUT "${INLONG_UV_ARCHIVE}" DESTINATION "${INLONG_UV_DOWNLOAD_DIR}")
+                # Only a complete uv is renamed to INLONG_UV_BINARY, because later
+                # configures trust any file there.
+                file(ARCHIVE_EXTRACT INPUT "${INLONG_UV_ARCHIVE}" DESTINATION "${_inlong_uv_extract_dir}")
                 file(REMOVE "${INLONG_UV_ARCHIVE}")
-                # Pinned archives have a fixed layout: the tarballs hold
-                # uv-<triple>/uv, the Windows zip holds uv.exe at the root
-                # (already at INLONG_UV_BINARY). A layout change implies a new
-                # archive, hence a hash bump -- and RENAME fails loudly.
-                if(NOT WIN32)
-                    file(RENAME "${INLONG_UV_DOWNLOAD_DIR}/uv-${INLONG_UV_ARCH}/uv" "${INLONG_UV_BINARY}")
-                    file(REMOVE_RECURSE "${INLONG_UV_DOWNLOAD_DIR}/uv-${INLONG_UV_ARCH}")
+                # The tarballs hold uv-<triple>/uv and the Windows zip holds
+                # uv.exe at the root; RENAME fails if a new pin changes that.
+                if(WIN32)
+                    file(RENAME "${_inlong_uv_extract_dir}/uv.exe" "${INLONG_UV_BINARY}")
+                else()
+                    file(RENAME "${_inlong_uv_extract_dir}/uv-${INLONG_UV_ARCH}/uv" "${INLONG_UV_BINARY}")
                 endif()
+                file(REMOVE_RECURSE "${_inlong_uv_extract_dir}")
             endif()
         endif()
     endif()

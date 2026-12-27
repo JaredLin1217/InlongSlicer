@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "NOVTAU PETG Sparkle @System",
+	"inherits": "NOVTAU PETG Sparkle @base",
+	"from": "system",
+	"setting_id": "tHxshDA1ydKWutvI",
+	"instantiation": "true",
+	"compatible_printers": []
+}

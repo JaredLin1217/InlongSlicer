@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "NOVTAU PLA Thermochromic @System",
+	"inherits": "NOVTAU PLA Thermochromic @base",
+	"from": "system",
+	"setting_id": "0Vx7QKYpfDf1AC7w",
+	"instantiation": "true",
+	"compatible_printers": []
+}

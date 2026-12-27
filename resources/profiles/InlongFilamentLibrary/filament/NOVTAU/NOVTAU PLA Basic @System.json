@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "NOVTAU PLA Basic @System",
+	"inherits": "NOVTAU PLA Basic @base",
+	"from": "system",
+	"setting_id": "O6tbus5uU6W4sRD2",
+	"instantiation": "true",
+	"compatible_printers": []
+}

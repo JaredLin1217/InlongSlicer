@@ -1,0 +1,163 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "support-contact-9b295ed0",
+  "key": "organic-interface-bearing-20-percent",
+  "type": "fact",
+  "conclusion": "Keep rooted organic support bearing at 20 percent and preserve the complete interface. Add roof tips on the first layer before computing conformal contact bounds. Keep supported contacts even without intermediate layers. For snug support, extend the top and bottom contact using their own clearances and keep bottom projection separate. Preserve the bridge wall extension and anchor ordering.",
+  "scope": "native-organic-support",
+  "modules": [
+    "Support",
+    "GCode"
+  ],
+  "tags": [
+    "organic",
+    "interface",
+    "continuity",
+    "branch",
+    "print-time",
+    "independent-height",
+    "trunk-schedule",
+    "snug",
+    "contact-expansion"
+  ],
+  "files": [
+    "src/libslic3r/Support/TreeSupport3D.cpp",
+    "src/libslic3r/Support/TreeSupport.cpp",
+    "src/libslic3r/Support/TreeSupport.hpp",
+    "src/libslic3r/Support/SupportCommon.cpp",
+    "src/libslic3r/Support/OrganicSupportPathBearing.hpp",
+    "src/libslic3r/Support/SupportCommon.hpp",
+    "src/libslic3r/Support/OrganicSupportRoadIntervals.hpp",
+    "src/libslic3r/GCode.cpp",
+    "src/libslic3r/PrintObject.cpp",
+    "src/libslic3r/GCode.hpp",
+    "src/libslic3r/GCodeWriter.cpp",
+    "src/libslic3r/GCodeWriter.hpp",
+    "src/libslic3r/Support/SupportMaterial.cpp",
+    "src/libslic3r/Support/SupportMaterial.hpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport3D.cpp",
+      "sha256": "fa1a73186f11246b0d2d984fd5b389d479c45ce1fbcef4bad236b5847785ef59",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 12be99e33a88e27ab2e5bc01aa5d3954ef0f0966",
+      "locator": "raise_organic_forks"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport.cpp",
+      "sha256": "a86b6ddbeea93ea8af8abd3cf3f99d507f34a6c6de2be97336654d09f8a1d224",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 2c2ae8059bd9c8a9f852e6e6cfdb771f959d1b7d",
+      "locator": "TreeSupport::detect_overhangs and generate_toolpaths"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/TreeSupport.hpp",
+      "sha256": "e88cbfdf45a2077e34a5d884ef3255f78c63d1916d4b4f6f0c714a84c2ed8cd6",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob ec9133d0e21896fcae10fac9e20c5f30b6b11479",
+      "locator": "contact_blockers"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/SupportCommon.cpp",
+      "sha256": "1e17ce3af98ca0b5fdf92945dc9dd17d60978d3daeff7add8226b69b99e5873e",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 3f63e06eacf02f08ba8e6af62410d4657dd22b96",
+      "locator": "BranchStroke, generate_support_ironing and fill_support_interface_with_walls, generate_interface_layers and generate_support_toolpaths"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/OrganicSupportPathBearing.hpp",
+      "sha256": "6ff3dd628fb2e489e734a274aa0d46edc083a7dccd38608667ec04d70e307322",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob f1462d9ec9a95ca1e98ab0a4e45e5faede2de642",
+      "locator": "organic_bearing_fraction"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/SupportCommon.hpp",
+      "sha256": "57b2c6fedba885736e069573b75472628bad498f28916600a890868e1e63c35c",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 888aadd375ce2d4f434ff3df9dd7eeb6e26ddde0",
+      "locator": "fill_support_interface_with_walls"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/OrganicSupportRoadIntervals.hpp",
+      "sha256": "f546a36e7d1aabbc86a749eab44a857f517c650b5ec3ad2b21b6757fa450e289",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob e7e2633dce387005ffc9a1c80a740f3583675bb8",
+      "locator": "clip_to_deposited_roads"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/GCode.cpp",
+      "sha256": "0e73529eb730a319cf69cdd1e62ec85a5757baa995acb35835ef46fd071db09b",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 08cf8d91e7e65e2da62e4b47279b1a39eb94af7b",
+      "locator": "place_interface_starts"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PrintObject.cpp",
+      "sha256": "a0f7abf681e79d5773591926f859ef513d29c709b0f565e4ebb44aa829a9963e",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 6b2ac2ab0aedf6929efc63eb31e01bddc1bb1a5c",
+      "locator": "anchor_isolated_solid_rows"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/GCode.hpp",
+      "sha256": "81a163a2dba961e795d5e531d90b937f4810d264f48f9e40450c13ff87d17655",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 3a240178a54bb8d5a956b7ab12e5276d0ef92402",
+      "locator": "OrganicTravelClearance"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/GCodeWriter.cpp",
+      "sha256": "e0b5835a2785e828fdc0343752056a837b535f92c9fdd56172e600d654f34ff4",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 50469098cbbcbd8dd311c2243a7474eed31008e2",
+      "locator": "clear_approach"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/GCodeWriter.hpp",
+      "sha256": "83e195be4953842b7947b837e19efc3d5857b51318e53cb8329e90a1da5e6e71",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 5691ed259e744c66a9817b61239ba340c79d5738",
+      "locator": "clear_approach"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Fill/FillRectilinear.cpp",
+      "locator": "params.pattern == ipZigZag",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 1a7a0ef04691907ca0b76fd2f525e6a6e2817eee",
+      "sha256": "28f6058a97ad571f2b447b2aa271b4933219e0f9e5b23073ebde37183b1a2e82"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/SupportMaterial.cpp",
+      "sha256": "c410520091ef50e26fc40a13396c9e616b79af32ae6e0f8cd1d0b772c05babeb",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob cd6dec8885069af58f7643938faad84305027227",
+      "locator": "extend_snug_contact and generate_base_layers"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/Support/SupportMaterial.hpp",
+      "sha256": "3517208f183e43f17039c6c90df8a1fb25684ed522beac2e6220435a0fb4bf76",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 695a53b1f6ede8ad51a89312dc985489905e8aae",
+      "locator": "trim_support_layers_by_object"
+    }
+  ],
+  "verified_utc": "2026-12-27T07:38:36Z",
+  "verification": {
+    "method": "Reviewed the roof tip insertion relative to layer_count, the interface return path, the snug contact extension, the bridge overlap guard and extrusion ordering.",
+    "summary": "The shared support code retains the fork paths alongside first-layer roof generation. This does not certify physical prints.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-17T07:38:36Z"
+  },
+  "status": "active",
+  "supersedes": [
+    "inlong-normal-contact-extension-123"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

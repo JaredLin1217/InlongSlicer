@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "NOVTAU PLA Translucent @System",
+	"inherits": "NOVTAU PLA Translucent @base",
+	"from": "system",
+	"setting_id": "j4JLZFWMuSVnny7u",
+	"instantiation": "true",
+	"compatible_printers": []
+}
