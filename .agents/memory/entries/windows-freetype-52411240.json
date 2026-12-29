@@ -1,0 +1,54 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "windows-freetype-52411240",
+  "key": "windows-occt-freetype-startup",
+  "type": "fact",
+  "conclusion": "Windows builds propagate OpenCASCADE_WITH_FREETYPE from libslic3r to the parent as OCCT_WITH_FREETYPE. Stage freetype.dll with the runtime when enabled. Check the installed copy separately when packaging.",
+  "scope": "windows-release-package",
+  "modules": [
+    "CMake",
+    "OCCT"
+  ],
+  "tags": [
+    "windows",
+    "startup",
+    "packaging"
+  ],
+  "files": [
+    "CMakeLists.txt",
+    "src/libslic3r/CMakeLists.txt"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "CMakeLists.txt",
+      "sha256": "52d85c517a1c76af4d498fa8f29cc2dc6eb9426adad0062405d1db508b99f351",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 28f2f6333fd10946ce41e1ced0a8a9b6a3acb427",
+      "locator": "inlongslicer_copy_dlls FreeType staging and installation"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/CMakeLists.txt",
+      "sha256": "699845641bd838e2b0d00d61d3c13dc832a4c9b2fa2c4a7cc8c93f78b187a866",
+      "commit": "InlongSlicer merge of 52411240776aa8972834740c67c2d5b877dfe39d, blob c1d18467849437e070ea39559d180c06fc08449a",
+      "locator": "OpenCASCADE_WITH_FREETYPE propagation to the parent directory"
+    }
+  ],
+  "verified_utc": "2026-12-29T03:21:28Z",
+  "verification": {
+    "result": "passed",
+    "method": "Reviewed CMake propagation and compared freetype.dll in the dependency prefix and Release by SHA256.",
+    "summary": "The Release library matches the dependency library. No new installer was requested.",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-19T03:21:28Z"
+  },
+  "status": "active",
+  "supersedes": [
+    "windows-freetype-9b295ed0"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

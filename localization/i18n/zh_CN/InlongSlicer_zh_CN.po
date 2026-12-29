@@ -44920,3 +44920,11 @@ msgstr ""
 #. TRN G-code preview, tooltip of the "Show as logarithmic scale" option of the Overhang view.
 msgid "Spreads the colors over small values, so slight overhangs stand out, while steep ones share the last colors."
 msgstr "将颜色分布在较小的数值区间，使轻微悬垂更加明显，而陡峭的悬垂共用末端的颜色。"
+
+#: src/libslic3r/PrintConfig.cpp
+msgid "Fully overhanging wall speed"
+msgstr "完全悬空墙速度"
+
+#: src/libslic3r/PrintConfig.cpp
+msgid "Speed of overhang walls that have no overlap with the layer below. A fully overhanging wall that runs in a straight line is the edge of a bridge and keeps the external bridge speed. Needs Detect overhang walls and Slow down for overhangs. It is limited to the reference wall speed, and with Slow down for curled perimeters enabled, to the 75–87% speed. A value of 0 prints these walls at the external bridge speed, or with Slow down for curled perimeters enabled, at the 75–87% speed, limited by the bridge speed. Values in % are relative to the reference wall speed."
+msgstr "设置与下层完全没有重叠的悬空墙速度。直线段属于桥接边缘，仍使用外部桥接速度。须启用「检测悬空外墙」和悬空降速。速度上限为参考墙速，若启用翘边处降速，还会受 75–87% 区间的速度限制。设为 0 时使用外部桥接速度，若启用翘边处降速，则使用 75–87% 区间的速度，且不超过桥接速度。百分比以参考墙速为基准。"

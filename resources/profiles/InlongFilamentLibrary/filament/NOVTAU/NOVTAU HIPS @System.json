@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "NOVTAU HIPS @System",
+	"inherits": "NOVTAU HIPS @base",
+	"from": "system",
+	"setting_id": "N837CI0StPkKW7v6",
+	"instantiation": "true",
+	"compatible_printers": []
+}

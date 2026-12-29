@@ -135,14 +135,14 @@ enum InfillPattern : int {
     ipWave, ipWaveZigZag, ipOneWayRectilinear,
     ipSupportBase, ipConcentricInternal,
     ipCount,
-    // Orca: no patterns of their own, but the one that suits each bridge, and that of the other external bridges.
+    // Inlong: no patterns of their own, but the one that suits each bridge, and that of the other external bridges.
     ipAuto, ipSame,
 };
 
-// Orca: Bridge patterns that spread from the supported edges, printed before the walls they hold.
+// Inlong: Bridge patterns that spread from the supported edges, printed before the walls they hold.
 inline bool is_wave_pattern(InfillPattern pattern) { return pattern == ipWave || pattern == ipWaveZigZag; }
 
-// Orca: Surface patterns that the "global fill" options can fill in a single sweep across the holes.
+// Inlong: Surface patterns that the "global fill" options can fill in a single sweep across the holes.
 inline bool is_global_fill_pattern(InfillPattern pattern)
 {
     return pattern == ipMonotonicLine || pattern == ipRectilinear || pattern == ipAlignedRectilinear ||
@@ -183,9 +183,9 @@ inline bool is_separable_infill_pattern(InfillPattern pattern)
     }
 }
 
-// Orca: Infill patterns laid out by an octree, which each connected body always gets of its own.
+// Inlong: Infill patterns laid out by an octree, which each connected body always gets of its own.
 inline bool is_octree_infill_pattern(InfillPattern pattern) { return pattern == ipAdaptiveCubic || pattern == ipSupportCubic; }
-// Orca: Infill patterns graded by the "adaptive_infill_mode" option.
+// Inlong: Infill patterns graded by the "adaptive_infill_mode" option.
 inline bool is_adaptive_infill_pattern(InfillPattern pattern) { return pattern == ipGyroid || pattern == ipTpmsD || pattern == ipTpmsFK; }
 
 // Inlong: whether the sparse infill lines run across each other or turn back where they cross.
@@ -355,7 +355,7 @@ enum class SurfaceFillOrder {
     Count,
 };
 
-// Orca: what the adaptive infill density follows: the 3D shape of the object, or its 2D sections normal to an axis.
+// Inlong: what the adaptive infill density follows: the 3D shape of the object, or its 2D sections normal to an axis.
 enum class AdaptiveInfillMode {
     Disabled,
     DistanceWarp,
@@ -368,7 +368,7 @@ enum class AdaptiveInfillMode {
     Count,
 };
 
-// Orca: how the adaptive infill density changes from the object surface to its deepest point.
+// Inlong: how the adaptive infill density changes from the object surface to its deepest point.
 enum class AdaptiveInfillGradient {
     Linear,
     Quadratic,
@@ -1068,7 +1068,7 @@ public:
     //return the changed param set
     t_config_option_keys normalize_fdm_2(int num_objects, int used_filaments = 0);
 
-    // Orca: resize every per-N vector option to exactly the length its cardinality implies.
+    // Inlong: resize every per-N vector option to exactly the length its cardinality implies.
     // Called at the slicer boundary (after variant expansion) so all counts are final.
     void                enforce_cardinality();
 
@@ -1081,7 +1081,7 @@ public:
     // fewer cells than nozzles, since it purges nothing. Returns the keys it rewrote.
     t_config_option_keys size_flush_volumes_matrix();
 
-    // Orca: load-time subset of enforce_cardinality - sizes only the plain per-filament options (their count is
+    // Inlong: load-time subset of enforce_cardinality - sizes only the plain per-filament options (their count is
     // known before variant expansion). Called from Preset::normalize at preset load.
     void                enforce_per_filament_cardinality();
 
@@ -1165,7 +1165,7 @@ extern std::set<std::string> empty_options;
 void set_variant_override(ConfigOptionVectorBase &target, const ConfigOptionVectorBase &source,
                           const std::vector<int> &variant_index, int stride = 1);
 
-// Orca: lays every filament_options_with_variant option out one value per filament variant, as
+// Inlong: lays every filament_options_with_variant option out one value per filament variant, as
 // filament_self_index maps the variants to filaments. An option holding one value per filament, or a
 // single value, gives every variant of a filament that filament's value; other lengths are left alone.
 void normalize_filament_values_to_variants(DynamicPrintConfig &config);
@@ -1177,14 +1177,14 @@ void ensure_filament_variant_columns(DynamicPrintConfig &config, size_t filament
 
 extern std::set<std::string> filament_dev_options;
 
-// Orca: a filament_dev_options option holds several values per filament, and how many is up to the
+// Inlong: a filament_dev_options option holds several values per filament, and how many is up to the
 // filament preset, so one filament's values cannot be replaced in place. This rebuilds each option from
 // filament_configs, one config per filament in slot order, as the filaments' values one after another.
 // Record the slot boundaries with the values. Keys retained from a project keep their original boundaries.
 void set_filament_dev_options(DynamicPrintConfig &config, const std::vector<const DynamicPrintConfig *> &filament_configs,
                               const std::set<std::string> &preserve = {});
 
-// Orca: sizes the per-slot mixed-colour metadata options to new_slot_count, keeping the first
+// Inlong: sizes the per-slot mixed-colour metadata options to new_slot_count, keeping the first
 // old_slot_count values; an option the config lacks is created.
 void resize_mixed_filament_metadata(DynamicPrintConfig &config, size_t old_slot_count, size_t new_slot_count);
 
@@ -1794,6 +1794,7 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionFloatsOrPercentsNullable, overhang_2_4_speed))
     ((ConfigOptionFloatsOrPercentsNullable, overhang_3_4_speed))
     ((ConfigOptionFloatsOrPercentsNullable, overhang_4_4_speed))
+    ((ConfigOptionFloatsOrPercentsNullable, overhang_totally_speed))
     ((ConfigOptionBool,                 only_one_wall_top))
 
     //Inlong
@@ -2020,7 +2021,7 @@ PRINT_CONFIG_CLASS_DEFINE(
 
 
     ((ConfigOptionPercents,            retract_before_wipe))
-    // Orca
+    // Inlong
     ((ConfigOptionPercents,            retract_after_wipe))
 
     ((ConfigOptionFloats,              retraction_length))
@@ -2158,7 +2159,7 @@ PRINT_CONFIG_CLASS_DEFINE(
     // Single extruder with a hotend rack (H3C): each rack hotend behaves as its own extruder.
     ((ConfigOptionBool,                handle_hotend_as_extruder))
     ((ConfigOptionFloatsNullable,      hotend_cooling_rate))
-    // Orca: cooling rate once the hotend is parked on the rack (H3C). Nil => same as hotend_cooling_rate.
+    // Inlong: cooling rate once the hotend is parked on the rack (H3C). Nil => same as hotend_cooling_rate.
     ((ConfigOptionFloatsNullable,      hotend_cooling_rate_on_rack))
     ((ConfigOptionFloatsNullable,      hotend_heating_rate))
     ((ConfigOptionFloats,              filament_change_length_nc))
@@ -2307,7 +2308,7 @@ PRINT_CONFIG_CLASS_DERIVED_DEFINE(
     ((ConfigOptionBool,               enable_volumetric_speeds))
     ((ConfigOptionInts,               nozzle_temperature_initial_layer))
     ((ConfigOptionInts,               full_fan_speed_layer))
-    // ORCA: explicit override for the part cooling fan speed on the first printed layer.
+    // INLONG: explicit override for the part cooling fan speed on the first printed layer.
     ((ConfigOptionInts,               initial_layer_fan_speed))
     ((ConfigOptionFloats,               fan_max_speed))
     ((ConfigOptionFloats,             max_layer_height))
@@ -2469,7 +2470,7 @@ PRINT_CONFIG_CLASS_DERIVED_DEFINE0(
 // Validate the FullPrintConfig. Returns an empty string on success, otherwise an error message is returned.
 std::map<std::string, std::string> validate(const FullPrintConfig &config, bool under_cli = false);
 
-// ORCA: every numeric option in `config` whose value is outside the range its definition declares,
+// INLONG: every numeric option in `config` whose value is outside the range its definition declares,
 // as opt_key -> message.
 std::map<std::string, std::string> validate_option_ranges(const ConfigBase &config);
 

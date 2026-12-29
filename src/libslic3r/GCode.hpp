@@ -62,6 +62,7 @@ namespace Slic3r {
 
 // Forward declarations.
 class GCode;
+class PurgeTower;
 struct WipeInwardSupport;
 
 namespace CustomGCode{ struct Item; }
@@ -346,6 +347,7 @@ public:
     std::string     set_filament_pressure_advance(unsigned int filament_id, int tool = -1);
     bool is_BBL_Printer();
     WipeTowerType wipe_tower_type();
+    const PurgeTower &purge_tower();
 
     void assign_object_label_ids(Print &print);
     // Inlong
@@ -590,7 +592,7 @@ protected:
     std::string     preamble();
     // BBS
     std::string     change_layer(coordf_t print_z);
-    // Inlong: pass the complete collection of region perimeters to the extrude loop to check whether the wipe before external loop
+    // Orca: pass the complete collection of region perimeters to the extrude loop to check whether the wipe before external loop
     // Bedslinger model: derive the Y-axis acceleration limit from the machine force/bed-mass config
     // and the mass already printed. Yields the min machine Y acceleration when the A2L config keys are
     // unset (i.e. every existing printer), so it is inert for them.
@@ -604,7 +606,7 @@ protected:
                                const std::vector<const ExtrusionEntity*>& region_perimeters = {},
                                const WipeInwardSupport*                   wipe_support      = nullptr,
                                double*                                    infill_carry      = nullptr);
-    // Inlong: pass the complete collection of region perimeters to the extrude loop to check whether the wipe before external loop
+    // Orca: pass the complete collection of region perimeters to the extrude loop to check whether the wipe before external loop
     // should be executed
     std::string extrude_loop(const ExtrusionLoop&                       loop,
                              const std::string&                         description,
@@ -718,6 +720,7 @@ protected:
     std::set<ObjectInstanceID>      m_objsWithBrim; // indicates the object instances with brim
     // Cache for custom seam enforcers/blockers for each layer.
     SeamPlacer                          m_seam_placer;
+    SeamPlacer::PlacedOuterWalls        m_placed_outer_walls;
 
     // One stop of the island-level tour: consecutive islands of a single instance. An instance
     // can have several visits per layer when its islands are toured non-consecutively.
@@ -1005,6 +1008,22 @@ protected:
     bool m_need_change_layer_lift_z = false;
     int m_start_gcode_filament = -1;
     std::string m_filament_instances_code;
+    // The labels opening and closing the object being printed, for the printer to exclude it. Empty between objects.
+    std::pair<std::string, std::string> m_object_labels;
+    std::pair<std::string, std::string> exclude_object_labels(const InstanceToPrint &instance);
+
+    // The codes still to run inside the layer being printed, and how far the layer has got.
+    struct InLayerCodes
+    {
+        const LayerTools *layer_tools { nullptr }; // null when no code is left
+        size_t            next { 0 };              // index in layer_tools->in_layer_codes
+        size_t            extruder { 0 };          // index in layer_tools->extruders of the filament printing
+        double            length { 0. };           // extruded on the layer, mm (see CustomGCode::LayerPosition)
+    } m_in_layer;
+    // Distance along the path, mm, at which the next code inside the layer runs. Nothing when that comes after the path.
+    std::optional<double> distance_to_in_layer_code(const ExtrusionPath &path) const;
+    // mid_path: the code interrupts a path.
+    std::string emit_in_layer_code(bool mid_path);
 
     // Object layer id of the layer being generated; keys the per-filament config-slot
     // resolvers. Distinct from m_layer_index (an export progress counter starting at -1).
@@ -1049,6 +1068,8 @@ protected:
     WarpPreventionGCodeAdapter& warp_prevention_adapter();
     std::string _extrude(const ExtrusionPath &path, const std::string &path_description = "", double speed = -1, double *infill_carry = nullptr);
     ExtrusionPaths belt_cut_at_band_edges(const ExtrusionPath &path, std::vector<std::vector<double>> &uncut_line_lengths) const;
+    // _extrude() of a path that no code inside the layer interrupts.
+    std::string _extrude_uninterrupted(const ExtrusionPath &path, const std::string &path_description, double speed, double *infill_carry);
     // _extrude() of a path that stays in one band above the belt (see belt_cut_at_band_edges()).
     std::string _extrude_piece(const ExtrusionPath &path, const std::string &path_description, double speed, double *infill_carry = nullptr);
     // First point of the path in the slicing frame, for the per-point first-layer test.

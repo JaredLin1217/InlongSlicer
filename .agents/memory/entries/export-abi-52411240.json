@@ -1,0 +1,49 @@
+{
+  "conclusion": "Print::export_gcode creates a BeltGCode or GCode according to the belt printer setting. Keep the layouts of Print, GCodeProcessor and their GCode dependents consistent. Rebuild all affected translation units when a header changes.",
+  "files": [
+    "src/libslic3r/GCode.hpp",
+    "src/libslic3r/Print.cpp"
+  ],
+  "freshness": {
+    "review_after_utc": "2027-03-19T03:21:28Z"
+  },
+  "id": "export-abi-52411240",
+  "key": "gcode-header-abi-stale-objects",
+  "modules": [
+    "GCode",
+    "Print"
+  ],
+  "retracts": [],
+  "reusable": true,
+  "schema_version": "agents-knowledge/v6",
+  "scope": "windows-ninja-gcode-incremental-build",
+  "sensitive": false,
+  "sources": [
+    {
+      "commit": "InlongSlicer merge of 52411240776aa8972834740c67c2d5b877dfe39d, blob 8dd452b701a65d54c1e923ab968c0120f4e4693c",
+      "kind": "file_snapshot",
+      "locator": "Print::export_gcode chooses BeltGCode or GCode according to belt_printer.",
+      "path": "src/libslic3r/Print.cpp",
+      "sha256": "3c119391b8ae7602e72e65a9e1bfa5093fedfb65c06b7ab996f306dac4af6353"
+    }
+  ],
+  "status": "active",
+  "supersedes": [
+    "export-abi-9b295ed0"
+  ],
+  "tags": [
+    "build",
+    "abi",
+    "ninja",
+    "incremental-build",
+    "crash-diagnosis"
+  ],
+  "type": "lesson",
+  "verification": {
+    "method": "Checked Print::export_gcode, its GCode header, and the Release core rebuild.",
+    "summary": "Belt and standard jobs still select distinct exporters. The changed GCode header and export path were compiled together.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "verified_utc": "2026-12-29T03:21:28Z"
+}

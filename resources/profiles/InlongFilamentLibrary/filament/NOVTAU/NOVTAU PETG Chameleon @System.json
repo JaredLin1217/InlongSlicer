@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "NOVTAU PETG Chameleon @System",
+	"inherits": "NOVTAU PETG Chameleon @base",
+	"from": "system",
+	"setting_id": "NCgxrQSf594kGCzP",
+	"instantiation": "true",
+	"compatible_printers": []
+}

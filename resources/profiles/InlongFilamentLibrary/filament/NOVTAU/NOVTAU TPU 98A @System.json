@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "NOVTAU TPU 98A @System",
+	"inherits": "NOVTAU TPU 98A @base",
+	"from": "system",
+	"setting_id": "4vBd75fGqJW6G6ym",
+	"instantiation": "true",
+	"compatible_printers": []
+}

@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "NOVTAU Sign Letter Blackout @System",
+	"inherits": "NOVTAU Sign Letter Blackout @base",
+	"from": "system",
+	"setting_id": "Ywvq53MVmTDt51m5",
+	"instantiation": "true",
+	"compatible_printers": []
+}

@@ -1,0 +1,88 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "zh-settings-52411240",
+  "key": "inlong-settings-zh-catalog-coverage",
+  "type": "fact",
+  "conclusion": "Keep configuration labels and help in gettext inputs. Compile both Chinese catalogs and check the actual translated keys. Preview metadata and the support seam and bridge overlap options require distinct strings. Release points into the source resources and a separate install needs its own resource refresh.",
+  "scope": "InlongSlicer machine, filament and process localization",
+  "modules": [
+    "PrintConfig",
+    "Tab",
+    "localization"
+  ],
+  "tags": [
+    "i18n",
+    "gettext",
+    "zh-TW",
+    "zh-CN"
+  ],
+  "files": [
+    "src/libslic3r/PrintConfig.cpp",
+    "src/slic3r/GUI/Tab.cpp",
+    "localization/i18n/list.txt",
+    "localization/i18n/InlongSlicer.pot",
+    "localization/i18n/zh_TW/InlongSlicer_zh_TW.po",
+    "localization/i18n/zh_CN/InlongSlicer_zh_CN.po"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PrintConfig.cpp",
+      "sha256": "1575448858a2e2befff5fc031e73df07e5f35e2d1ba7467fac6e90c66de48fbd",
+      "commit": "InlongSlicer merge of 52411240776aa8972834740c67c2d5b877dfe39d, blob 415b071fd66b2e25c4640a2d62b8c32845256e31",
+      "locator": "bridge_wall_extra_overlap, mmu_segmented_region_max_width and minimum wall length help"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Tab.cpp",
+      "sha256": "a5eded32efdc2cf1bba1253dbca6f1785b3d84a1bd7d99fe49a1254c3ea715b4",
+      "commit": "InlongSlicer merge of 52411240776aa8972834740c67c2d5b877dfe39d, blob 67dc158b74ea2996d18fb349bd5e6551d362cd17",
+      "locator": "TabPrint::build Multicolor and Bridging groups"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/list.txt",
+      "sha256": "a02ea8757f64df704d04ff45c33a081aedf1a30e0602da0fa101a0f256f229ff",
+      "commit": "InlongSlicer merge of 52411240776aa8972834740c67c2d5b877dfe39d, blob ab08204526aca9f2032d25aeeee1b1838d683b22",
+      "locator": "Standard gettext input files"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/InlongSlicer.pot",
+      "sha256": "ba792730bf67554337294a46ce450051f0d73718f88548ba67238ae4637d53a4",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 06efd5630e25a3ab4bff46093f9f4139f395227a",
+      "locator": "Settings translation template"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/zh_TW/InlongSlicer_zh_TW.po",
+      "sha256": "ca9c98c382aef1dc32c23949a1b2e639dea118ddf2ba8e19706c73b27541130f",
+      "commit": "InlongSlicer merge of 52411240776aa8972834740c67c2d5b877dfe39d, blob 91208529358390f1f2c2afa68ab2223addeef34d",
+      "locator": "Traditional Chinese settings translations"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "localization/i18n/zh_CN/InlongSlicer_zh_CN.po",
+      "sha256": "dfb0c4245d2a4fc7b2084d6a13db9255b98ae97b57461600326be481f0a3162b",
+      "commit": "InlongSlicer merge of 52411240776aa8972834740c67c2d5b877dfe39d, blob d988234d64845fc03207e5bf2ee4841cbafe2407",
+      "locator": "Simplified Chinese settings translations"
+    }
+  ],
+  "verified_utc": "2026-12-29T03:21:28Z",
+  "verification": {
+    "method": "Checked the gettext source list, compiled both catalogs using msgfmt -c and read both with GNUTranslations.",
+    "summary": "Support wall seam gap, additional external bridge/wall overlap, overhang metadata and fully overhanging wall speed resolve in both Chinese catalogs.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-19T03:21:28Z"
+  },
+  "status": "active",
+  "supersedes": [
+    "zh-settings-9b295ed0"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

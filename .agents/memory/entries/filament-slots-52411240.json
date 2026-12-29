@@ -1,0 +1,102 @@
+{
+  "schema_version": "agents-knowledge/v6",
+  "id": "filament-slots-52411240",
+  "key": "inlong-filament-slot-identity",
+  "type": "fact",
+  "conclusion": "Keep filament drafts and saved selections by slot for INLONG and Infinity3DP. Use filament_config_for_slot to resolve material edits. Preserve compatible project assignments on printer changes and restore inactive tools when possible. Use the new printer defaults for missing or incompatible assignments. Flush multipliers are remapped separately when lane feeds change.",
+  "scope": "InlongSlicer desktop material selection, project settings and FFF slicing for INLONG and Infinity3DP",
+  "modules": [
+    "PresetBundle",
+    "Plater",
+    "Tab",
+    "PresetComboBoxes",
+    "PresetTools"
+  ],
+  "tags": [
+    "filament",
+    "slot",
+    "draft",
+    "3mf",
+    "startup",
+    "defaults",
+    "compatibility",
+    "printer-switch"
+  ],
+  "files": [
+    "src/libslic3r/PresetBundle.cpp",
+    "src/libslic3r/PresetBundle.hpp",
+    "src/slic3r/GUI/GUI_App.cpp",
+    "src/slic3r/GUI/Mcp/Tools/PresetTools.cpp",
+    "src/slic3r/GUI/Plater.cpp",
+    "src/slic3r/GUI/PresetComboBoxes.cpp",
+    "src/slic3r/GUI/Tab.cpp"
+  ],
+  "sources": [
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PresetBundle.cpp",
+      "sha256": "82ab7025298e71cf4528a3dd386180869ffd1c14f46374ccf084b5f0f79eaa5a",
+      "commit": "InlongSlicer merge of 52411240776aa8972834740c67c2d5b877dfe39d, blob 7741ef1f8171a6e6ae0ae484c7c7e31a315fa8c7",
+      "locator": "printer_preset_variant, get_printer_preset_of_variant, update_compatible, remember_inactive_tool_filaments, filament_for_added_tool, restore_tool_filament_edits, restore_printer_filament_slots, load_selections, update_selections, edit_filament_slot, set_filament_preset, full_fff_config, save_changes_for_preset, num_mixed_filaments"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/libslic3r/PresetBundle.hpp",
+      "sha256": "0bb98668f8fcd7c45ccf35a48a1dfe612820260eaad6403c3d344737809bec8b",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 5df6bba780a206b38a7608298056e25fc4083348",
+      "locator": "FilamentEdits and Selection"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/GUI_App.cpp",
+      "sha256": "6395b75e64fa6d343c76cd3d67b3fb8311e34a566e4a8726f1e117c7e1b3a164",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 381d4626e50748825a742e943fe8f0b1f12cc7fc",
+      "locator": "is_soluble_filament and is_support_filament"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Mcp/Tools/PresetTools.cpp",
+      "sha256": "af714376ffc090d406dc3327013a2d5615bb29e2bc3d95125900f81e77d45615",
+      "commit": "InlongSlicer merge of 9b295ed069e17b1009e5244bf01ea1c6890f93c9, blob 886dbeafaac068fbd9d52bd4440e845f000ab829",
+      "locator": "resolve_target and edit_filament_slot"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Plater.cpp",
+      "sha256": "f25573987c8049dd981841f09b183c2b649c39fc2e52d0b7f0e36aaad6b55072",
+      "commit": "InlongSlicer merge of 52411240776aa8972834740c67c2d5b877dfe39d, blob 168a1f591f889332c7f8b484033f539eae2a28cd",
+      "locator": "switch_diameter_to, filament_preset_picked and Sidebar::update_presets"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/PresetComboBoxes.cpp",
+      "sha256": "3409da01764071ae48445c0b70ea98f5bf5d5e616a8ab498f914d0c41db32360",
+      "commit": "InlongSlicer merge of 52411240776aa8972834740c67c2d5b877dfe39d, blob 2d95449831e114653feddc07fd062487033e5919",
+      "locator": "switch_to_tab and get_preset_name"
+    },
+    {
+      "kind": "file_snapshot",
+      "path": "src/slic3r/GUI/Tab.cpp",
+      "sha256": "a5eded32efdc2cf1bba1253dbca6f1785b3d84a1bd7d99fe49a1254c3ea715b4",
+      "commit": "InlongSlicer merge of 52411240776aa8972834740c67c2d5b877dfe39d, blob 67dc158b74ea2996d18fb349bd5e6551d362cd17",
+      "locator": "select_preset, on_value_change, create_preset_tab and save_preset"
+    }
+  ],
+  "verified_utc": "2026-12-29T03:21:28Z",
+  "verification": {
+    "method": "Reviewed printer changes and inactive tool restoration in PresetBundle, Tab, Plater and the preset selectors.",
+    "summary": "The merged code retains per-slot edits, compatibility selection and restoration for returning tools. Interactive switching was not exercised.",
+    "result": "passed",
+    "reviewed_by": "Codex"
+  },
+  "freshness": {
+    "review_after_utc": "2027-03-19T03:21:28Z"
+  },
+  "status": "active",
+  "supersedes": [
+    "filament-slots-9b295ed0"
+  ],
+  "retracts": [],
+  "sensitive": false,
+  "reusable": true
+}

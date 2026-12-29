@@ -860,6 +860,14 @@
    "filament_type": "PET",
    "filament_vendor": "Generic"
   },
+  "OF6OD4Hr": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU TPU 75D"
+   ],
+   "name": "NOVTAU TPU 75D",
+   "filament_type": "TPU",
+   "filament_vendor": "NOVTAU"
+  },
   "OF6TuVAg": {
    "filaments": [
     "Snapmaker/Snapmaker J1 PVA"
@@ -1359,6 +1367,14 @@
    "name": "Artillery PLA-CF",
    "filament_type": "PLA-CF",
    "filament_vendor": "Artillery"
+  },
+  "OFAdvEpd": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU TPU 98A"
+   ],
+   "name": "NOVTAU TPU 98A",
+   "filament_type": "TPU",
+   "filament_vendor": "NOVTAU"
   },
   "OFAebKg8": {
    "filaments": [
@@ -2173,6 +2189,14 @@
    "filament_type": "PLA",
    "filament_vendor": "Polymaker"
   },
+  "OFFrfFPw": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU TPU 72D"
+   ],
+   "name": "NOVTAU TPU 72D",
+   "filament_type": "TPU",
+   "filament_vendor": "NOVTAU"
+  },
   "OFFvzqcd": {
    "filaments": [
     "BBL/Bambu PETG Basic",
@@ -2270,6 +2294,14 @@
    "name": "Volumic PVA",
    "filament_type": "PVA",
    "filament_vendor": "Volumic"
+  },
+  "OFGeaeUG": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU PC"
+   ],
+   "name": "NOVTAU PC",
+   "filament_type": "PC",
+   "filament_vendor": "NOVTAU"
   },
   "OFGkyftV": {
    "filaments": [
@@ -2400,6 +2432,14 @@
    "name": "Eolas Prints PLA Transition",
    "filament_type": "PLA",
    "filament_vendor": "Eolas Prints"
+  },
+  "OFHi6zxs": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU ABS-FR"
+   ],
+   "name": "NOVTAU ABS-FR",
+   "filament_type": "ABS",
+   "filament_vendor": "NOVTAU"
   },
   "OFHknN4v": {
    "filaments": [
@@ -2616,6 +2656,14 @@
    "name": "Flashforge PLA Galaxy",
    "filament_type": "PLA",
    "filament_vendor": "Flashforge"
+  },
+  "OFJMIB4b": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU Sign Letter Blackout"
+   ],
+   "name": "NOVTAU Sign Letter Blackout",
+   "filament_type": "PLA",
+   "filament_vendor": "NOVTAU"
   },
   "OFJNeELv": {
    "filaments": [
@@ -3058,6 +3106,22 @@
    "filament_type": "PETG",
    "filament_vendor": "INLONG"
   },
+  "OFLqAUTK": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU ABS-CF"
+   ],
+   "name": "NOVTAU ABS-CF",
+   "filament_type": "ABS-CF",
+   "filament_vendor": "NOVTAU"
+  },
+  "OFLxEE7C": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU TPU Antibacterial"
+   ],
+   "name": "NOVTAU TPU Antibacterial",
+   "filament_type": "TPU",
+   "filament_vendor": "NOVTAU"
+  },
   "OFLzx3J4": {
    "filaments": [
     "Creality/Hyper Marble"
@@ -3113,6 +3177,14 @@
    "name": "Anycubic TPU 95A",
    "filament_type": "TPU",
    "filament_vendor": "Anycubic"
+  },
+  "OFMN5JwE": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU TPU 90A"
+   ],
+   "name": "NOVTAU TPU 90A",
+   "filament_type": "TPU",
+   "filament_vendor": "NOVTAU"
   },
   "OFMNABGJ": {
    "filaments": [
@@ -3383,6 +3455,14 @@
    "filament_type": "PETG",
    "filament_vendor": "Tiertime"
   },
+  "OFOdxFnP": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU TPU 95A High-Flow"
+   ],
+   "name": "NOVTAU TPU 95A High-Flow",
+   "filament_type": "TPU",
+   "filament_vendor": "NOVTAU"
+  },
   "OFOiJfLM": {
    "filaments": [
     "InlongFilamentLibrary/FILL3D PETG CF"
@@ -3474,6 +3554,14 @@
    "filament_type": "ASA",
    "filament_vendor": "Creality"
   },
+  "OFPMnc22": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU PC-ABS"
+   ],
+   "name": "NOVTAU PC-ABS",
+   "filament_type": "PC-ABS",
+   "filament_vendor": "NOVTAU"
+  },
   "OFPUx4CF": {
    "filaments": [
     "InlongFilamentLibrary/3D-Fuel Pro PCTG ESD"
@@ -3497,6 +3585,14 @@
    "name": "Peopoly Lancer PET-CF",
    "filament_type": "PET-CF",
    "filament_vendor": "Peopoly"
+  },
+  "OFPaloZ6": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU TPU Glow"
+   ],
+   "name": "NOVTAU TPU Glow",
+   "filament_type": "TPU",
+   "filament_vendor": "NOVTAU"
   },
   "OFPbyOSk": {
    "filaments": [
@@ -3759,6 +3855,14 @@
    "filament_type": "PETG",
    "filament_vendor": "LH Stinger"
   },
+  "OFRLMWWd": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU PETG Chameleon"
+   ],
+   "name": "NOVTAU PETG Chameleon",
+   "filament_type": "PETG",
+   "filament_vendor": "NOVTAU"
+  },
   "OFRdywGp": {
    "filaments": [
     "Meltingplot/Meltingplot ASA"
@@ -3840,6 +3944,14 @@
    "filament_type": "PLA",
    "filament_vendor": "DeltaMaker"
   },
+  "OFRpIj0g": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU ASA"
+   ],
+   "name": "NOVTAU ASA",
+   "filament_type": "ASA",
+   "filament_vendor": "NOVTAU"
+  },
   "OFRyOsZj": {
    "filaments": [
     "re3D/re3D PLA"
@@ -3905,6 +4017,14 @@
    "name": "FELIX FLEX Hardened Steel",
    "filament_type": "FLEX",
    "filament_vendor": "FELIX Printers"
+  },
+  "OFSTGmRw": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU PLA Metal"
+   ],
+   "name": "NOVTAU PLA Metal",
+   "filament_type": "PLA",
+   "filament_vendor": "NOVTAU"
   },
   "OFSa39yP": {
    "filaments": [
@@ -4048,6 +4168,14 @@
    "name": "Hyper PLA-CF",
    "filament_type": "PLA-CF",
    "filament_vendor": "Creality"
+  },
+  "OFTq1wIl": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU ASA-GF"
+   ],
+   "name": "NOVTAU ASA-GF",
+   "filament_type": "ASA-GF",
+   "filament_vendor": "NOVTAU"
   },
   "OFTs8peJ": {
    "filaments": [
@@ -4504,6 +4632,14 @@
    "filament_type": "HPP4GF25",
    "filament_vendor": "iQ Materials"
   },
+  "OFXM5iAv": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU PLA Sparkle"
+   ],
+   "name": "NOVTAU PLA Sparkle",
+   "filament_type": "PLA",
+   "filament_vendor": "NOVTAU"
+  },
   "OFXNhQHm": {
    "filaments": [
     "Pragostroj/Pragostroj PETG"
@@ -4543,6 +4679,14 @@
    "name": "Generic PCTG BigNozzle",
    "filament_type": "PCTG",
    "filament_vendor": "Generic"
+  },
+  "OFXc6sEK": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU PETG HT"
+   ],
+   "name": "NOVTAU PETG HT",
+   "filament_type": "PETG",
+   "filament_vendor": "NOVTAU"
   },
   "OFXi59OX": {
    "filaments": [
@@ -4819,6 +4963,14 @@
    "filament_type": "TPU",
    "filament_vendor": "Blocks"
   },
+  "OFYpQWcO": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU ABS-ESD"
+   ],
+   "name": "NOVTAU ABS-ESD",
+   "filament_type": "ABS",
+   "filament_vendor": "NOVTAU"
+  },
   "OFYrEVZ4": {
    "filaments": [
     "InlongFilamentLibrary/Recycling Fabrik rPETG"
@@ -4932,6 +5084,14 @@
    "name": "Anycubic PC",
    "filament_type": "PC",
    "filament_vendor": "Anycubic"
+  },
+  "OFZuXwDM": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU TPU 85A"
+   ],
+   "name": "NOVTAU TPU 85A",
+   "filament_type": "TPU",
+   "filament_vendor": "NOVTAU"
   },
   "OFa5NdPR": {
    "filaments": [
@@ -5062,6 +5222,14 @@
    "filament_type": "PET",
    "filament_vendor": "Artillery"
   },
+  "OFbHXSwG": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU HIPS"
+   ],
+   "name": "NOVTAU HIPS",
+   "filament_type": "HIPS",
+   "filament_vendor": "NOVTAU"
+  },
   "OFbHnESt": {
    "filaments": [
     "_Infinity3DP/Infinity3DP PAEK"
@@ -5183,6 +5351,14 @@
    "name": "WonderMaker PLA Metal",
    "filament_type": "PLA",
    "filament_vendor": "WonderMaker"
+  },
+  "OFcteNvg": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU TPU Flexible"
+   ],
+   "name": "NOVTAU TPU Flexible",
+   "filament_type": "TPU",
+   "filament_vendor": "NOVTAU"
   },
   "OFctg8r1": {
    "filaments": [
@@ -5443,6 +5619,14 @@
    "filament_type": "Breakaway Support",
    "filament_vendor": "Snapmaker"
   },
+  "OFeV7M6z": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU PLA Chameleon"
+   ],
+   "name": "NOVTAU PLA Chameleon",
+   "filament_type": "PLA",
+   "filament_vendor": "NOVTAU"
+  },
   "OFeVzkSU": {
    "filaments": [
     "Snapmaker/Fiberon PPS-GF20"
@@ -5560,6 +5744,14 @@
    "filament_type": "PETG Basic",
    "filament_vendor": "FlyingBear"
   },
+  "OFf7PBGh": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU PEBA"
+   ],
+   "name": "NOVTAU PEBA",
+   "filament_type": "PEBA",
+   "filament_vendor": "NOVTAU"
+  },
   "OFfBpSRI": {
    "filaments": [
     "BBL/Bambu ASA",
@@ -5584,6 +5776,14 @@
    "name": "re3D rPP",
    "filament_type": "PP",
    "filament_vendor": "re3D"
+  },
+  "OFfHUlZU": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU PLA High-Speed"
+   ],
+   "name": "NOVTAU PLA High-Speed",
+   "filament_type": "PLA",
+   "filament_vendor": "NOVTAU"
   },
   "OFfJSCzm": {
    "filaments": [
@@ -5762,6 +5962,14 @@
    "filament_type": "PLA",
    "filament_vendor": "FilAr"
   },
+  "OFgNo9EK": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU PETG Glow"
+   ],
+   "name": "NOVTAU PETG Glow",
+   "filament_type": "PETG",
+   "filament_vendor": "NOVTAU"
+  },
   "OFgSbX7E": {
    "filaments": [
     "Volumic/Volumic PC (Performance)"
@@ -5770,6 +5978,14 @@
    "filament_type": "PC",
    "filament_vendor": "Volumic"
   },
+  "OFgUI12A": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU POM"
+   ],
+   "name": "NOVTAU POM",
+   "filament_type": "POM",
+   "filament_vendor": "NOVTAU"
+  },
   "OFgXgt98": {
    "filaments": [
     "Artillery/Artillery ABS"
@@ -5777,6 +5993,14 @@
    "name": "Artillery ABS",
    "filament_type": "ABS",
    "filament_vendor": "Artillery"
+  },
+  "OFgaJamw": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU TPU Silk"
+   ],
+   "name": "NOVTAU TPU Silk",
+   "filament_type": "TPU",
+   "filament_vendor": "NOVTAU"
   },
   "OFgbpcy9": {
    "filaments": [
@@ -6372,6 +6596,14 @@
    "name": "Goofoo 95A TPU",
    "filament_type": "TPU",
    "filament_vendor": "Goofoo"
+  },
+  "OFk8aOAx": {
+   "filaments": [
+    "InlongFilamentLibrary/Generic POM"
+   ],
+   "name": "Generic POM",
+   "filament_type": "POM",
+   "filament_vendor": "Generic"
   },
   "OFk8t9mz": {
    "filaments": [
@@ -7077,6 +7309,14 @@
    "filament_type": "PETG",
    "filament_vendor": "Bambu Lab"
   },
+  "OFp33Dfp": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU TPU 75A"
+   ],
+   "name": "NOVTAU TPU 75A",
+   "filament_type": "TPU",
+   "filament_vendor": "NOVTAU"
+  },
   "OFp3RZoa": {
    "filaments": [
     "_Infinity3DP/Infinity3DP PLA"
@@ -7168,6 +7408,14 @@
    "name": "SUNLU PLA Matte",
    "filament_type": "PLA",
    "filament_vendor": "SUNLU"
+  },
+  "OFpWlHbQ": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU PLA Lite"
+   ],
+   "name": "NOVTAU PLA Lite",
+   "filament_type": "PLA",
+   "filament_vendor": "NOVTAU"
   },
   "OFpdBl5N": {
    "filaments": [
@@ -7310,6 +7558,14 @@
    "filament_type": "PLA",
    "filament_vendor": "FilAr"
   },
+  "OFquP4vr": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU PA6"
+   ],
+   "name": "NOVTAU PA6",
+   "filament_type": "PA6",
+   "filament_vendor": "NOVTAU"
+  },
   "OFqw2PQA": {
    "filaments": [
     "InlongFilamentLibrary/Panchroma CoPE",
@@ -7415,6 +7671,14 @@
    "name": "Flashforge PET-CF",
    "filament_type": "PET-CF",
    "filament_vendor": "Flashforge"
+  },
+  "OFrjzg43": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU PETG Matte"
+   ],
+   "name": "NOVTAU PETG Matte",
+   "filament_type": "PETG",
+   "filament_vendor": "NOVTAU"
   },
   "OFryjl35": {
    "filaments": [
@@ -7836,6 +8100,14 @@
    "name": "Volumic FLEX93 Ultra",
    "filament_type": "TPU",
    "filament_vendor": "Volumic"
+  },
+  "OFv2qBdd": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU TPU 80A"
+   ],
+   "name": "NOVTAU TPU 80A",
+   "filament_type": "TPU",
+   "filament_vendor": "NOVTAU"
   },
   "OFvBDEKj": {
    "filaments": [
@@ -8402,6 +8674,14 @@
    "name": "FilAr PETG Coral",
    "filament_type": "PETG",
    "filament_vendor": "FilAr"
+  },
+  "OFyu6v6j": {
+   "filaments": [
+    "InlongFilamentLibrary/NOVTAU PA6-CF"
+   ],
+   "name": "NOVTAU PA6-CF",
+   "filament_type": "PA6-CF",
+   "filament_vendor": "NOVTAU"
   },
   "OFyxayW4": {
    "filaments": [

@@ -1,0 +1,9 @@
+{
+	"type": "filament",
+	"name": "NOVTAU PA6-CF @System",
+	"inherits": "NOVTAU PA6-CF @base",
+	"from": "system",
+	"setting_id": "a0kK9xy7ROAD71Gz",
+	"instantiation": "true",
+	"compatible_printers": []
+}
